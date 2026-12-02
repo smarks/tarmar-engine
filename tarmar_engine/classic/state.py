@@ -1119,8 +1119,20 @@ class _MovementMixin:
             NOTHING_ELSE_TO_READY,
         )
 
-    def pick_up_weapon(self, figure: Figure, weapon_name: str) -> None:
-        """Take a named dropped weapon in reach, dropping the current one (p.7, q).
+    def _validate_pick_up(
+        self, figure: Figure, weapon_name: str
+    ) -> tuple[Hex, Weapon]:
+        """Check a pick-up is legal, mutating nothing; the ground entry it takes.
+
+        Called up front by :meth:`move`, before the board is touched, and again
+        by :meth:`pick_up_weapon` (#77, tarmar-engine #72).
+
+        Args:
+            figure: The figure reaching.
+            weapon_name: The dropped weapon it names.
+
+        Returns:
+            The ``(hex, weapon)`` entry of :attr:`dropped` it would take.
 
         Raises:
             IllegalAction: The figure is off the board, no such weapon lies in
@@ -1137,6 +1149,15 @@ class _MovementMixin:
             figure, entry[1], engaged=self.engaged(figure))
         if refusal is not None:
             raise IllegalAction(refusal)
+        return entry
+
+    def pick_up_weapon(self, figure: Figure, weapon_name: str) -> None:
+        """Take a named dropped weapon in reach, dropping the current one (p.7, q).
+
+        Raises:
+            IllegalAction: as :meth:`_validate_pick_up` refuses.
+        """
+        entry = self._validate_pick_up(figure, weapon_name)
         if figure.ready_weapon is not None:        # drop what you're holding first
             if figure.ready_weapon in figure.weapons:
                 figure.weapons.remove(figure.ready_weapon)
@@ -1757,12 +1778,18 @@ class _ShieldRushMixin:
                 )
         if figure.size > 1:
             self._validate_multihex_turn(figure, path, facing)
-        # Validate a weapon SWITCH before mutating the board, so a rejected ready
-        # (unknown weapon, or a missile readied while engaged) leaves position,
-        # facing, and posture untouched (#77). Pick-up's reach check intentionally
-        # runs after the move — you grab from the hex you end on.
-        if ready is not None and option != Option.PICK_UP:
-            self._validate_ready(figure, option, ready)
+        # Validate a weapon SWITCH or PICK UP before mutating the board, so a
+        # rejected ready (unknown weapon, or a missile readied while engaged) or
+        # pick-up (nothing of that name in reach, a missile weapon while engaged,
+        # a wizard's staff not one's own) leaves position, facing, posture and
+        # the chosen option untouched (#77, tarmar-engine #72). PICK UP moves
+        # nowhere (its movement cap is "none"), so the hex it reaches from is
+        # the one the figure stands on now.
+        if ready is not None:
+            if option == Option.PICK_UP:
+                self._validate_pick_up(figure, ready)
+            else:
+                self._validate_ready(figure, option, ready)
         if path:
             # Record straightness for the pole-charge extra-die rule (p.12): the
             # +1 damage die needs a charge of three-plus hexes "in a straight

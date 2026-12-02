@@ -15,7 +15,7 @@ from hexarena.hex import Hex
 
 from tarmar_engine.classic import ai, policy
 from tarmar_engine.classic.arena import Arena
-from tarmar_engine.classic.data import BROADSWORD, DAGGER, NO_ARMOR, SMALL_BOW
+from tarmar_engine.classic.data import BROADSWORD, DAGGER, NO_ARMOR, SMALL_BOW, STAFF
 from tarmar_engine.classic.figure import Posture, create_human
 from tarmar_engine.classic.options import Option
 from tarmar_engine.classic.profile import CLASSIC_MELEE
@@ -352,6 +352,30 @@ class TestPickUpRows:
         game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
         game.dropped.append((red.position, BROADSWORD))
         assert _reason(game, red, Option.PICK_UP) == NOTHING_ELSE_TO_READY
+
+    @pytest.mark.parametrize(
+        ("lying", "named", "refusal"),
+        [
+            (SMALL_BOW, SMALL_BOW.name, MISSILE_WHILE_ENGAGED),
+            (STAFF, STAFF.name, "cannot take a wizard's staff"),
+            (SMALL_BOW, "Longsword", "no Longsword within reach"),
+        ],
+    )
+    def test_a_refused_pick_up_changes_nothing_on_the_board(
+        self, lying, named: str, refusal: str
+    ) -> None:
+        # Refused before the board is touched, as a refused switch is (#77):
+        # a Dagger beside the refused weapon keeps PICK UP on the menu, so
+        # the refusal is the pick-up's own (review of #72).
+        game, red = _armed_duel(gap=1, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped += [(red.position, lying), (red.position, DAGGER)]
+        assert Option.PICK_UP in game.legal_options(red)
+        facing, option = red.facing, red.current_option
+        with pytest.raises(IllegalAction, match=refusal):
+            game.move(red, Option.PICK_UP, facing=(facing + 3) % 6, ready=named)
+        assert (red.facing, red.current_option) == (facing, option)
+        assert red.ready_weapon is BROADSWORD
+        assert (red.position, lying) in game.dropped
 
     def test_nothing_lying_in_reach_greys_with_the_empty_ground(self) -> None:
         game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)

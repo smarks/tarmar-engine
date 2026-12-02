@@ -32,7 +32,7 @@ from tarmar_engine.classic.experience import CombatType
 from tarmar_engine.classic.figure import Figure, Posture, create_human, create_wizard
 from tarmar_engine.classic.options import WEAPON_SWITCH_OPTIONS, Option
 from tarmar_engine.classic.spells import SPELLS
-from tarmar_engine.classic.state import GameState, _held_name
+from tarmar_engine.classic.state import GameState
 from tarmar_engine.magic import MagicRules
 from tarmar_engine.policy import Decision
 from tarmar_engine.profile import TarmarProfile
@@ -70,6 +70,11 @@ TARMAR_SPELLS = ("fire_missile", "shield", "heal")
 
 
 # ---- classic ----------------------------------------------------------------
+
+
+def _held_name(figure: Figure) -> str | None:
+    """The name of the weapon in ``figure``'s hand; a twin shares it."""
+    return figure.ready_weapon.name if figure.ready_weapon is not None else None
 
 
 def _classic_figure(rng: random.Random, index: int) -> Figure:
