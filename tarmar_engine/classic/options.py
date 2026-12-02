@@ -22,6 +22,7 @@ __all__ = [
     "DISENGAGED",
     "ENGAGED",
     "SPECIAL",
+    "WEAPON_SWITCH_OPTIONS",
     "Option",
     "OptionSpec",
     "options_for",
@@ -56,6 +57,15 @@ class Option(StrEnum):
     KNEEL = "kneel"                    # (f) drop to one knee
     DO_NOTHING = "do_nothing"          # hold: a real, legal no-op
     PASS = "pass"                      # defer: choose last
+
+
+#: The two options whose whole business is the weapon in hand (Section IV e/m):
+#: READY WEAPON while free, CHANGE WEAPONS while engaged. Each is offered only
+#: when it would change what the figure holds (tarmar-engine #68/#69; see
+#: :meth:`~tarmar_engine.classic.state.GameState.switch_choices`).
+WEAPON_SWITCH_OPTIONS: frozenset[Option] = frozenset(
+    {Option.READY_WEAPON, Option.CHANGE_WEAPONS}
+)
 
 
 def spec(option: Option) -> OptionSpec:

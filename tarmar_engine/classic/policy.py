@@ -49,7 +49,7 @@ from __future__ import annotations
 from ..policy import Candidate, Decision
 from . import ai
 from .figure import Figure
-from .options import Option, spec
+from .options import WEAPON_SWITCH_OPTIONS, Option, spec
 from .state import GameState
 
 #: Rationale for a legal option the classic heuristics did not take. They are
@@ -242,12 +242,9 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
 
     facing = ai._turn_in_place_facing(game, figure, target)
     option_spec = spec(option)
-    if option in (Option.READY_WEAPON, Option.CHANGE_WEAPONS):
-        spares = [weapon for weapon in figure.weapons
-                  if weapon is not figure.ready_weapon]
-        best = max(spares or figure.weapons, key=ai._weapon_power, default=None)
+    if option in WEAPON_SWITCH_OPTIONS:
         return ai.Plan(option, facing=facing, target_uid=target.uid,
-                       ready=best.name if best is not None else "")
+                       ready=_switch_pick(game, figure, option))
     if option == Option.PICK_UP:
         dropped = game.dropped_in_reach(figure)
         best = max(dropped, key=ai._weapon_power, default=None)
@@ -262,6 +259,33 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
             return ai.Plan(option, path=list(path or []), target_uid=target.uid,
                            facing=travel_facing)
     return ai.Plan(option, facing=facing, target_uid=target.uid)
+
+
+def _switch_pick(game: GameState, figure: Figure, option: Option) -> str:
+    """What a READY WEAPON or CHANGE WEAPONS off the menu takes up.
+
+    The strongest carried weapon among :meth:`GameState.switch_choices` (by
+    :func:`ai._weapon_power`), else re-slinging to bare hands when that is the
+    one change left. Drawn only from the choices the switch rules accept and
+    never the weapon already in hand, so the row the menu offers plays and
+    changes the hand (tarmar-engine #68/#69): an engaged archer carrying
+    nothing else re-slings its bow rather than readying it, which option m
+    forbids (p.13).
+
+    Args:
+        game: The game the figure stands in.
+        figure: The figure taking the option.
+        option: READY WEAPON or CHANGE WEAPONS.
+
+    Returns:
+        The choice name for :meth:`GameState.move`'s ``ready``, or ``""``
+        when the option has nothing to take up (the menu does not offer it).
+    """
+    choices = game.switch_choices(figure, option)
+    carried = [weapon for weapon in figure.weapons if weapon.name in choices]
+    if carried:
+        return max(carried, key=ai._weapon_power).name
+    return choices[0] if choices else ""
 
 
 def enact(game: GameState, figure: Figure, candidate: Candidate) -> None:

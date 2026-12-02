@@ -95,7 +95,7 @@ from .narrative import (
     narrate_turn,
     narrate_victory,
 )
-from .options import Option, options_for, spec
+from .options import WEAPON_SWITCH_OPTIONS, Option, options_for, spec
 from .ruleset import DEAD, KNOCKDOWN, UNCONSCIOUS, Ruleset, has_offhand_main_gauche
 from .spells import SPELLS, THROWN, spell_cost_for
 
@@ -216,6 +216,21 @@ STAFF_WEAPON_NAME = "Staff"
 # Offered to ANY figure with a weapon in hand: the rulebook puts no class gate
 # on re-slinging; a fighter simply has no reason to use it.
 BARE_HANDS_CHOICE = "(bare hands)"
+
+#: Why READY WEAPON / CHANGE WEAPONS is greyed when there is nothing but the
+#: weapon in hand to take up (tarmar-engine #68/#69). A choice the switch rules
+#: refuse greys it with that refusal instead (``_switch_block_reason``).
+NOTHING_ELSE_TO_READY = "nothing else to ready"
+
+
+def _held_name(figure: Figure) -> str | None:
+    """The name of the weapon in ``figure``'s hand, or ``None`` when bare-handed.
+
+    Weapon choices go by name (:meth:`GameState.move`'s ``ready``), so a twin of
+    the weapon in hand shares it, and taking the twin up changes nothing
+    (tarmar-engine #69).
+    """
+    return figure.ready_weapon.name if figure.ready_weapon is not None else None
 
 
 def cast_block_reason(figure: Figure) -> str | None:
@@ -560,6 +575,13 @@ class _MovementMixin:
                 reason = "nothing to parry with — missile weapon ready"
             elif option == Option.PICK_UP and not self.dropped_in_reach(figure):
                 reason = "nothing on the ground in reach"
+            elif (option in WEAPON_SWITCH_OPTIONS
+                  and (switch_block := self._switch_block_reason(figure, option))):
+                # Re-readying the weapon already in hand changes nothing, and
+                # an engaged figure may not ready a missile weapon at all (p.13),
+                # so with nothing else to take up the option is no option
+                # (tarmar-engine #68/#69).
+                reason = switch_block
             # Known, deliberate deviation from Melee option (d), the general DROP
             # (move up to half MA then drop prone/kneeling) (#311): the engine
             # models only the firing-posture use of prone/kneel -- a missile user
@@ -979,13 +1001,18 @@ class _MovementMixin:
         never offered to a non-owner (see :meth:`_may_take_dropped`), and a
         weapon over the figure's ST is never offered — picking up readies
         (this is how the option re-arms), and a weapon the figure cannot
-        wield cannot be readied (tarmar-studio #286).
+        wield cannot be readied (tarmar-studio #286). Nor is a twin of the
+        weapon already in hand: dropping a Small bow to take up a Small bow
+        changes nothing, so a menu offering it would offer a no-op
+        (tarmar-engine #69).
         """
         if figure.position is None:
             return []
         reach = {figure.position, *self.arena.neighbors(figure.position)}
+        held = _held_name(figure)
         return [weapon for hex_pos, weapon in self.dropped
-                if hex_pos in reach and self._may_take_dropped(figure, weapon)
+                if hex_pos in reach and weapon.name != held
+                and self._may_take_dropped(figure, weapon)
                 and self._can_wield(figure, weapon)]
 
     def pick_up_weapon(self, figure: Figure, weapon_name: str) -> None:
@@ -1707,26 +1734,89 @@ class _ShieldRushMixin:
     def ready_choices(self, figure: Figure) -> list[str]:
         """What a Ready Weapon / Change Weapons switch may ready: every carried
         weapon, plus :data:`BARE_HANDS_CHOICE` when something is in hand to
-        re-sling (#425). The single source for the client's weapon selector, so
-        the menu and :meth:`_validate_ready` can never drift."""
+        re-sling (#425). The unfiltered list: it still names the weapon in hand
+        and, under CHANGE WEAPONS, the missile weapons option m may not ready. A
+        client's weapon selector reads :meth:`switch_choices`, the subset that
+        plays and changes the hand (tarmar-engine #68/#69)."""
         choices = [carried.name for carried in figure.weapons]
         if figure.ready_weapon is not None:
             choices.append(BARE_HANDS_CHOICE)
         return choices
 
+    def switch_choices(self, figure: Figure, option: Option) -> list[str]:
+        """What ``option`` may ready for ``figure`` that changes what it holds.
+
+        The :meth:`ready_choices` the switch rules accept under ``option``
+        (:meth:`_ready_refusal`), less the weapon already in hand: readying it
+        again is a no-op (tarmar-engine #69). Under CHANGE WEAPONS no missile
+        weapon is among them, since an engaged figure may not ready one (option
+        m, p.13; tarmar-engine #68). Re-slinging to :data:`BARE_HANDS_CHOICE`
+        stays while something is in hand: it changes the hand, and it is the
+        staffless wizard's one way to clear its hands to cast (#425).
+
+        Empty means the option has nothing to do, so :meth:`option_availability`
+        tags it unavailable and the menu leaves it out. In catalog order, bare
+        hands last.
+
+        Args:
+            figure: The figure whose switch is asked about.
+            option: READY WEAPON or CHANGE WEAPONS.
+
+        Returns:
+            The choice names, as :meth:`move`'s ``ready`` takes them.
+        """
+        held = _held_name(figure)
+        return [choice for choice in self.ready_choices(figure)
+                if choice != held
+                and self._ready_refusal(figure, option, choice) is None]
+
+    def _switch_block_reason(self, figure: Figure, option: Option) -> str | None:
+        """Why ``option`` is greyed for ``figure``, or ``None`` when it may switch.
+
+        The real cause where there is one: an engaged archer with empty hands
+        and only a bow carried is told the bow may not be readied while engaged,
+        the first :meth:`_ready_refusal` among the choices other than the weapon
+        in hand. :data:`NOTHING_ELSE_TO_READY` only when there is no such choice
+        at all (tarmar-engine #68/#69).
+        """
+        if self.switch_choices(figure, option):
+            return None
+        held = _held_name(figure)
+        refusals = (self._ready_refusal(figure, option, choice)
+                    for choice in self.ready_choices(figure) if choice != held)
+        return next((refusal for refusal in refusals if refusal is not None),
+                    NOTHING_ELSE_TO_READY)
+
     def _validate_ready(self, figure: Figure, option: Option, weapon_name: str) -> None:
         """Check a weapon switch is legal, mutating nothing. Called both up front
         (before the board is touched, #77) and again inside :meth:`_ready_weapon`."""
+        refusal = self._ready_refusal(figure, option, weapon_name)
+        if refusal is not None:
+            raise IllegalAction(refusal)
+
+    def _ready_refusal(
+        self, figure: Figure, option: Option, weapon_name: str
+    ) -> str | None:
+        """Why ``option`` may not ready ``weapon_name`` for ``figure``, or ``None``.
+
+        The switch rules' legality, read by :meth:`_validate_ready` (which
+        raises the reason) and :meth:`switch_choices` (which offers only what
+        passes), so the menu never offers a switch the refusal rejects
+        (tarmar-engine #68). It is not the whole of what the menu offers: the
+        weapon-in-hand exclusion lives in :meth:`switch_choices` alone, so
+        ``move(figure, Option.READY_WEAPON, ready=<the weapon in hand>)`` is
+        still accepted here, a no-op that spends the turn. The two disagree the
+        safe way, the menu being the stricter (tarmar-engine #69).
+        """
         if weapon_name == BARE_HANDS_CHOICE:
             # Readying bare hands (#425): re-sling whatever is in hand. Legal on
             # the same two switch options as any weapon change; meaningless — so
             # rejected — when nothing is readied.
-            if option not in (Option.READY_WEAPON, Option.CHANGE_WEAPONS):
-                raise IllegalAction(f"{option.value} cannot change weapons")
+            if option not in WEAPON_SWITCH_OPTIONS:
+                return f"{option.value} cannot change weapons"
             if figure.ready_weapon is None:
-                raise IllegalAction(
-                    f"{figure.name} has nothing readied to re-sling")
-            return
+                return f"{figure.name} has nothing readied to re-sling"
+            return None
         weapon = next((w for w in figure.weapons if w.name == weapon_name), None)
         # A Halfling "may throw any weapon on the same turn he readies it" (p.22):
         # readying ordinarily ends the action, but a halfling may ready a
@@ -1735,13 +1825,14 @@ class _ShieldRushMixin:
         if (figure.race == Race.HALFLING and weapon is not None
                 and weapon.throwable
                 and spec(option).is_attack and not spec(option).is_missile):
-            return
-        if option not in (Option.READY_WEAPON, Option.CHANGE_WEAPONS):
-            raise IllegalAction(f"{option.value} cannot change weapons")
+            return None
+        if option not in WEAPON_SWITCH_OPTIONS:
+            return f"{option.value} cannot change weapons"
         if weapon is None:
-            raise IllegalAction(f"{figure.name} is not carrying {weapon_name}")
+            return f"{figure.name} is not carrying {weapon_name}"
         if option == Option.CHANGE_WEAPONS and weapon.kind == WeaponKind.MISSILE:
-            raise IllegalAction("cannot ready a missile weapon while engaged")
+            return "cannot ready a missile weapon while engaged"
+        return None
 
     def _ready_weapon(self, figure: Figure, option: Option, weapon_name: str) -> None:
         """Switch ``figure``'s ready weapon to a carried one (Section IV e/m) —

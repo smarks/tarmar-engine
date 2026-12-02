@@ -1449,8 +1449,17 @@ def best_weapon(
     READY WEAPON, CHANGE WEAPON and PICK UP WEAPON carry no weapon on the
     menu, so the figure takes the one it is best with: highest Weapon-skill
     level, then highest mean damage, then catalog order.
+
+    Never the twin of the weapon in hand (equal field for field): trading a
+    Broadsword for a second Broadsword changes nothing, so the menu would
+    offer a no-op and the engine would play one (tarmar-engine #69). A twin
+    that differs, such as a loaded crossbow for the unloaded one in hand, is a
+    real change and stays. ``None`` means the option has nothing to take up,
+    and the menu leaves it out.
     """
-    usable = [choice for choice in choices if choice.item_id]
+    usable = [
+        choice for choice in choices if choice.item_id and choice != actor.weapon
+    ]
     if not usable:
         return None
     return max(
@@ -2573,6 +2582,14 @@ def _score_options(
     melee_weapon = weapons.has_melee_weapon(actor)
     in_reach = weapons_in_reach(state, actor)
     spares = [spare for spare in actor.spare_weapons if spare.item_id]
+    # What each rearming option would take up, the same pick the engine makes
+    # when it plays the option; None leaves the option off the menu
+    # (tarmar-engine #69).
+    rearm_choices = {
+        "e": best_weapon(actor, spares),
+        "m": best_weapon(actor, [spare for spare in spares if not spare.is_missile]),
+        "q": best_weapon(actor, in_reach),
+    }
     letters = actions.legal_actions(
         engaged=engaged,
         prone=actor.prone,
@@ -2589,11 +2606,13 @@ def _score_options(
         and not actor.last_shot_spent,
         can_strike_hth=bool(hth_targets)
         and (actor.weapon.item_id == "" or actor.weapon.hth_usable),
-        can_pick_up=not actor.is_beast and bool(in_reach),
+        can_pick_up=not actor.is_beast and rearm_choices["q"] is not None,
         can_change_weapon=engaged
         and not actor.is_beast
-        and any(not spare.is_missile for spare in spares),
-        can_ready_weapon=not engaged and not actor.is_beast and bool(spares),
+        and rearm_choices["m"] is not None,
+        can_ready_weapon=not engaged
+        and not actor.is_beast
+        and rearm_choices["e"] is not None,
         can_drop=not actor.is_beast,
         with_yields=True,
         in_hth=in_hth,
@@ -2994,13 +3013,8 @@ def _score_options(
                     )
                 )
             candidates.extend(_best_first(strikes, every_target))
-        elif letter in ("e", "m", "q"):
-            pool = {
-                "e": spares,
-                "m": [spare for spare in spares if not spare.is_missile],
-                "q": in_reach,
-            }[letter]
-            choice = best_weapon(actor, pool)
+        elif letter in rearm_choices:
+            choice = rearm_choices[letter]
             if choice is None:
                 continue
             score = REARM_SCORE if needs_weapon else PLAYER_ONLY_SCORE

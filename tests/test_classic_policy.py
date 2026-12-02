@@ -14,11 +14,15 @@ from hexarena.hex import Hex
 
 from tarmar_engine.classic import ai, policy
 from tarmar_engine.classic.arena import Arena
-from tarmar_engine.classic.data import BROADSWORD, DAGGER, NO_ARMOR
+from tarmar_engine.classic.data import BROADSWORD, DAGGER, NO_ARMOR, SMALL_BOW
 from tarmar_engine.classic.figure import Posture, create_human
 from tarmar_engine.classic.options import Option
 from tarmar_engine.classic.profile import CLASSIC_MELEE
-from tarmar_engine.classic.state import GameState
+from tarmar_engine.classic.state import (
+    BARE_HANDS_CHOICE,
+    NOTHING_ELSE_TO_READY,
+    GameState,
+)
 
 
 def _fighter(name: str, side: str, weapon=BROADSWORD, **gear):
@@ -221,3 +225,76 @@ class TestRunnerDrivenByTheMenu:
             lambda state, figure: policy.choose_option(state, figure).chosen)
         assert lines
         assert game.turn_number == 2
+
+
+def _armed_duel(*, gap: int, weapons: list, ready) -> tuple[GameState, object]:
+    """:func:`_duel` with Red re-armed: ``weapons`` carried, ``ready`` in hand."""
+    game, red, _blue = _duel(gap=gap)
+    red.weapons = list(weapons)
+    red.ready_weapon = ready
+    return game, red
+
+
+def _offered(game: GameState, figure) -> dict[str, object]:
+    """The menu's entries by letter (CAST aside, one entry per letter)."""
+    return {candidate.letter: candidate for candidate in policy.menu(game, figure)}
+
+
+def _reason(game: GameState, figure, option: Option) -> str | None:
+    return dict(game.option_availability(figure))[option]
+
+
+class TestWeaponSwitchRows:
+    """An offered switch plays, and changes the hand (tarmar-engine #68/#69)."""
+
+    def test_an_engaged_archer_re_slings_its_bow_rather_than_raising(self) -> None:
+        # The #68 board: Red's Small bow is its only weapon, Blue's Broadsword
+        # is beside it. Option m may not ready a missile weapon (p.13), so the
+        # one change on offer is to re-sling the bow (#425), and it plays.
+        game, red = _armed_duel(gap=1, weapons=[SMALL_BOW], ready=SMALL_BOW)
+        assert game.engaged(red)
+        assert game.switch_choices(red, Option.CHANGE_WEAPONS) == [BARE_HANDS_CHOICE]
+        change = _offered(game, red)[Option.CHANGE_WEAPONS.value]
+        policy.enact(game, red, change)
+        assert red.ready_weapon is None
+        assert SMALL_BOW in red.weapons             # slung, not dropped
+
+    def test_an_engaged_archer_with_a_dagger_changes_to_the_dagger(self) -> None:
+        game, red = _armed_duel(gap=1, weapons=[SMALL_BOW, DAGGER], ready=SMALL_BOW)
+        policy.enact(game, red, _offered(game, red)[Option.CHANGE_WEAPONS.value])
+        assert red.ready_weapon is DAGGER
+
+    def test_an_empty_handed_engaged_archer_is_not_offered_the_bow(self) -> None:
+        # Greyed with the real cause, not the generic one (review of #68).
+        game, red = _armed_duel(gap=1, weapons=[SMALL_BOW], ready=None)
+        assert game.switch_choices(red, Option.CHANGE_WEAPONS) == []
+        assert Option.CHANGE_WEAPONS.value not in _offered(game, red)
+        assert (_reason(game, red, Option.CHANGE_WEAPONS)
+                == "cannot ready a missile weapon while engaged")
+
+    def test_a_one_weapon_figure_never_re_readies_the_weapon_in_hand(self) -> None:
+        # The #69 row "Ready the Light crossbow" for the crossbow in hand: the
+        # held weapon is never a switch choice, so the row's pick is the one
+        # real change left, re-slinging it.
+        game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
+        assert game.switch_choices(red, Option.READY_WEAPON) == [BARE_HANDS_CHOICE]
+        ready = _offered(game, red)[Option.READY_WEAPON.value]
+        assert policy.plan_for(game, red, ready).ready == BARE_HANDS_CHOICE
+        policy.enact(game, red, ready)
+        assert red.ready_weapon is None
+
+    def test_a_figure_with_nothing_to_take_up_is_not_offered_ready_weapon(
+        self,
+    ) -> None:
+        game, red = _armed_duel(gap=4, weapons=[], ready=None)
+        assert Option.READY_WEAPON.value not in _offered(game, red)
+        assert _reason(game, red, Option.READY_WEAPON) == NOTHING_ELSE_TO_READY
+
+    def test_a_twin_on_the_ground_is_not_a_pick_up(self) -> None:
+        # Dropping a Broadsword to take up a Broadsword changes nothing (#69).
+        game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, BROADSWORD))
+        assert game.dropped_in_reach(red) == []
+        assert Option.PICK_UP.value not in _offered(game, red)
+        game.dropped.append((red.position, DAGGER))
+        assert game.dropped_in_reach(red) == [DAGGER]

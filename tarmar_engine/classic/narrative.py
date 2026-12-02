@@ -18,7 +18,7 @@ from .combat import AttackResult, SpellResult
 from .data import WeaponKind
 from .facing import REAR, SIDE
 from .figure import Figure, SideLabel
-from .options import Option
+from .options import WEAPON_SWITCH_OPTIONS, Option
 from .ruleset import DEAD, KNOCKDOWN, UNCONSCIOUS
 from .spells import SPELLS
 
@@ -195,7 +195,7 @@ def narrate_move(figure: Figure, option: Option, moved: bool,
     the enemy the figure ends up facing, if any — recorded so the log shows where
     each figure ended up looking (which decides flank/rear bonuses).
     """
-    if option in (Option.READY_WEAPON, Option.CHANGE_WEAPONS):
+    if option in WEAPON_SWITCH_OPTIONS:
         return None
     verb = _MOVE_VERB.get(option)
     if verb is None:
