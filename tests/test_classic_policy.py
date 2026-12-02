@@ -46,7 +46,8 @@ def _duel(*, gap: int = 3, seed: int = 1) -> tuple[GameState, object, object]:
 
 
 class TestMenu:
-    """The menu is the engine's legality, not a second opinion about it."""
+    """The menu is the engine's legality, not a second opinion about it; only a
+    move that would stand still is left out (:class:`TestMoveRows`, #73)."""
 
     def test_menu_is_exactly_the_legal_options(self) -> None:
         game, red, _blue = _duel()
@@ -391,3 +392,94 @@ def test_an_engaged_thrower_takes_up_its_blade_not_its_bow() -> None:
     assert game.engaged(red)
     game._discard_thrown(red)
     assert red.ready_weapon is BROADSWORD
+
+
+def _letters(game: GameState, figure) -> list[str]:
+    return [candidate.letter for candidate in policy.menu(game, figure)]
+
+
+def _caged_duel() -> tuple[GameState, object, object]:
+    """:func:`_duel` with Red ringed by six friends: no hex it could move to."""
+    game, red, blue = _duel(gap=4)
+    layout = game.arena.layout
+    for direction in range(6):
+        friend = _fighter(f"Red friend {direction}", "red")
+        friend.position = layout.neighbor(red.position, direction)
+        game.figures.append(friend)
+    red.facing = 0                                  # its back to Blue
+    return game, red, blue
+
+
+class TestMoveRows:
+    """A MOVE, HALF MOVE or CRAWL that cannot get nearer is not offered: it
+    would play as standing still (tarmar-engine #73, Spencer's ruling)."""
+
+    def test_a_downed_figure_beside_its_foe_is_not_offered_crawl(self) -> None:
+        # The #73 board: prone and adjacent, no crawl gets nearer.
+        game, red, blue = _duel(gap=1)
+        red.posture = Posture.PRONE
+        assert Option.CRAWL in game.legal_options(red)
+        assert Option.CRAWL.value not in _letters(game, red)
+        assert Option.STAND_UP.value in _letters(game, red)
+
+    def test_the_engine_still_takes_a_crawl_away_with_its_own_path(self) -> None:
+        # The menu offers less than the rules allow, never more: a caller that
+        # names its own hexes may still crawl away (p.16).
+        game, red, blue = _duel(gap=1)
+        red.posture = Posture.PRONE
+        away = game.arena.layout.neighbor(red.position, 0)
+        game.move(red, Option.CRAWL, path=[away])
+        assert red.position == away
+
+    def test_a_downed_figure_that_can_crawl_nearer_is_offered_crawl(self) -> None:
+        game, red, blue = _duel(gap=4)
+        red.posture = Posture.PRONE
+        crawl = _offered(game, red)[Option.CRAWL.value]
+        layout = game.arena.layout
+        before = layout.distance(red.position, blue.position)
+        policy.enact(game, red, crawl)
+        assert layout.distance(red.position, blue.position) < before
+
+    def test_a_caged_figure_is_offered_no_move(self) -> None:
+        game, red, _blue = _caged_duel()
+        assert Option.MOVE in game.legal_options(red)
+        assert Option.HALF_MOVE in game.legal_options(red)
+        letters = _letters(game, red)
+        assert Option.MOVE.value not in letters
+        assert Option.HALF_MOVE.value not in letters
+        assert Option.DO_NOTHING.value in letters
+
+    def test_a_free_figure_with_room_is_offered_every_move(self) -> None:
+        game, red, _blue = _duel(gap=4)
+        letters = _letters(game, red)
+        assert Option.MOVE.value in letters
+        assert Option.HALF_MOVE.value in letters
+
+    def test_with_no_foe_left_no_move_is_offered(self) -> None:
+        game, red, blue = _duel(gap=4)
+        game.figures.remove(blue)
+        letters = _letters(game, red)
+        assert Option.MOVE.value not in letters
+        assert Option.HALF_MOVE.value not in letters
+
+    def test_the_caged_ai_holds_facing_its_foe_from_the_menu(self) -> None:
+        # The AI's own fallback was a MOVE that stood still; it is now the
+        # hold the menu offers, still turned to face the foe.
+        game, red, blue = _caged_duel()
+        decision = policy.choose_option(game, red)
+        assert decision.chosen.letter == Option.DO_NOTHING.value
+        assert [candidate.letter for candidate in decision.candidates].count(
+            Option.DO_NOTHING.value) == 1
+        position = red.position
+        policy.enact(game, red, decision.chosen)
+        assert red.position == position
+        assert red.facing == 3                      # turned toward Blue
+
+    def test_a_hold_a_person_picks_keeps_its_facing(self) -> None:
+        # Only the AI's own hold turns; a person's hold is as it always was.
+        game, red, _blue = _duel(gap=4)
+        red.facing = 0
+        hold = _offered(game, red)[Option.DO_NOTHING.value]
+        assert policy.choose_option(game, red).chosen.letter != hold.letter
+        policy.enact(game, red, hold)
+        assert red.facing == 0
