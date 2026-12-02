@@ -635,8 +635,9 @@ def test_engaged_with_only_a_dropped_missile_in_reach_still_disengages() -> None
     state, stuck, foe, layout = _engaged_missile_only_with_only_a_dropped_bow_in_reach()
     assert state.engaged(stuck) and stuck.ready_weapon is None
     assert all(weapon.kind == WeaponKind.MISSILE for weapon in stuck.weapons)
-    assert all(weapon.kind == WeaponKind.MISSILE
-               for weapon in state.dropped_in_reach(stuck))
+    # Nothing it may take while engaged (tarmar-engine #72), the bow once free.
+    assert state.dropped_in_reach(stuck) == []
+    assert state.dropped_in_reach(stuck, engaged=False) == [SMALL_BOW]
 
     ai.take_action(state, stuck)                          # turn 1 selection: disengage
     assert stuck.current_option == Option.DISENGAGE      # chose to break away

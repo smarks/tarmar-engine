@@ -354,14 +354,16 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
         # engaged, p.13). A dropped MELEE weapon in reach is the best recovery:
         # PICK_UP is engaged-legal, so it re-arms in ONE step — no free hex
         # needed — where the old two-step disengage could silently no-op when
-        # the only "free" hex was blocked by a downed figure (melee #290).
-        dropped_melee = [weapon for weapon in state.dropped_in_reach(figure)
-                         if weapon.kind != WeaponKind.MISSILE]
+        # the only "free" hex was blocked by a downed figure (melee #290). An
+        # engaged figure's dropped_in_reach already leaves the missile weapons
+        # out, by the rule CHANGE WEAPONS reads (tarmar-engine #72).
+        dropped_melee = state.dropped_in_reach(figure)
         if dropped_melee:
             return Plan(Option.PICK_UP,
                         ready=max(dropped_melee, key=_weapon_power).name,
                         target_uid=target.uid)
-        if state.dropped_in_reach(figure) and _has_free_adjacent_hex(state, figure):
+        if (state.dropped_in_reach(figure, engaged=False)
+                and _has_free_adjacent_hex(state, figure)):
             # Only a missile weapon lies in reach — useless to pick up while
             # engaged. Disengage toward it (the step happens in the combat
             # phase), then ready it once free next turn.
@@ -491,9 +493,9 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
         # No carried melee weapon — but a dropped one may lie within reach.
         # PICK_UP is engaged-legal, so re-arm from the ground in one step rather
         # than holding uselessly with an unfightable bow (mirrors
-        # _rearm_or_close's engaged branch above).
-        dropped_melee = [w for w in state.dropped_in_reach(figure)
-                         if w.kind != WeaponKind.MISSILE]
+        # _rearm_or_close's engaged branch above; an engaged figure is offered
+        # no missile weapon to pick up, tarmar-engine #72).
+        dropped_melee = state.dropped_in_reach(figure)
         if dropped_melee:
             return Plan(Option.PICK_UP,
                         ready=max(dropped_melee, key=_weapon_power).name,

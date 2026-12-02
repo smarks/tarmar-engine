@@ -20,24 +20,32 @@ import random
 from copy import deepcopy
 from dataclasses import replace
 
+import pytest
 from hexarena.dice import Dice
 from hexarena.hex import Hex
 
 from tarmar_engine import engine, policy
 from tarmar_engine.classic import policy as classic_policy
 from tarmar_engine.classic.arena import Arena
-from tarmar_engine.classic.data import NO_ARMOR, STAFF, WEAPONS
+from tarmar_engine.classic.data import NO_ARMOR, STAFF, WEAPONS, WeaponKind
 from tarmar_engine.classic.experience import CombatType
 from tarmar_engine.classic.figure import Figure, Posture, create_human, create_wizard
 from tarmar_engine.classic.options import WEAPON_SWITCH_OPTIONS, Option
 from tarmar_engine.classic.spells import SPELLS
 from tarmar_engine.classic.state import GameState, _held_name
+from tarmar_engine.magic import MagicRules
 from tarmar_engine.policy import Decision
+from tarmar_engine.profile import TarmarProfile
 from tarmar_engine.state import BattleState, CombatantState, GroundWeapon
 
 from .replay_scenarios import BROADSWORD, MACE, SMALL_BOW, SPEAR, _figure
 from .test_battle_rules_pass import DAGGER, THROWN_ROCK
+from .test_counterspell import example_counterspell_rules
+from .test_craft import craft_rules
 from .test_engine import SeededStubRoller
+from .test_magic import example_casting_failure_rules, example_magic_rules
+from .test_runaway import example_runaway_rules
+from .test_true_magic import KNOT_SKILL
 
 #: Boards per profile, and turns played on each. Enough to meet engaged
 #: archers, fumbled weapons, prone figures and grapples many times over.
@@ -134,6 +142,26 @@ def _finish_classic_turn(game: GameState) -> None:
     game.end_turn()
 
 
+def _classic_hand_problems(
+    actor: Figure, letter: str, before: str | None, engaged: bool, where: str
+) -> list[str]:
+    """What is wrong with ``actor``'s hand just after weapon row ``letter``.
+
+    The row must change the hand, and an engaged figure must not end it holding
+    a missile weapon, whichever row put it there: CHANGE WEAPONS refuses to
+    ready one (p.13, tarmar-engine #68), and PICK UP readies what it lifts, so
+    it may not lift one either (tarmar-engine #72). Stated here from the rule,
+    not read back from the engine's own refusal.
+    """
+    problems: list[str] = []
+    if _held_name(actor) == before:
+        problems.append(f"{where} {letter}: hand unchanged")
+    held = actor.ready_weapon
+    if engaged and held is not None and held.kind == WeaponKind.MISSILE:
+        problems.append(f"{where} {letter}: readied {held.name} while engaged")
+    return problems
+
+
 def _rehearse_classic(game: GameState, figure: Figure, where: str) -> list[str]:
     """Play each of ``figure``'s offered options on a copy; what went wrong."""
     problems: list[str] = []
@@ -141,10 +169,13 @@ def _rehearse_classic(game: GameState, figure: Figure, where: str) -> list[str]:
         trial = deepcopy(game)
         actor = trial._figure_by_uid(figure.uid)
         before = _held_name(actor)
+        engaged = trial.engaged(actor)
         try:
             classic_policy.enact(trial, actor, candidate)
-            if candidate.letter in CLASSIC_WEAPON_ROWS and _held_name(actor) == before:
-                problems.append(f"{where} {candidate.letter}: hand unchanged")
+            if candidate.letter in CLASSIC_WEAPON_ROWS:
+                problems += _classic_hand_problems(
+                    actor, candidate.letter, before, engaged, where
+                )
             _finish_classic_turn(trial)
         except Exception as error:  # every failure is collected and asserted
             problems.append(f"{where} {candidate.letter}: {error!r}")
@@ -173,9 +204,23 @@ def test_every_classic_option_offered_plays() -> None:
 
 # ---- Tarmar -----------------------------------------------------------------
 
+#: Every magic rule the engine takes, with the tests' invented numbers, so the
+#: Tarmar boards also meet True casts and crafts, pushes, borrowing, counters,
+#: Runaway anchors and casting failures (True Magic, tarmar-engine #77).
+EVERY_MAGIC_RULE = replace(
+    craft_rules(),
+    casting_success_tiers=example_magic_rules().casting_success_tiers,
+    counterspell=example_counterspell_rules(),
+    runaway=example_runaway_rules(),
+    casting_failure=example_casting_failure_rules(),
+)
+
+#: The Tarmar profiles the boards are played under: bare, and with every rule.
+TARMAR_MAGIC = {"no magic rules": None, "every magic rule": EVERY_MAGIC_RULE}
+
 
 def _tarmar_figure(rng: random.Random, index: int, q: int, r: int) -> CombatantState:
-    """A fighter, archer or caster, carrying spares of any kind."""
+    """A fighter, archer or caster (some with a True skill), carrying spares."""
     fields: dict = {
         "q": q,
         "r": r,
@@ -193,6 +238,7 @@ def _tarmar_figure(rng: random.Random, index: int, q: int, r: int) -> CombatantS
             max_mana=10,
             mana=10,
             spells=rng.sample(TARMAR_SPELLS, 2),
+            skill_levels={KNOT_SKILL: rng.randint(0, 2)},
         )
     return _figure(index + 1, **fields)
 
@@ -211,60 +257,79 @@ def _tarmar_board(seed: int) -> BattleState:
     return BattleState(arena_radius=4, combatants=combatants, ground_weapons=ground)
 
 
-def _menu(state: BattleState, combatant: CombatantState) -> Decision:
-    """The menu a person aims (the widest the studio shows)."""
-    return policy.choose_option(state, combatant, every_target=True)
+class _TarmarRehearsal:
+    """One profile's rehearsal: its magic rules on the menus and in the turns."""
+
+    def __init__(self, magic: MagicRules | None) -> None:
+        self.magic = magic
+        self.profile = TarmarProfile(magic=magic)
+
+    def menu(self, state: BattleState, combatant: CombatantState) -> Decision:
+        """The menu a person aims (the widest the studio shows)."""
+        return policy.choose_option(state, combatant, self.magic, every_target=True)
+
+    def ai(self, state: BattleState, combatant: CombatantState) -> Decision:
+        """The AI's choice under the same rules."""
+        return policy.choose_option(state, combatant, self.magic)
+
+    def run_turn(self, state: BattleState, seed: int, choose) -> None:
+        engine.run_turn(
+            state, SeededStubRoller(seed), lambda _event: None, choose, self.profile
+        )
+
+    def weapon_row_problem(
+        self, state: BattleState, combatant: CombatantState, letter: str
+    ) -> str | None:
+        """Why weapon row ``letter``, played at once, leaves the hand as it was."""
+        verb = TARMAR_WEAPON_VERBS.get(letter)
+        if verb is None:
+            return None
+        trial = deepcopy(state)
+        actor = trial.by_id(combatant.combatant_id)
+        before = deepcopy(actor.weapon)
+        runner = engine.TurnRunner(
+            trial, SeededStubRoller(0), lambda _event: None, profile=self.profile
+        )
+        verb(runner, actor)
+        return f"{letter}: hand unchanged" if actor.weapon == before else None
+
+    def rehearse(self, state: BattleState, actor_id: int, seed: int) -> list[str]:
+        """Play each option ``actor_id`` is offered this turn, on a copy each time."""
+        sizes: list[int] = []
+
+        def count(current: BattleState, combatant: CombatantState) -> Decision:
+            decision = self.menu(current, combatant)
+            if combatant.combatant_id == actor_id:
+                sizes.append(len(decision.candidates))
+            return decision
+
+        self.run_turn(deepcopy(state), seed, count)
+        problems: list[str] = []
+        for index in range(sizes[0] if sizes else 0):
+            where = f"seed {seed} turn {state.turn} figure {actor_id} option {index}"
+            letters: list[str] = []
+
+            def choose(current: BattleState, combatant: CombatantState) -> Decision:
+                if combatant.combatant_id != actor_id:
+                    return self.ai(current, combatant)
+                decision = self.menu(current, combatant)
+                picked = decision.candidates[index]
+                letters.append(picked.letter)
+                problem = self.weapon_row_problem(current, combatant, picked.letter)
+                if problem is not None:
+                    problems.append(f"{where} {problem}")
+                return Decision(chosen=picked, candidates=decision.candidates)
+
+            try:
+                self.run_turn(deepcopy(state), seed, choose)
+            except Exception as error:  # every failure is collected and asserted
+                problems.append(f"{where} {letters}: {error!r}")
+        return problems
 
 
-def _weapon_row_problem(
-    state: BattleState, combatant: CombatantState, letter: str
-) -> str | None:
-    """Why weapon row ``letter``, played at once, leaves the hand as it was."""
-    verb = TARMAR_WEAPON_VERBS.get(letter)
-    if verb is None:
-        return None
-    trial = deepcopy(state)
-    actor = trial.by_id(combatant.combatant_id)
-    before = deepcopy(actor.weapon)
-    verb(engine.TurnRunner(trial, SeededStubRoller(0), lambda _event: None), actor)
-    return f"{letter}: hand unchanged" if actor.weapon == before else None
-
-
-def _rehearse_tarmar(state: BattleState, actor_id: int, seed: int) -> list[str]:
-    """Play each option ``actor_id`` is offered this turn, on a copy each time."""
-    sizes: list[int] = []
-
-    def count(current: BattleState, combatant: CombatantState) -> Decision:
-        decision = _menu(current, combatant)
-        if combatant.combatant_id == actor_id:
-            sizes.append(len(decision.candidates))
-        return decision
-
-    engine.run_turn(deepcopy(state), SeededStubRoller(seed), lambda _event: None, count)
-    problems: list[str] = []
-    for index in range(sizes[0] if sizes else 0):
-        where = f"seed {seed} turn {state.turn} figure {actor_id} option {index}"
-
-        def choose(current: BattleState, combatant: CombatantState) -> Decision:
-            if combatant.combatant_id != actor_id:
-                return policy.choose_option(current, combatant)
-            decision = _menu(current, combatant)
-            picked = decision.candidates[index]
-            problem = _weapon_row_problem(current, combatant, picked.letter)
-            if problem is not None:
-                problems.append(f"{where} {problem}")
-            return Decision(chosen=picked, candidates=decision.candidates)
-
-        try:
-            engine.run_turn(
-                deepcopy(state), SeededStubRoller(seed), lambda _event: None, choose
-            )
-        except Exception as error:  # every failure is collected and asserted
-            problems.append(f"{where}: {error!r}")
-    return problems
-
-
-def test_every_tarmar_option_offered_plays() -> None:
+@pytest.mark.parametrize("magic_name", sorted(TARMAR_MAGIC))
+def test_every_tarmar_option_offered_plays(magic_name: str) -> None:
+    rehearsal = _TarmarRehearsal(TARMAR_MAGIC[magic_name])
     problems: list[str] = []
     for seed in range(TARMAR_SEEDS):
         state = _tarmar_board(seed)
@@ -272,8 +337,6 @@ def test_every_tarmar_option_offered_plays() -> None:
             if len(state.active_combatants()) < 2:
                 break
             for combatant in state.active_combatants():
-                problems += _rehearse_tarmar(state, combatant.combatant_id, seed)
-            engine.run_turn(
-                state, SeededStubRoller(seed), lambda _event: None, policy.choose_option
-            )
+                problems += rehearsal.rehearse(state, combatant.combatant_id, seed)
+            rehearsal.run_turn(state, seed, rehearsal.ai)
     assert problems == []

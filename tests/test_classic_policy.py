@@ -9,6 +9,7 @@ through the menu lands the same board as melee's fused ``take_action`` did.
 # (figures are placed then used, as in the ported classic suites)
 from __future__ import annotations
 
+import pytest
 from hexarena.dice import Dice
 from hexarena.hex import Hex
 
@@ -22,6 +23,7 @@ from tarmar_engine.classic.state import (
     BARE_HANDS_CHOICE,
     NOTHING_ELSE_TO_READY,
     GameState,
+    IllegalAction,
 )
 
 
@@ -298,3 +300,70 @@ class TestWeaponSwitchRows:
         assert Option.PICK_UP.value not in _offered(game, red)
         game.dropped.append((red.position, DAGGER))
         assert game.dropped_in_reach(red) == [DAGGER]
+
+
+#: The refusal CHANGE WEAPONS and PICK UP share for an engaged figure (p.13).
+MISSILE_WHILE_ENGAGED = "cannot ready a missile weapon while engaged"
+
+
+class TestPickUpRows:
+    """PICK UP readies what it lifts, so it reads the rule CHANGE WEAPONS reads:
+    an engaged figure may not take up a missile weapon (tarmar-engine #72)."""
+
+    def test_an_engaged_fighter_is_not_offered_the_bow_at_its_feet(self) -> None:
+        # The #72 board: an engaged Broadsword fighter, a Small bow underfoot.
+        game, red = _armed_duel(gap=1, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, SMALL_BOW))
+        assert game.engaged(red)
+        assert game.dropped_in_reach(red) == []
+        assert Option.PICK_UP.value not in _offered(game, red)
+        assert _reason(game, red, Option.PICK_UP) == MISSILE_WHILE_ENGAGED
+
+    def test_the_verb_refuses_the_bow_the_menu_leaves_out(self) -> None:
+        game, red = _armed_duel(gap=1, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, SMALL_BOW))
+        with pytest.raises(IllegalAction, match=MISSILE_WHILE_ENGAGED):
+            game.pick_up_weapon(red, SMALL_BOW.name)
+        assert red.ready_weapon is BROADSWORD
+        assert (red.position, SMALL_BOW) in game.dropped
+
+    def test_an_engaged_fighter_takes_the_blade_beside_the_bow(self) -> None:
+        game, red = _armed_duel(gap=1, weapons=[], ready=None)
+        game.dropped += [(red.position, SMALL_BOW), (red.position, DAGGER)]
+        assert game.dropped_in_reach(red) == [DAGGER]
+        policy.enact(game, red, _offered(game, red)[Option.PICK_UP.value])
+        assert red.ready_weapon is DAGGER
+
+    def test_a_free_fighter_may_still_pick_up_a_bow(self) -> None:
+        game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, SMALL_BOW))
+        assert not game.engaged(red)
+        assert game.dropped_in_reach(red) == [SMALL_BOW]
+        policy.enact(game, red, _offered(game, red)[Option.PICK_UP.value])
+        assert red.ready_weapon is SMALL_BOW
+
+    def test_once_free_names_what_it_could_take_after_breaking_away(self) -> None:
+        # The AI's disengage-then-rearm plan asks what lies there for later.
+        game, red = _armed_duel(gap=1, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, SMALL_BOW))
+        assert game.dropped_in_reach(red, engaged=False) == [SMALL_BOW]
+
+    def test_only_a_twin_in_reach_greys_with_nothing_else_to_ready(self) -> None:
+        game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
+        game.dropped.append((red.position, BROADSWORD))
+        assert _reason(game, red, Option.PICK_UP) == NOTHING_ELSE_TO_READY
+
+    def test_nothing_lying_in_reach_greys_with_the_empty_ground(self) -> None:
+        game, red = _armed_duel(gap=4, weapons=[BROADSWORD], ready=BROADSWORD)
+        assert _reason(game, red, Option.PICK_UP) == "nothing on the ground in reach"
+
+
+def test_an_engaged_thrower_takes_up_its_blade_not_its_bow() -> None:
+    # The same rule on the third path that fills a hand: after a throw the
+    # thrower takes up a carried weapon, never a missile one while engaged (#72).
+    game, red = _armed_duel(
+        gap=1, weapons=[SMALL_BOW, BROADSWORD, DAGGER], ready=DAGGER
+    )
+    assert game.engaged(red)
+    game._discard_thrown(red)
+    assert red.ready_weapon is BROADSWORD

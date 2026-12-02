@@ -260,16 +260,34 @@ class Figure:
         if self.strength < 1 or self.dexterity < 1:
             raise ValueError("ST and DX must be positive")
         for weapon in self.weapons:
-            if weapon.min_strength and self.strength < weapon.min_strength:
-                raise ValueError(
-                    f"{self.name} (ST {self.strength}) cannot wield "
-                    f"{weapon.name} (needs ST {weapon.min_strength})"
-                )
+            refusal = self.wield_refusal(weapon)
+            if refusal is not None:
+                raise ValueError(refusal)
         if self.ready_weapon is not None and self.ready_weapon not in self.weapons:
             self.weapons.append(self.ready_weapon)
         # A two-handed ready weapon leaves no hand for a shield (Section III).
         if self.ready_weapon is not None and self.ready_weapon.two_handed:
             self.shield_ready = False
+
+    def wield_refusal(self, weapon: Weapon) -> str | None:
+        """Why this figure may not wield ``weapon``, or ``None`` if it may.
+
+        Section III's ST requirement, the one statement of it: a figure is built
+        carrying only weapons it can wield, and readying or picking up a weapon
+        reads the same refusal (tarmar-studio #286, tarmar-engine #72).
+
+        Args:
+            weapon: The weapon asked about.
+
+        Returns:
+            The refusal, naming the figure's ST and the weapon's, or ``None``.
+        """
+        if weapon.min_strength and self.strength < weapon.min_strength:
+            return (
+                f"{self.name} (ST {self.strength}) cannot wield "
+                f"{weapon.name} (needs ST {weapon.min_strength})"
+            )
+        return None
 
     # ---- derived combat numbers ----
     @property
