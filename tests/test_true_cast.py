@@ -20,7 +20,7 @@ from typing import Any
 from unittest import TestCase
 
 from tarmar_engine import engine, policy
-from tarmar_engine.magic import CastingEnding, MagicRules
+from tarmar_engine.magic import PUSH_CAP, CastingEnding, MagicRules
 from tarmar_engine.profile import TARMAR, TarmarProfile
 from tarmar_engine.spells import ELEMENTS
 from tarmar_engine.state import BODY_POOL, BattleState, CombatantState
@@ -266,6 +266,15 @@ class TrueCastRefusedTest(TestCase):
                 state = true_mage()
                 choose(state, spell)
                 self.assert_refused(state, "neither a spell they know")
+
+    def test_a_negative_push(self):
+        # tarmar-engine #78: a True cast pushed by -1 would cost less than
+        # the spell; refused with the cap lifted too.
+        for lifted in ([], [PUSH_CAP]):
+            with self.subTest(lifted=lifted):
+                state = true_mage(lifted_magic_bounds=lifted)
+                choose(state, "water_missile", push=-1)
+                self.assert_refused(state, "cannot push -1 mana")
 
     def test_a_generic_counter_and_a_working_are_never_cast(self):
         state = true_mage(spells=["fire_missile", "counter_2"])
