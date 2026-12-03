@@ -1349,7 +1349,9 @@ one path holds on every path. The release also carries Spencer's role names of
   and `spec/magic/casting-spells.md` now say "Game Master" where they said
   "GM" for the human who runs the game, under Spencer's names of 2026-12-02:
   the DM or Game Master for the human, the AI-DM or AI-Game Master for the AI.
-  tarmar-studio's live rules change in step.
+  tarmar-studio's live rules change in step. The battle log's bleeding status
+  after a severe critical now reads "for the Game Master to adjudicate" where
+  it said "GM-adjudicated" (#198).
 
 ## What it sits on
 
