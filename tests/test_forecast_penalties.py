@@ -262,15 +262,17 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
             next_turn.bonus, this_turn.bonus + combat_math.OFF_BALANCE_PENALTY
         )
         # The fight in close is counted at next turn's strike.
+        forecast = policy._forecast_break_away(state, figure, [partner], None)
+        self.assertEqual(forecast.strike_in_close, next_turn.score)
         self.assertIn(
-            f"{partner.name} falls in {partner.fatigue} / "
-            f"{policy.score_text(next_turn.score)}",
+            f"than in close ({policy.score_text(next_turn.score)} for ",
             scores["v"].rationale,
         )
 
     def test_once_free_the_weapon_owes_no_off_balance(self):
-        # "the Broadsword X a turn" is next turn's swing: the injury band
-        # stays, the off-balance this turn's break-away spends does not.
+        # The swing the figure's menu plays once free is next turn's: the
+        # injury band stays, the off-balance this turn's break-away spends
+        # does not.
         state = self.held_in_plate()
         figure, partner = state.by_id(1), state.by_id(2)
         break_away = option(state, "v")
@@ -279,8 +281,11 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         )[0]
         this_turn = policy._attack_forecast(figure, partner, ranged=False)[0]
         self.assertGreater(next_turn.score, this_turn.score)
+        forecast = policy._forecast_break_away(state, figure, [partner], None)
+        self.assertEqual(forecast.first_play.damage, next_turn.score)
+        self.assertEqual(forecast.later_play.rate, next_turn.score)
         self.assertIn(
-            f"the {figure.weapon.name} {policy.score_text(next_turn.score)} a turn "
-            f"fells {partner.name}",
+            f"CHARGE ATTACK ({policy.score_text(next_turn.score)}), then ATTACK "
+            f"({policy.score_text(next_turn.score)} a turn)",
             break_away.rationale,
         )
