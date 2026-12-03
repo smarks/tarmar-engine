@@ -8,6 +8,7 @@ The melee tests exercising subsystems this milestone deliberately leaves
 behind (hand-to-hand piles, shield rush, spells, flight-lane blockers with
 practice bouts) stay in melee until milestone 4.
 """
+
 # pyright: reportArgumentType=false
 # (ported melee tests place figures then use positions; Optional stays as-is)
 from __future__ import annotations
@@ -38,7 +39,8 @@ from tarmar_engine.classic.state import GameState, IllegalAction
 def _aim(figure, target) -> None:
     """Face ``figure`` toward ``target`` (a shooter aims along the line of fire)."""
     figure.facing = LAYOUT.direction_to(
-        figure.position, LAYOUT.line(figure.position, target.position)[1])
+        figure.position, LAYOUT.line(figure.position, target.position)[1]
+    )
 
 
 def _duel(dice=None):
@@ -55,10 +57,12 @@ def _duel(dice=None):
 
 def test_drop_prone_to_fire_a_crossbow_at_plus_one() -> None:
     arena = Arena(cols=9, rows=15)
-    shooter = create_human("Bow", 12, 12, "a",
-                           weapons=[LIGHT_CROSSBOW], ready_weapon=LIGHT_CROSSBOW)
-    foe = create_human("Foe", 12, 12, "b", weapons=[SHORTSWORD],
-                       ready_weapon=SHORTSWORD)
+    shooter = create_human(
+        "Bow", 12, 12, "a", weapons=[LIGHT_CROSSBOW], ready_weapon=LIGHT_CROSSBOW
+    )
+    foe = create_human(
+        "Foe", 12, 12, "b", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
     shooter.position = Hex(5, 5)
     foe.position = Hex(5, 9)
     _aim(shooter, foe)  # aim along the line of fire
@@ -76,10 +80,12 @@ def test_stand_down_clears_the_attack_option_and_cancels_a_queued_shot() -> None
     # to DO_NOTHING and any shot it already queued this step is cancelled,
     # without re-running movement.
     arena = Arena(cols=9, rows=15)
-    shooter = create_human("Bow", 12, 12, "a",
-                           weapons=[LIGHT_CROSSBOW], ready_weapon=LIGHT_CROSSBOW)
-    foe = create_human("Foe", 12, 12, "b", weapons=[SHORTSWORD],
-                       ready_weapon=SHORTSWORD)
+    shooter = create_human(
+        "Bow", 12, 12, "a", weapons=[LIGHT_CROSSBOW], ready_weapon=LIGHT_CROSSBOW
+    )
+    foe = create_human(
+        "Foe", 12, 12, "b", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
     shooter.position = Hex(5, 5)
     foe.position = Hex(5, 9)
     _aim(shooter, foe)
@@ -98,16 +104,30 @@ def test_stand_down_clears_the_attack_option_and_cancels_a_queued_shot() -> None
 def test_a_missile_only_figure_cannot_defend() -> None:
     # p.20: "A figure may only defend with a non-missile weapon ready, to parry."
     arena = Arena(cols=9, rows=15)
-    archer = create_human("Archer", 9, 15, "a", weapons=[SMALL_BOW],
-                          ready_weapon=SMALL_BOW, armor=NO_ARMOR)
-    foe = create_human("Foe", 14, 10, "b", weapons=[SHORTSWORD],
-                       ready_weapon=SHORTSWORD, armor=NO_ARMOR)
+    archer = create_human(
+        "Archer",
+        9,
+        15,
+        "a",
+        weapons=[SMALL_BOW],
+        ready_weapon=SMALL_BOW,
+        armor=NO_ARMOR,
+    )
+    foe = create_human(
+        "Foe",
+        14,
+        10,
+        "b",
+        weapons=[SHORTSWORD],
+        ready_weapon=SHORTSWORD,
+        armor=NO_ARMOR,
+    )
     archer.position = Hex(5, 5)
     archer.facing = 0
     foe.position = LAYOUT.neighbor(Hex(5, 5), 0)
-    foe.facing = 3    # adjacent, engaged
+    foe.facing = 3  # adjacent, engaged
     state = GameState(arena, [archer, foe])
-    assert Option.SHIFT_DEFEND not in state.legal_options(archer)   # only a bow ready
+    assert Option.SHIFT_DEFEND not in state.legal_options(archer)  # only a bow ready
     assert dict(state.option_availability(archer))[Option.SHIFT_DEFEND] is not None
     assert Option.SHIFT_DEFEND in state.legal_options(foe)  # a swordsman may parry
 
@@ -116,35 +136,63 @@ def test_one_last_shot_looses_a_single_arrow() -> None:
     # p.7 option l: One Last Shot is *one* shot, even for a bow that gets two
     # on unhindered fire (p.14, option f).
     arena = Arena(cols=9, rows=15)
-    archer = create_human("Archer", 9, 15, "a", weapons=[SMALL_BOW],
-                          ready_weapon=SMALL_BOW, armor=NO_ARMOR)
-    foe = create_human("Foe", 14, 10, "b", weapons=[SHORTSWORD],
-                       ready_weapon=SHORTSWORD, armor=NO_ARMOR)
+    archer = create_human(
+        "Archer",
+        9,
+        15,
+        "a",
+        weapons=[SMALL_BOW],
+        ready_weapon=SMALL_BOW,
+        armor=NO_ARMOR,
+    )
+    foe = create_human(
+        "Foe",
+        14,
+        10,
+        "b",
+        weapons=[SHORTSWORD],
+        ready_weapon=SHORTSWORD,
+        armor=NO_ARMOR,
+    )
     archer.position = Hex(5, 5)
-    foe.position = LAYOUT.neighbor(Hex(5, 5), 0)   # adjacent -> the parting shot
+    foe.position = LAYOUT.neighbor(Hex(5, 5), 0)  # adjacent -> the parting shot
     _aim(archer, foe)
     state = GameState(arena, [archer, foe])
-    assert max_missile_shots(SMALL_BOW, archer.base_adj_dx) == 2    # two on option f
+    assert max_missile_shots(SMALL_BOW, archer.base_adj_dx) == 2  # two on option f
     archer.current_option = Option.ONE_LAST_SHOT
     state.queue_attack(archer, foe)
-    assert state._pending[0].shots == 1                    # but the parting shot is one
+    assert state._pending[0].shots == 1  # but the parting shot is one
 
 
 def test_a_missile_hit_does_not_arm_a_force_retreat() -> None:
     # p.20: "missile or thrown weapon hits ... don't count" toward forcing a retreat.
     arena = Arena(cols=9, rows=15)
-    archer = create_human("Archer", 9, 15, "a", weapons=[SMALL_BOW],
-                          ready_weapon=SMALL_BOW, armor=NO_ARMOR)
-    foe = create_human("Foe", 14, 10, "b", weapons=[SHORTSWORD],
-                       ready_weapon=SHORTSWORD, armor=NO_ARMOR)
+    archer = create_human(
+        "Archer",
+        9,
+        15,
+        "a",
+        weapons=[SMALL_BOW],
+        ready_weapon=SMALL_BOW,
+        armor=NO_ARMOR,
+    )
+    foe = create_human(
+        "Foe",
+        14,
+        10,
+        "b",
+        weapons=[SHORTSWORD],
+        ready_weapon=SHORTSWORD,
+        armor=NO_ARMOR,
+    )
     archer.position = Hex(5, 5)
-    foe.position = LAYOUT.neighbor(Hex(5, 5), 0)            # adjacent
+    foe.position = LAYOUT.neighbor(Hex(5, 5), 0)  # adjacent
     _aim(archer, foe)
     state = GameState(arena, [archer, foe], dice=Dice(scripted=[1, 1, 1] + [3] * 12))
     archer.current_option = Option.ONE_LAST_SHOT
     state.queue_attack(archer, foe)
     result = state.resolve_combat()[0]
-    assert result.hit and result.damage > 0                # the arrow landed and hurt
+    assert result.hit and result.damage > 0  # the arrow landed and hurt
     assert not state.can_force_retreat(archer, foe)  # a missile hit doesn't arm it
 
 
@@ -152,6 +200,7 @@ def test_initiative_order_is_adjdx_desc_then_uid() -> None:
     # Per-character initiative selection: order by adjusted DX highest
     # first, ties broken by uid — deterministic, and drawing zero dice.
     from tarmar_engine.classic.data import DAGGER
+
     arena = Arena(cols=9, rows=15)
     fast = create_human("Fast", 10, 14, "a", weapons=[DAGGER], ready_weapon=DAGGER)
     slow = create_human("Slow", 14, 10, "b", weapons=[DAGGER], ready_weapon=DAGGER)
@@ -174,20 +223,27 @@ def test_attack_ordering_is_highest_adjdx_first() -> None:
     b.wounded_last_turn = True  # -2 DX, so 'b' is slower
     a.current_option = Option.SHIFT_ATTACK
     b.current_option = Option.SHIFT_ATTACK
-    state.queue_attack(b, a)   # declared first, but lower adjDX
-    state.queue_attack(a, b)   # higher adjDX -> resolves first
+    state.queue_attack(b, a)  # declared first, but lower adjDX
+    state.queue_attack(a, b)  # higher adjDX -> resolves first
     results = state.resolve_combat()
-    assert len(results) == 1            # 'b' was slain before it could strike
+    assert len(results) == 1  # 'b' was slain before it could strike
     assert b.is_dead
     assert a.damage_taken == 0
 
 
 def test_knockdown_on_eight_plus_hits() -> None:
     # 8 hits in one turn fells (but does not kill) the unarmored target.
-    state, a, b = _duel(Dice(scripted=[
-        2, 3, 3,   # a to-hit total 8 -> hit
-        4, 4,      # broadsword 2d = 8, b unarmored -> 8 hits, ST 12 -> 4
-    ]))
+    state, a, b = _duel(
+        Dice(
+            scripted=[
+                2,
+                3,
+                3,  # a to-hit total 8 -> hit
+                4,
+                4,  # broadsword 2d = 8, b unarmored -> 8 hits, ST 12 -> 4
+            ]
+        )
+    )
     a.current_option = Option.SHIFT_ATTACK
     state.queue_attack(a, b)
     state.resolve_combat()
@@ -228,18 +284,22 @@ def test_force_retreat_breaks_ties_deterministically() -> None:
         if hex_position not in occupied
         and layout.distance(attacker.position, hex_position) > start_distance
     ]
-    assert len(candidates) > 1                       # the multi-candidate case
+    assert len(candidates) > 1  # the multi-candidate case
 
     def tie_break_key(hex_position):
-        return (layout.distance(attacker.position, hex_position),
-                hex_position.col, hex_position.row)
+        return (
+            layout.distance(attacker.position, hex_position),
+            hex_position.col,
+            hex_position.row,
+        )
 
     expected = max(candidates, key=tie_break_key)
     destination = state.force_retreat(attacker, target)
     assert destination == expected
     # Furthest hex, and order-independent (reversing the candidate list is same).
-    assert (layout.distance(attacker.position, destination)
-            == max(layout.distance(attacker.position, c) for c in candidates))
+    assert layout.distance(attacker.position, destination) == max(
+        layout.distance(attacker.position, c) for c in candidates
+    )
     assert destination == max(reversed(candidates), key=tie_break_key)
 
 
@@ -253,11 +313,11 @@ def test_force_retreat_is_spent_and_cannot_chain() -> None:
     attacker.current_option = Option.SHIFT_ATTACK
     state.queue_attack(attacker, target)
     state.resolve_combat()
-    assert state.can_force_retreat(attacker, target)          # armed by the hit
-    state.force_retreat(attacker, target, advance=True)       # spend the one push
-    assert not state.can_force_retreat(attacker, target)      # ...and it is gone
+    assert state.can_force_retreat(attacker, target)  # armed by the hit
+    state.force_retreat(attacker, target, advance=True)  # spend the one push
+    assert not state.can_force_retreat(attacker, target)  # ...and it is gone
     assert target.uid not in attacker.force_retreat_targets_this_turn
-    with pytest.raises(IllegalAction):                        # no second shove
+    with pytest.raises(IllegalAction):  # no second shove
         state.force_retreat(attacker, target, advance=True)
 
 
@@ -266,14 +326,18 @@ def test_force_retreat_rejects_targets_the_menu_never_offers() -> None:
     actually struck this turn can be pushed -- never a teammate, an untouched
     enemy, or a fallen body."""
     arena = Arena(cols=9, rows=15)
-    attacker = create_human("Atk", 12, 12, "a", weapons=[BROADSWORD],
-                            ready_weapon=BROADSWORD)
-    struck_foe = create_human("Struck", 12, 12, "b", weapons=[BROADSWORD],
-                              ready_weapon=BROADSWORD)
-    other_foe = create_human("Other", 12, 12, "b", weapons=[BROADSWORD],
-                             ready_weapon=BROADSWORD)
-    teammate = create_human("Mate", 12, 12, "a", weapons=[BROADSWORD],
-                            ready_weapon=BROADSWORD)
+    attacker = create_human(
+        "Atk", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    struck_foe = create_human(
+        "Struck", 12, 12, "b", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    other_foe = create_human(
+        "Other", 12, 12, "b", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    teammate = create_human(
+        "Mate", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
     attacker.position = Hex(5, 5)
     struck_foe.position = LAYOUT.neighbor(Hex(5, 5), 0)
     other_foe.position = LAYOUT.neighbor(Hex(5, 5), 2)
@@ -284,7 +348,7 @@ def test_force_retreat_rejects_targets_the_menu_never_offers() -> None:
     attacker.force_retreat_targets_this_turn = [struck_foe.uid]
     attacker.hits_this_turn = 0
 
-    assert state.can_force_retreat(attacker, struck_foe)      # the one it may push
+    assert state.can_force_retreat(attacker, struck_foe)  # the one it may push
     # Everything the menu (enemies_of + can_force_retreat) never offers is refused:
     for illegal_target in (teammate, other_foe):
         assert not state.can_force_retreat(attacker, illegal_target)
@@ -292,7 +356,7 @@ def test_force_retreat_rejects_targets_the_menu_never_offers() -> None:
             state.force_retreat(attacker, illegal_target)
     # A struck foe knocked unconscious this turn is a fallen body: no longer pushable.
     struck_foe.unconscious = True
-    struck_foe.damage_taken = struck_foe.strength         # ST 0 -> collapsed
+    struck_foe.damage_taken = struck_foe.strength  # ST 0 -> collapsed
     assert struck_foe.collapsed
     assert not state.can_force_retreat(attacker, struck_foe)
     with pytest.raises(IllegalAction):
@@ -315,13 +379,13 @@ def test_one_attack_per_turn_rejects_a_second_declaration() -> None:
     state.queue_attack(a, b)
 
     with pytest.raises(IllegalAction):
-        state.queue_attack(a, b)                  # already queued this phase
+        state.queue_attack(a, b)  # already queued this phase
 
-    assert len(state.resolve_combat()) == 1       # exactly one swing resolves
+    assert len(state.resolve_combat()) == 1  # exactly one swing resolves
     assert a.attacked_this_turn
 
     with pytest.raises(IllegalAction):
-        state.queue_attack(a, b)                  # already attacked this turn
+        state.queue_attack(a, b)  # already attacked this turn
 
 
 # ---- weapon pickup obeys the ready rules (tarmar-studio #286 / #287) ---------
@@ -344,8 +408,9 @@ def test_pick_up_refuses_a_weapon_too_heavy_to_wield() -> None:
     # The #286 brick, distilled: a ST 8 figure may not take an ST 11 mace off
     # the ground — the same refusal READY WEAPON (and the deserializer's
     # invariant) would give it.
-    weakling = create_human("Weakling", 8, 16, "red",
-                            weapons=[], ready_weapon=None, armor=NO_ARMOR)
+    weakling = create_human(
+        "Weakling", 8, 16, "red", weapons=[], ready_weapon=None, armor=NO_ARMOR
+    )
     state = _pickup_scene(weakling)
     state._drop_to_ground(MACE, weakling.position)
 
@@ -359,11 +424,12 @@ def test_pick_up_refuses_a_weapon_too_heavy_to_wield() -> None:
 def test_dropped_in_reach_omits_weapons_too_heavy_to_wield() -> None:
     # The AI re-arms from ``dropped_in_reach``; a weapon the figure cannot
     # wield must never be offered, or the planner walks into the refusal.
-    weakling = create_human("Weakling", 8, 16, "red",
-                            weapons=[], ready_weapon=None, armor=NO_ARMOR)
+    weakling = create_human(
+        "Weakling", 8, 16, "red", weapons=[], ready_weapon=None, armor=NO_ARMOR
+    )
     state = _pickup_scene(weakling)
-    state._drop_to_ground(MACE, weakling.position)      # needs ST 11
-    state._drop_to_ground(DAGGER, weakling.position)    # no requirement
+    state._drop_to_ground(MACE, weakling.position)  # needs ST 11
+    state._drop_to_ground(DAGGER, weakling.position)  # no requirement
 
     in_reach = state.dropped_in_reach(weakling)
     assert DAGGER in in_reach
@@ -374,11 +440,18 @@ def test_picking_up_a_two_handed_weapon_unreadies_the_shield() -> None:
     # The #287 leak, distilled: a shield-bearer who takes a two-handed weapon
     # off the ground has both hands on it — the shield goes down, exactly as
     # READY WEAPON rules it.
-    bearer = create_human("Bearer", 15, 9, "red",
-                          weapons=[], ready_weapon=None,
-                          armor=NO_ARMOR, shield=LARGE_SHIELD)
+    bearer = create_human(
+        "Bearer",
+        15,
+        9,
+        "red",
+        weapons=[],
+        ready_weapon=None,
+        armor=NO_ARMOR,
+        shield=LARGE_SHIELD,
+    )
     state = _pickup_scene(bearer)
-    state._drop_to_ground(BATTLEAXE, bearer.position)   # two-handed, ST 15
+    state._drop_to_ground(BATTLEAXE, bearer.position)  # two-handed, ST 15
     assert bearer.shield_ready
 
     state.pick_up_weapon(bearer, "Battleaxe")

@@ -39,22 +39,56 @@ from tarmar_engine.classic.state import GameState, PendingAttack, PendingCast
 
 # Fields compared on every figure for a lossless round-trip.
 _FIGURE_FIELDS = (
-    "name", "side", "uid", "strength", "dexterity", "facing", "posture",
-    "damage_taken", "hits_this_turn", "wounded_last_turn", "attacked_this_turn",
-    "moved_this_turn", "dodging", "unconscious", "dead", "current_option",
-    "dealt_st_damage_this_turn", "force_retreat_targets_this_turn",
-    "missile_cooldown", "hth_opponents", "hth_drew_dagger", "shield_ready",
-    "current_st", "knocked_down_this_turn", "moved_straight", "defending",
-    "dropped_out", "experience", "added_st", "added_dx",
-    "intelligence", "spells_known", "has_staff", "active_spells",
-    "spell_protection", "cast_this_turn",
+    "name",
+    "side",
+    "uid",
+    "strength",
+    "dexterity",
+    "facing",
+    "posture",
+    "damage_taken",
+    "hits_this_turn",
+    "wounded_last_turn",
+    "attacked_this_turn",
+    "moved_this_turn",
+    "dodging",
+    "unconscious",
+    "dead",
+    "current_option",
+    "dealt_st_damage_this_turn",
+    "force_retreat_targets_this_turn",
+    "missile_cooldown",
+    "hth_opponents",
+    "hth_drew_dagger",
+    "shield_ready",
+    "current_st",
+    "knocked_down_this_turn",
+    "moved_straight",
+    "defending",
+    "dropped_out",
+    "experience",
+    "added_st",
+    "added_dx",
+    "intelligence",
+    "spells_known",
+    "has_staff",
+    "active_spells",
+    "spell_protection",
+    "cast_this_turn",
 )
 
 
 def _fighter(name: str, side: str) -> Figure:
     return create_human(
-        name, 12, 12, side, weapons=[BROADSWORD], ready_weapon=BROADSWORD,
-        armor=LEATHER, shield=SMALL_SHIELD)
+        name,
+        12,
+        12,
+        side,
+        weapons=[BROADSWORD],
+        ready_weapon=BROADSWORD,
+        armor=LEATHER,
+        shield=SMALL_SHIELD,
+    )
 
 
 def _two_figure_game(dice: Dice | None = None) -> GameState:
@@ -134,10 +168,22 @@ def test_non_catalog_weapon_and_armour_round_trip_by_value() -> None:
     """A weapon outside the printed table (a monster's natural attack) must come
     back by value rather than raising ``KeyError`` on a catalog lookup
     (melee #272/#303), with the ready-weapon identity preserved."""
-    bite = Weapon("Snake bite", DamageDice(2, 0), 0, kind=WeaponKind.MELEE,
-                  hth_damage=DamageDice(1, 2), notes="natural attack")
-    snake = Figure(name="Ssss", strength=20, dexterity=12, side="blue",
-                   weapons=[bite], ready_weapon=bite)
+    bite = Weapon(
+        "Snake bite",
+        DamageDice(2, 0),
+        0,
+        kind=WeaponKind.MELEE,
+        hth_damage=DamageDice(1, 2),
+        notes="natural attack",
+    )
+    snake = Figure(
+        name="Ssss",
+        strength=20,
+        dexterity=12,
+        side="blue",
+        weapons=[bite],
+        ready_weapon=bite,
+    )
     snake.position = Hex(4, 4)
 
     restored = persistence.figure_from_json(persistence.figure_to_json(snake))
@@ -146,17 +192,24 @@ def test_non_catalog_weapon_and_armour_round_trip_by_value() -> None:
     assert restored.ready_weapon.name == "Snake bite"
     assert restored.ready_weapon.damage == bite.damage
     assert restored.ready_weapon.hth_damage == bite.hth_damage
-    assert restored.ready_weapon in restored.weapons          # identity preserved
+    assert restored.ready_weapon in restored.weapons  # identity preserved
 
 
 def test_wizard_identity_and_active_spells_round_trip() -> None:
     """A staffed wizard keeps its staff, its known spells, and the lasting-spell
     records in effect on it (melee #406/#431)."""
-    wizard = create_wizard("Merlin", strength=12, dexterity=12, intelligence=10,
-                           side="red", spells_known=["staff", "stone_flesh"])
+    wizard = create_wizard(
+        "Merlin",
+        strength=12,
+        dexterity=12,
+        intelligence=10,
+        side="red",
+        spells_known=["staff", "stone_flesh"],
+    )
     wizard.position, wizard.uid = Hex(3, 3), "wiz"
     wizard.active_spells = {
-        "stone_flesh": {"st": 3, "remaining": None, "caster": "wiz"}}
+        "stone_flesh": {"st": 3, "remaining": None, "caster": "wiz"}
+    }
     wizard.spell_protection = 3
 
     restored = persistence.figure_from_json(persistence.figure_to_json(wizard))
@@ -167,7 +220,8 @@ def test_wizard_identity_and_active_spells_round_trip() -> None:
     assert restored.ready_weapon.name == STAFF.name
     assert restored.ready_weapon in restored.weapons
     assert restored.active_spells == {
-        "stone_flesh": {"st": 3, "remaining": None, "caster": "wiz"}}
+        "stone_flesh": {"st": 3, "remaining": None, "caster": "wiz"}
+    }
     assert restored.spell_protection == 3
     # The restored records are the figure's own, never aliases of the decoded blob.
     restored.active_spells["stone_flesh"]["st"] = 99
@@ -177,8 +231,14 @@ def test_wizard_identity_and_active_spells_round_trip() -> None:
 def test_legacy_active_spell_integer_normalizes_to_a_record() -> None:
     """A pre-record snapshot stored ``active_spells`` as {spell_id: ST}; it loads
     as a continuing spell cast by its own wearer (melee #431)."""
-    wizard = create_wizard("Merlin", strength=12, dexterity=12, intelligence=10,
-                           side="red", spells_known=["staff", "stone_flesh"])
+    wizard = create_wizard(
+        "Merlin",
+        strength=12,
+        dexterity=12,
+        intelligence=10,
+        side="red",
+        spells_known=["staff", "stone_flesh"],
+    )
     wizard.uid = "wiz"
     payload = persistence.figure_to_json(wizard)
     payload["active_spells"] = {"stone_flesh": 2}
@@ -186,7 +246,8 @@ def test_legacy_active_spell_integer_normalizes_to_a_record() -> None:
     restored = persistence.figure_from_json(payload)
 
     assert restored.active_spells == {
-        "stone_flesh": {"st": 2, "remaining": None, "caster": "wiz"}}
+        "stone_flesh": {"st": 2, "remaining": None, "caster": "wiz"}
+    }
 
 
 # ---- whole-state round trip --------------------------------------------------
@@ -194,15 +255,18 @@ def _assert_figures_equal(left: GameState, right: GameState) -> None:
     for figure_left, figure_right in zip(left.figures, right.figures):
         for field_name in _FIGURE_FIELDS:
             assert getattr(figure_left, field_name) == getattr(
-                figure_right, field_name), field_name
+                figure_right, field_name
+            ), field_name
         assert figure_left.position == figure_right.position
         assert figure_left.armor == figure_right.armor
         assert figure_left.shield == figure_right.shield
-        assert [weapon.name for weapon in figure_left.weapons] == \
-            [weapon.name for weapon in figure_right.weapons]
+        assert [weapon.name for weapon in figure_left.weapons] == [
+            weapon.name for weapon in figure_right.weapons
+        ]
         left_ready, right_ready = figure_left.ready_weapon, figure_right.ready_weapon
-        assert (left_ready.name if left_ready else None) == \
-            (right_ready.name if right_ready else None)
+        assert (left_ready.name if left_ready else None) == (
+            right_ready.name if right_ready else None
+        )
         if right_ready is not None:
             # the ready weapon is the same object as the matching carried one
             assert any(carried is right_ready for carried in figure_right.weapons)
@@ -220,10 +284,13 @@ def _assert_state_equal(left: GameState, right: GameState) -> None:
     assert left.arena.name == right.arena.name
     assert left.arena.walls == right.arena.walls
     assert type(left.rules) is type(right.rules)
-    assert [(hex_position.col, hex_position.row, weapon.name)
-            for hex_position, weapon in left.dropped] == \
-        [(hex_position.col, hex_position.row, weapon.name)
-         for hex_position, weapon in right.dropped]
+    assert [
+        (hex_position.col, hex_position.row, weapon.name)
+        for hex_position, weapon in left.dropped
+    ] == [
+        (hex_position.col, hex_position.row, weapon.name)
+        for hex_position, weapon in right.dropped
+    ]
     _assert_figures_equal(left, right)
 
 
@@ -242,13 +309,15 @@ def test_state_serialization_covers_every_attribute() -> None:
     persisted or named in the documented omission set, so a new piece of state
     cannot be added without a decision about whether it survives a snapshot."""
     state = _two_figure_game()
-    state._victory_announced = True          # the one lazily-set attribute
+    state._victory_announced = True  # the one lazily-set attribute
 
-    classified = (persistence.SERIALIZED_STATE_ATTRIBUTES
-                  | persistence.OMITTED_STATE_ATTRIBUTES)
+    classified = (
+        persistence.SERIALIZED_STATE_ATTRIBUTES | persistence.OMITTED_STATE_ATTRIBUTES
+    )
     assert set(vars(state)) == classified
-    assert not (persistence.SERIALIZED_STATE_ATTRIBUTES
-                & persistence.OMITTED_STATE_ATTRIBUTES)
+    assert not (
+        persistence.SERIALIZED_STATE_ATTRIBUTES & persistence.OMITTED_STATE_ATTRIBUTES
+    )
 
 
 def test_practice_mode_and_drop_out_round_trip() -> None:
@@ -256,7 +325,7 @@ def test_practice_mode_and_drop_out_round_trip() -> None:
 
     state = _two_figure_game()
     state.combat_type = CombatType.PRACTICE
-    state.figures[1].dropped_out = True            # out of the fight, alive
+    state.figures[1].dropped_out = True  # out of the fight, alive
 
     restored = _round_trip(state)
 
@@ -279,7 +348,7 @@ def test_dropped_weapons_use_the_same_serializer_as_carried() -> None:
     helper carried weapons use, so a non-catalog one keeps round-tripping."""
     state = _two_figure_game()
     state.dropped.append((Hex(2, 2), WEAPONS["Dagger"]))
-    state.dropped.append((Hex(5, 5), STAFF))       # not in the printed table
+    state.dropped.append((Hex(5, 5), STAFF))  # not in the printed table
 
     payload = state.to_dict()
 
@@ -300,17 +369,37 @@ def test_pending_attacks_round_trip() -> None:
     attacker, target = state.figures[0], state.figures[1]
     attacker.current_option = Option.SHIFT_ATTACK
     state.queue_attack(attacker, target)
-    state._pending.append(PendingAttack(
-        attacker=target, target=attacker, zone="rear", ignore_facing=False,
-        range_penalty=0, hth_damage=DamageDice(1, -2)))
+    state._pending.append(
+        PendingAttack(
+            attacker=target,
+            target=attacker,
+            zone="rear",
+            ignore_facing=False,
+            range_penalty=0,
+            hth_damage=DamageDice(1, -2),
+        )
+    )
     # Every other non-default field, all of which used to drop on reload
     # (melee #245): a snapshot with shield_rush set came back as a full damaging
     # weapon attack, silently changing how the attack resolved.
-    state._pending.append(PendingAttack(
-        attacker=attacker, target=target, zone="front", ignore_facing=True,
-        range_penalty=2, shots=2, situational=-4, situational_note="off-hand jab",
-        damage_dice_bonus=1, charge_resolve_first=True, thrown=True,
-        weapon=WEAPONS["Main-Gauche"], second_target=attacker, shield_rush=True))
+    state._pending.append(
+        PendingAttack(
+            attacker=attacker,
+            target=target,
+            zone="front",
+            ignore_facing=True,
+            range_penalty=2,
+            shots=2,
+            situational=-4,
+            situational_note="off-hand jab",
+            damage_dice_bonus=1,
+            charge_resolve_first=True,
+            thrown=True,
+            weapon=WEAPONS["Main-Gauche"],
+            second_target=attacker,
+            shield_rush=True,
+        )
+    )
 
     restored = _round_trip(state)
 
@@ -318,7 +407,7 @@ def test_pending_attacks_round_trip() -> None:
     for original, copy in zip(state._pending, restored._pending):
         assert copy.attacker.uid == original.attacker.uid
         assert copy.target.uid == original.target.uid
-        assert copy.attacker in restored.figures    # rebound, not a stale object
+        assert copy.attacker in restored.figures  # rebound, not a stale object
         assert copy.zone == original.zone
         assert copy.ignore_facing == original.ignore_facing
         assert copy.range_penalty == original.range_penalty
@@ -329,9 +418,10 @@ def test_pending_attacks_round_trip() -> None:
         assert copy.charge_resolve_first == original.charge_resolve_first
         assert copy.thrown == original.thrown
         assert copy.shield_rush == original.shield_rush
-        assert copy.weapon is original.weapon       # catalog singleton, by name
-        assert (copy.second_target.uid if copy.second_target else None) == \
-            (original.second_target.uid if original.second_target else None)
+        assert copy.weapon is original.weapon  # catalog singleton, by name
+        assert (copy.second_target.uid if copy.second_target else None) == (
+            original.second_target.uid if original.second_target else None
+        )
         assert copy.hth_damage == original.hth_damage
     restored.resolve_combat()
 
@@ -341,23 +431,35 @@ def test_pending_serialization_covers_every_field() -> None:
     set, so the melee #245 class of silent-drop bug cannot recur."""
     state = _two_figure_game()
     pending = PendingAttack(
-        attacker=state.figures[0], target=state.figures[1], zone="front",
-        ignore_facing=False, range_penalty=0)
+        attacker=state.figures[0],
+        target=state.figures[1],
+        zone="front",
+        ignore_facing=False,
+        range_penalty=0,
+    )
 
     assert set(persistence.pending_attack_to_json(pending)) == {
-        field.name for field in dataclasses.fields(PendingAttack)}
+        field.name for field in dataclasses.fields(PendingAttack)
+    }
 
 
 def _wizard_duel_state() -> GameState:
     """A wizard with a legal cast queued at an enemy dummy."""
-    wizard = create_wizard("Merlin", strength=20, dexterity=12, intelligence=13,
-                           side="red", spells_known=["magic_fist", "stone_flesh"])
+    wizard = create_wizard(
+        "Merlin",
+        strength=20,
+        dexterity=12,
+        intelligence=13,
+        side="red",
+        spells_known=["magic_fist", "stone_flesh"],
+    )
     wizard.position, wizard.facing, wizard.uid = Hex(2, 2), 0, "wiz"
     wizard.current_option = Option.CAST
     dummy = Figure(name="Dummy", strength=20, dexterity=10, side="blue")
     dummy.position, dummy.uid = Hex(4, 2), "dummy"
-    state = GameState(Arena(cols=12, rows=12), [wizard, dummy],
-                      dice=Dice(scripted=[2, 2, 2, 6, 6]))
+    state = GameState(
+        Arena(cols=12, rows=12), [wizard, dummy], dice=Dice(scripted=[2, 2, 2, 6, 6])
+    )
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=2)
     return state
 
@@ -391,7 +493,8 @@ def test_pending_cast_serialization_covers_every_field() -> None:
     state = _wizard_duel_state()
 
     assert set(persistence.pending_cast_to_json(state._pending_casts[0])) == {
-        field.name for field in dataclasses.fields(PendingCast)}
+        field.name for field in dataclasses.fields(PendingCast)
+    }
 
 
 def test_snapshot_without_pending_casts_still_loads() -> None:
@@ -422,7 +525,7 @@ def test_random_dice_stream_resumes_exactly() -> None:
     replays from it, so a fresh random stream after each load would make a
     resumed battle unreproducible."""
     state = _two_figure_game(Dice(seed=1234))
-    state.dice.roll_n(7)                       # advance the stream mid-fight
+    state.dice.roll_n(7)  # advance the stream mid-fight
     expected = [state.dice.roll() for _ in range(20)]
 
     state_again = _two_figure_game(Dice(seed=1234))
@@ -455,10 +558,12 @@ def test_a_resumed_turn_produces_byte_identical_results() -> None:
     _play_a_turn(restored)
 
     assert restored.log == original.log
-    assert [figure.damage_taken for figure in restored.figures] == \
-        [figure.damage_taken for figure in original.figures]
-    assert [figure.position for figure in restored.figures] == \
-        [figure.position for figure in original.figures]
+    assert [figure.damage_taken for figure in restored.figures] == [
+        figure.damage_taken for figure in original.figures
+    ]
+    assert [figure.position for figure in restored.figures] == [
+        figure.position for figure in original.figures
+    ]
 
 
 def test_a_mid_turn_snapshot_re_derives_the_same_option_menu() -> None:
@@ -478,10 +583,12 @@ def test_a_mid_turn_snapshot_re_derives_the_same_option_menu() -> None:
     assert restored.initiative_order == original.initiative_order
     assert restored.active_index == original.active_index
     assert restored.legal_options(restored_active) == original.legal_options(active)
-    assert restored.option_availability(restored_active) == \
-        original.option_availability(active)
-    assert sorted(figure.uid for figure in restored.melee_targets(restored_active)) == \
-        sorted(figure.uid for figure in original.melee_targets(active))
+    assert restored.option_availability(
+        restored_active
+    ) == original.option_availability(active)
+    assert sorted(
+        figure.uid for figure in restored.melee_targets(restored_active)
+    ) == sorted(figure.uid for figure in original.melee_targets(active))
 
 
 # ---- the ruleset ------------------------------------------------------------
@@ -489,6 +596,7 @@ def test_a_custom_ruleset_must_be_registered_to_be_snapshotted() -> None:
     """A consumer's ``Ruleset`` subclass swaps real mechanics, so silently
     reloading it as the base classic ruleset would change the fight. Refuse to
     serialize an unregistered one, and honour a registered one."""
+
     class HouseRules(Ruleset):
         pass
 
@@ -533,13 +641,14 @@ def test_loading_an_over_st_ready_weapon_salvages_it_to_the_ground() -> None:
     tampered["weapons"] = ["Mace"]
     tampered["ready_weapon"] = "Mace"
 
-    restored = persistence.state_from_json(snapshot)   # must not raise
+    restored = persistence.state_from_json(snapshot)  # must not raise
 
     figure = restored.figures[0]
     assert all(weapon.name != "Mace" for weapon in figure.weapons)
     assert figure.ready_weapon is None
-    dropped_here = [weapon for hex_pos, weapon in restored.dropped
-                    if hex_pos == figure.position]
+    dropped_here = [
+        weapon for hex_pos, weapon in restored.dropped if hex_pos == figure.position
+    ]
     assert any(weapon.name == "Mace" for weapon in dropped_here)
     assert any("Mace" in line and "ST" in line for line in restored.log)
 
@@ -554,7 +663,7 @@ def test_loading_an_over_st_carried_weapon_salvages_it_too() -> None:
     tampered["weapons"] = ["Dagger", "Mace"]
     tampered["ready_weapon"] = "Dagger"
 
-    restored = persistence.state_from_json(snapshot)   # must not raise
+    restored = persistence.state_from_json(snapshot)  # must not raise
 
     figure = restored.figures[0]
     assert [weapon.name for weapon in figure.weapons] == ["Dagger"]
@@ -582,8 +691,9 @@ def test_loading_a_readied_shield_under_a_two_handed_weapon_notes_it() -> None:
     # And the salvaged state round-trips faithfully from here on.
     resnapshot = persistence.state_to_json(restored)
     assert resnapshot["figures"][0]["shield_ready"] is False
-    assert persistence.state_to_json(
-        persistence.state_from_json(resnapshot)) == resnapshot
+    assert (
+        persistence.state_to_json(persistence.state_from_json(resnapshot)) == resnapshot
+    )
 
 
 def test_loading_a_legal_snapshot_adds_no_salvage_notes() -> None:

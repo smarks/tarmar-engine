@@ -104,10 +104,10 @@ class ResolutionSeamTest(TestCase):
             # (dodging, defending, ranged) -> dice
             ((False, False, False), 3),
             ((False, False, True), 3),
-            ((True, False, True), 4),   # dodge counters missiles
+            ((True, False, True), 4),  # dodge counters missiles
             ((True, False, False), 3),  # ...but not melee
             ((False, True, False), 4),  # defend counters melee
-            ((False, True, True), 3),   # ...but not missiles
+            ((False, True, True), 3),  # ...but not missiles
         ]
         for (dodging, defending, ranged), expected in cases:
             self.assertEqual(
@@ -143,16 +143,20 @@ class RunnerTest(TestCase):
         from tarmar_engine.classic.arena import Arena
 
         fighter_a = create_human(
-            "A", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD)
+            "A", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+        )
         fighter_b = create_human(
-            "B", 12, 12, "b", weapons=[BROADSWORD], ready_weapon=BROADSWORD)
+            "B", 12, 12, "b", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+        )
         arena = Arena(cols=9, rows=15)
         fighter_a.position = Hex(5, 5)
         fighter_b.position = arena.layout.neighbor(Hex(5, 5), 0)
         fighter_a.facing = arena.layout.direction_to(
-            fighter_a.position, fighter_b.position)
+            fighter_a.position, fighter_b.position
+        )
         fighter_b.facing = arena.layout.direction_to(
-            fighter_b.position, fighter_a.position)
+            fighter_b.position, fighter_a.position
+        )
         game = GameState(arena, [fighter_a, fighter_b])
 
         def choose_option(state: GameState, figure) -> None:
@@ -166,22 +170,22 @@ class RunnerTest(TestCase):
         events: list[str] = []
         # A hits for 9 (knockdown at 8+); B never gets to roll (floored prone).
         CLASSIC_MELEE.run_turn(
-            game, Dice(scripted=[2, 3, 3, 5, 4]), events.append, choose_option)
+            game, Dice(scripted=[2, 3, 3, 5, 4]), events.append, choose_option
+        )
         return game, fighter_a, fighter_b, events
 
     def test_a_full_turn_resolves_pushes_and_settles(self):
         game, fighter_a, fighter_b, events = self.run_one_turn()
         self.assertEqual(fighter_b.damage_taken, 9)
-        self.assertEqual(fighter_b.posture, Posture.PRONE)   # 9 hits >= 8: felled
+        self.assertEqual(fighter_b.posture, Posture.PRONE)  # 9 hits >= 8: felled
         # Phase 3 spent A's armed push: B was shoved a hex back.
-        self.assertEqual(
-            game.arena.distance(fighter_a.position, fighter_b.position), 2)
+        self.assertEqual(game.arena.distance(fighter_a.position, fighter_b.position), 2)
         # Phase 4 settled the turn: flags rolled forward and reset.
         self.assertEqual(game.turn_number, 2)
-        self.assertTrue(fighter_b.wounded_last_turn)          # 9 >= 5
+        self.assertTrue(fighter_b.wounded_last_turn)  # 9 >= 5
         self.assertEqual(fighter_b.hits_this_turn, 0)
         self.assertIsNone(fighter_a.current_option)
-        self.assertTrue(events)                               # the sink saw the log
+        self.assertTrue(events)  # the sink saw the log
 
 
 class SegregationGuardTest(TestCase):

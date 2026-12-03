@@ -47,9 +47,7 @@ class TarmarProfileTest(TestCase):
         self.assertIsInstance(TARMAR.retreat, TarmarForcedRetreat)
         self.assertIsInstance(TARMAR.reactions, TarmarReactions)
         self.assertIsInstance(TARMAR.grapple, TarmarGrapple)
-        self.assertEqual(
-            set(TARMAR.catalog.keys()), set(tarmar_catalog().keys())
-        )
+        self.assertEqual(set(TARMAR.catalog.keys()), set(tarmar_catalog().keys()))
 
     def test_phases_are_the_six_phase_table(self):
         self.assertEqual(TARMAR.phases, engine.PHASES)

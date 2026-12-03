@@ -22,6 +22,7 @@ into :class:`_CombatMixin`'s spell section, reading the classic catalog in
 :mod:`.spells`. The nine-turn rulebook Combat Example (p.23-24) drives exactly
 this surface (``tests/test_combat_example.py``).
 """
+
 # pyright: reportArgumentType=false, reportReturnType=false, reportOptionalMemberAccess=false, reportAssignmentType=false
 # (the port keeps melee's idioms verbatim: Optional positions assumed placed
 # once on the board, and hexarena's Hashable pathfinding Node — the same
@@ -107,9 +108,14 @@ from .spells import SPELLS, THROWN, spell_cost_for
 # still" (wizard-rules line 312, #422): the hex must keep engager adjacency. A
 # disengaged caster has no engagers, so the same membership leaves its option
 # (h) one-hex move (line 286) unrestricted.
-_SHIFT_OPTIONS = frozenset({
-    Option.SHIFT_ATTACK, Option.SHIFT_DEFEND, Option.CHANGE_WEAPONS, Option.CAST,
-})
+_SHIFT_OPTIONS = frozenset(
+    {
+        Option.SHIFT_ATTACK,
+        Option.SHIFT_DEFEND,
+        Option.CHANGE_WEAPONS,
+        Option.CAST,
+    }
+)
 
 
 class IllegalAction(Exception):
@@ -142,13 +148,13 @@ class PendingAttack:
     zone: str | None
     ignore_facing: bool
     range_penalty: int
-    shots: int = 1            # >1 for a high-adjDX bow firing twice in a turn
-    situational: int = 0      # circumstantial DX mod (prone, pole-vs-charge, bodies)
+    shots: int = 1  # >1 for a high-adjDX bow firing twice in a turn
+    situational: int = 0  # circumstantial DX mod (prone, pole-vs-charge, bodies)
     situational_note: str = ""
     damage_dice_bonus: int = 0  # extra damage dice (pole weapon in/against a charge)
     # pole weapon used in/against a charge: strikes first
     charge_resolve_first: bool = False
-    thrown: bool = False        # a hurled weapon — it leaves the thrower's hand
+    thrown: bool = False  # a hurled weapon — it leaves the thrower's hand
     hth_damage: object | None = None  # DamageDice override for a grapple (HTH) attack
     # Weapon override (off-hand main-gauche jab); else ready
     weapon: object | None = None
@@ -193,7 +199,7 @@ class PendingCast:
     """
 
     caster: Figure
-    spell: object          # a .spells.Spell (duck-typed for a rebound catalog)
+    spell: object  # a .spells.Spell (duck-typed for a rebound catalog)
     target: Figure
     st_used: int
     zone: str | None = None
@@ -311,12 +317,12 @@ class _RosterMixin:
                 print the side key for some of them and a reader's name for
                 the rest.
         """
-        labels = {figure.side_label for figure in self.figures
-                  if figure.side == side}
+        labels = {figure.side_label for figure in self.figures if figure.side == side}
         if len(labels) > 1:
             raise ValueError(
                 f"the figures of side {side!r} carry different side labels: "
-                f"{sorted(map(repr, labels))}")
+                f"{sorted(map(repr, labels))}"
+            )
         return next(iter(labels), None)
 
     def living(self) -> list[Figure]:
@@ -397,14 +403,14 @@ class _TurnMixin:
         (``self.passed``) — each seeing everyone's committed choices. ``None``
         when nobody is left to act.
         """
-        for uid in self.initiative_order[self.active_index:]:
+        for uid in self.initiative_order[self.active_index :]:
             figure = self._figure_by_uid(uid)
             if figure is None or not figure.can_act():
                 continue
             if uid in self.passed or figure.current_option is not None:
                 continue
             return figure
-        for uid in self.passed:                     # deferred figures resolve last
+        for uid in self.passed:  # deferred figures resolve last
             figure = self._figure_by_uid(uid)
             if figure is None or not figure.can_act():
                 continue
@@ -417,8 +423,12 @@ class _TurnMixin:
         while self.active_index < len(self.initiative_order):
             uid = self.initiative_order[self.active_index]
             figure = self._figure_by_uid(uid)
-            done = (figure is None or not figure.can_act()
-                    or uid in self.passed or figure.current_option is not None)
+            done = (
+                figure is None
+                or not figure.can_act()
+                or uid in self.passed
+                or figure.current_option is not None
+            )
             if not done:
                 break
             self.active_index += 1
@@ -466,9 +476,11 @@ class _TurnMixin:
         """
         figure.current_option = Option.DO_NOTHING
         self._pending = [
-            pending for pending in self._pending if pending.attacker is not figure]
+            pending for pending in self._pending if pending.attacker is not figure
+        ]
         self._pending_casts = [
-            pending for pending in self._pending_casts if pending.caster is not figure]
+            pending for pending in self._pending_casts if pending.caster is not figure
+        ]
 
     # ---- end of turn ----
     def end_turn(self) -> None:
@@ -481,10 +493,12 @@ class _TurnMixin:
             # down THIS turn — or knocked out / killed — cannot complete the rise:
             # the fresh knockdown cancels the pending stand (p.20), so gate it on
             # a figure that was not just felled and can still act.
-            if (figure.current_option == Option.STAND_UP
-                    and figure.posture != Posture.STANDING
-                    and not figure.knocked_down_this_turn
-                    and figure.can_act()):
+            if (
+                figure.current_option == Option.STAND_UP
+                and figure.posture != Posture.STANDING
+                and not figure.knocked_down_this_turn
+                and figure.can_act()
+            ):
                 figure.posture = Posture.STANDING
             figure.wounded_last_turn = (
                 figure.hits_this_turn >= figure.wound_hits_threshold
@@ -502,8 +516,9 @@ class _TurnMixin:
             # A grappler who got time to ready a dagger (a 3-4 defense roll) has
             # it in hand from next turn on.
             if figure.hth_drew_dagger:
-                dagger = next((w for w in figure.weapons
-                               if w.name in self._DAGGERS), None)
+                dagger = next(
+                    (w for w in figure.weapons if w.name in self._DAGGERS), None
+                )
                 if dagger is not None:
                     figure.ready_weapon = dagger
                     self.log.append(narrate_ready(figure, dagger))
@@ -533,8 +548,11 @@ class _MovementMixin:
         if self.practice:
             return False
         weapon = figure.ready_weapon
-        if (weapon is None or weapon.kind != WeaponKind.MISSILE
-                or figure.missile_cooldown != 0):
+        if (
+            weapon is None
+            or weapon.kind != WeaponKind.MISSILE
+            or figure.missile_cooldown != 0
+        ):
             return False
         if figure.posture == Posture.KNEELING:
             return True
@@ -550,8 +568,11 @@ class _MovementMixin:
         share one source of truth and can never drift (#160). Many callers and
         tests rely on this membership.
         """
-        return [option for option, reason in self.option_availability(figure)
-                if reason is None]
+        return [
+            option
+            for option, reason in self.option_availability(figure)
+            if reason is None
+        ]
 
     def option_availability(self, figure: Figure) -> list[tuple[Option, str | None]]:
         """The full candidate option set for ``figure`` this phase, each tagged with
@@ -580,8 +601,9 @@ class _MovementMixin:
                     reason = "nowhere to crawl"
             elif not standing:
                 # A crossbow (prone) or any bow (kneeling) may still fire (#152).
-                if (option == Option.MISSILE_ATTACK
-                        and self._can_fire_from_posture(figure)):
+                if option == Option.MISSILE_ATTACK and self._can_fire_from_posture(
+                    figure
+                ):
                     reason = None
                 elif option == Option.GO_PRONE and figure.posture == Posture.PRONE:
                     # Can't drop into a posture you're already in (#206).
@@ -597,8 +619,9 @@ class _MovementMixin:
                 if self.practice:
                     reason = "no missiles in a practice bout"
                 else:
-                    reason = ("still reloading" if has_missile
-                              else "no missile weapon ready")
+                    reason = (
+                        "still reloading" if has_missile else "no missile weapon ready"
+                    )
             elif spec(option).is_attack and not spec(option).is_missile and has_missile:
                 # A readied missile weapon has no melee blow (#79): a non-missile
                 # attack option (charge/shift-attack/grapple) is unavailable.
@@ -611,14 +634,16 @@ class _MovementMixin:
                 reason = "nothing to parry with — no weapon ready"
             elif option == Option.SHIFT_DEFEND and has_missile:
                 reason = "nothing to parry with — missile weapon ready"
-            elif (option == Option.PICK_UP
-                  and (pick_up_block := self._pick_up_block_reason(figure))):
+            elif option == Option.PICK_UP and (
+                pick_up_block := self._pick_up_block_reason(figure)
+            ):
                 # Nothing in reach that the figure may take, or only a missile
                 # weapon while engaged, which picking up would ready (p.13,
                 # tarmar-engine #72).
                 reason = pick_up_block
-            elif (option in WEAPON_SWITCH_OPTIONS
-                  and (switch_block := self._switch_block_reason(figure, option))):
+            elif option in WEAPON_SWITCH_OPTIONS and (
+                switch_block := self._switch_block_reason(figure, option)
+            ):
                 # Re-readying the weapon already in hand changes nothing, and
                 # an engaged figure may not ready a missile weapon at all (p.13),
                 # so with nothing else to take up the option is no option
@@ -631,13 +656,17 @@ class _MovementMixin:
             # melee fighter never gains from voluntarily dropping in this engine,
             # so the extra DROP path is intentionally omitted rather than a defect.
             elif option == Option.GO_PRONE and not (has_missile and weapon.reload > 0):
-                reason = ("only a crossbow may fire prone" if has_missile
-                          else "only when firing a missile weapon")
+                reason = (
+                    "only a crossbow may fire prone"
+                    if has_missile
+                    else "only when firing a missile weapon"
+                )
             elif option == Option.KNEEL and not has_missile:
                 reason = "only when firing a missile weapon"
             elif option == Option.HTH_ATTACK and not any(
-                    self._can_initiate_hth(figure, enemy)
-                    for enemy in self.enemies_of(figure)):
+                self._can_initiate_hth(figure, enemy)
+                for enemy in self.enemies_of(figure)
+            ):
                 reason = "no foe in reach to grapple"
             elif option == Option.CAST:
                 # A wizard casts only with its hands free of a shield and any
@@ -649,8 +678,9 @@ class _MovementMixin:
         # chosen". PASS is offered only while the figure is still in the first
         # selection pass; a passer already resolving last cannot pass again (#192).
         result.append((Option.DO_NOTHING, None))
-        pass_reason = (None if figure.uid not in self.passed
-                       else "already deferred — must act now")
+        pass_reason = (
+            None if figure.uid not in self.passed else "already deferred — must act now"
+        )
         result.append((Option.PASS, pass_reason))
         return result
 
@@ -682,8 +712,12 @@ class _MovementMixin:
         # overhead ignores it (handled in the flight branch above).
         body_hexes = self._body_hexes(exclude=figure)
         reach = reachable_moves(
-            self.arena, figure.position, budget,
-            blocked=blocked, stop_hexes=stop_hexes, body_hexes=body_hexes,
+            self.arena,
+            figure.position,
+            budget,
+            blocked=blocked,
+            stop_hexes=stop_hexes,
+            body_hexes=body_hexes,
         )
         if figure.size > 1:
             # A multi-hex figure can only finish where its whole footprint fits.
@@ -698,8 +732,11 @@ class _MovementMixin:
         """Enemies currently engaging ``figure`` -- those whose front hex it
         stands in (p.9). A shift must stay adjacent to all of them (p.8)."""
         layout = self.arena.layout
-        return [enemy for enemy in self.enemies_of(figure)
-                if is_engaged_by(layout, figure, enemy)]
+        return [
+            enemy
+            for enemy in self.enemies_of(figure)
+            if is_engaged_by(layout, figure, enemy)
+        ]
 
     def _stays_adjacent_to_engagers(
         self, figure: Figure, dest: Hex, engagers: list[Figure]
@@ -711,8 +748,11 @@ class _MovementMixin:
         layout = self.arena.layout
         dest_footprint = footprint_for(layout, dest, figure.facing, figure.size)
         return all(
-            any(layout.distance(here, there) == 1
-                for here in dest_footprint for there in enemy.footprint(layout))
+            any(
+                layout.distance(here, there) == 1
+                for here in dest_footprint
+                for there in enemy.footprint(layout)
+            )
             for enemy in engagers
         )
 
@@ -766,8 +806,10 @@ class _MovementMixin:
         if figure.position is None:
             return None
         fronts = set(front_hexes(self.arena.layout, figure))
-        return next((enemy for enemy in self.enemies_of(figure)
-                     if enemy.position in fronts), None)
+        return next(
+            (enemy for enemy in self.enemies_of(figure) if enemy.position in fronts),
+            None,
+        )
 
     def melee_targets(self, attacker: Figure, weapon=None) -> list[Figure]:
         """Enemies ``attacker`` can reach with a melee/pole weapon this turn.
@@ -792,27 +834,32 @@ class _MovementMixin:
             # An attacker reaches a multi-hex foe (the giant) if it reaches any
             # hex of the foe's footprint.
             enemy_hexes = enemy.footprint(layout)
-            if any(hex_position in fronts for hex_position in enemy_hexes):   # reach 1
+            if any(hex_position in fronts for hex_position in enemy_hexes):  # reach 1
                 reachable.append(enemy)
             elif can_jab and any(
-                    layout.distance(attacker.position, hex_position) == 2
-                    and zone_toward(layout, attacker, hex_position) == FRONT
-                    for hex_position in enemy_hexes):
+                layout.distance(attacker.position, hex_position) == 2
+                and zone_toward(layout, attacker, hex_position) == FRONT
+                for hex_position in enemy_hexes
+            ):
                 if enemy_hexes == [straight2] and x_blocked:
-                    continue                                     # straight jab blocked
+                    continue  # straight jab blocked
                 reachable.append(enemy)
         return reachable
 
     def _body_in_hex(self, hex_position: Hex, *, exclude: Figure | None = None) -> bool:
         """A fallen body (dead/collapsed figure) lies in ``hex_position``."""
-        return any(f is not exclude and f.position == hex_position
-                   and f.out_of_play for f in self.figures)
+        return any(
+            f is not exclude and f.position == hex_position and f.out_of_play
+            for f in self.figures
+        )
 
     def _body_hexes(self, *, exclude: Figure | None = None) -> set[Hex]:
         """Every hex holding a fallen body — the costly-to-enter obstacles (p.8)."""
-        return {f.position for f in self.figures
-                if f is not exclude and f.position is not None
-                and f.out_of_play}
+        return {
+            f.position
+            for f in self.figures
+            if f is not exclude and f.position is not None and f.out_of_play
+        }
 
     def _hth_pile_at(self, hex_position: Hex | None) -> list[Figure]:
         """The figures grappling in the HTH pile that shares ``hex_position``.
@@ -827,8 +874,11 @@ class _MovementMixin:
 
     def _drop_to_ground(self, weapon, hex_position) -> None:
         """Lay a weapon on the field where it can be picked up later (p.7, q)."""
-        if (weapon is not None and hex_position is not None
-                and weapon.name != "Thrown rock"):
+        if (
+            weapon is not None
+            and hex_position is not None
+            and weapon.name != "Thrown rock"
+        ):
             self.dropped.append((hex_position, weapon))
 
     def _resolve_flight(self, pending, results: list, *, target=None) -> None:
@@ -858,16 +908,27 @@ class _MovementMixin:
             megahexes = megahex_distance(layout, attacker.position, target.position)
             range_penalty = self.rules.missile_range_penalty(megahexes)
             situational, situational_note = self._situational_mods(
-                attacker, target, attacker.ready_weapon, True,
-                option=attacker.current_option)
+                attacker,
+                target,
+                attacker.ready_weapon,
+                True,
+                option=attacker.current_option,
+            )
         held = self.occupied(exclude=attacker)
         adjdx = attacker.base_adj_dx
         # Three sequential phases, each able to end the flight: a blocker in the
         # lane, the intended target, then a stray fly-on (p.15-16).
         if self._flight_blockers_strike(pending, target, adjdx, held, results):
             return
-        if self._flight_hit_target(pending, target, declared_zone, range_penalty,
-                                   situational, situational_note, results):
+        if self._flight_hit_target(
+            pending,
+            target,
+            declared_zone,
+            range_penalty,
+            situational,
+            situational_note,
+            results,
+        ):
             return
         self._flight_fly_on(pending, target, adjdx, held, results)
 
@@ -884,17 +945,22 @@ class _MovementMixin:
             if blocker is None or blocker is target:
                 continue
             if blocker.side == attacker.side:
-                continue                        # never shoot your own side (#229)
+                continue  # never shoot your own side (#229)
             dist = layout.distance(attacker.position, hex_pos)
             if self.dice.total(3) <= adjdx - dist:
-                continue                                  # flew past this one
+                continue  # flew past this one
             self._flight_strike(pending, blocker, dist, results)
             return True
         return False
 
     def _strike(
-        self, attacker: Figure, target: Figure, results: list,
-        *, thrown: bool = False, **resolve_kwargs
+        self,
+        attacker: Figure,
+        target: Figure,
+        results: list,
+        *,
+        thrown: bool = False,
+        **resolve_kwargs,
     ) -> AttackResult:
         """Resolve one attack and funnel it through the single record path (#371).
 
@@ -909,15 +975,22 @@ class _MovementMixin:
         it deliberately omits the thrown tag and the results append.
         """
         result = self.rules.resolve_attack(
-            self.dice, attacker, target, **resolve_kwargs)
+            self.dice, attacker, target, **resolve_kwargs
+        )
         result.thrown = thrown
         self._apply(attacker, target, result)
         results.append(result)
         return result
 
     def _flight_hit_target(
-        self, pending, target, declared_zone, range_penalty: int,
-        situational: int, situational_note: str, results: list
+        self,
+        pending,
+        target,
+        declared_zone,
+        range_penalty: int,
+        situational: int,
+        situational_note: str,
+        results: list,
     ) -> bool:
         """Phase 2: the intended target — a normal thrown/missile attack. A thrown
         weapon takes the target's facing bonus (ignore_facing False); a missile
@@ -937,8 +1010,11 @@ class _MovementMixin:
         pile = self._hth_pile_at(target.position)
         if len(pile) >= 2:
             struck = pile[self.dice.dn(len(pile)) - 1]
-        zone = (declared_zone if struck is target
-                else attack_zone(self.arena.layout, attacker, struck))
+        zone = (
+            declared_zone
+            if struck is target
+            else attack_zone(self.arena.layout, attacker, struck)
+        )
         # A shot the pile roll redirected onto the shooter's OWN side is the
         # p.18 rule working as written (like the melee miss-cascade): flag it so
         # the recorded DamageEvent is not read as friendly fire (#231). The flag
@@ -949,13 +1025,19 @@ class _MovementMixin:
             self._same_side_hit_ok = True
         try:
             result = self._strike(
-                attacker, struck, results, thrown=pending.thrown, zone=zone,
+                attacker,
+                struck,
+                results,
+                thrown=pending.thrown,
+                zone=zone,
                 ignore_facing=pending.ignore_facing,
                 dice_count=self.rules.attack_dice_count(struck, ranged=True),
                 range_penalty=range_penalty,
                 situational=situational,
                 situational_note=situational_note,
-                ranged=True, blunted=self.practice)
+                ranged=True,
+                blunted=self.practice,
+            )
         finally:
             if redirected_to_friend:
                 self._same_side_hit_ok = False
@@ -989,21 +1071,28 @@ class _MovementMixin:
             if figure is None:
                 continue
             if figure.side == attacker.side:
-                continue                        # never shoot your own side (#229)
+                continue  # never shoot your own side (#229)
             dist = layout.distance(attacker.position, current)
-            if self.dice.total(3) <= adjdx - dist:        # the stray weapon strikes
+            if self.dice.total(3) <= adjdx - dist:  # the stray weapon strikes
                 self._flight_strike(pending, figure, dist, results)
                 return
-        self._land_flight(pending, target.position)   # spent; lands by the target
+        self._land_flight(pending, target.position)  # spent; lands by the target
 
     def _flight_strike(self, pending, victim, dist, results: list) -> None:
         """A flying weapon that connected mid-flight: apply its damage, then land."""
         attacker = pending.attacker
         self._strike(
-            attacker, victim, results, thrown=pending.thrown,
+            attacker,
+            victim,
+            results,
+            thrown=pending.thrown,
             zone=attack_zone(self.arena.layout, attacker, victim),
-            ignore_facing=True, range_penalty=-dist, force_hit=True, ranged=True,
-            blunted=self.practice)
+            ignore_facing=True,
+            range_penalty=-dist,
+            force_hit=True,
+            ranged=True,
+            blunted=self.practice,
+        )
         self._land_flight(pending, victim.position)
 
     def _land_flight(self, pending, landing_hex=None) -> None:
@@ -1094,9 +1183,12 @@ class _MovementMixin:
         if engaged is None:
             engaged = self.engaged(figure)
         held = _held_name(figure)
-        return [weapon for _hex_pos, weapon in self._lying_in_reach(figure)
-                if weapon.name != held
-                and self._pick_up_refusal(figure, weapon, engaged=engaged) is None]
+        return [
+            weapon
+            for _hex_pos, weapon in self._lying_in_reach(figure)
+            if weapon.name != held
+            and self._pick_up_refusal(figure, weapon, engaged=engaged) is None
+        ]
 
     def _pick_up_block_reason(self, figure: Figure) -> str | None:
         """Why PICK UP is greyed for ``figure``, or ``None`` when it may pick up.
@@ -1114,14 +1206,15 @@ class _MovementMixin:
         engaged = self.engaged(figure)
         held = _held_name(figure)
         return _first_refusal(
-            (self._pick_up_refusal(figure, weapon, engaged=engaged)
-             for _hex_pos, weapon in lying if weapon.name != held),
+            (
+                self._pick_up_refusal(figure, weapon, engaged=engaged)
+                for _hex_pos, weapon in lying
+                if weapon.name != held
+            ),
             NOTHING_ELSE_TO_READY,
         )
 
-    def _validate_pick_up(
-        self, figure: Figure, weapon_name: str
-    ) -> tuple[Hex, Weapon]:
+    def _validate_pick_up(self, figure: Figure, weapon_name: str) -> tuple[Hex, Weapon]:
         """Check a pick-up is legal, mutating nothing; the ground entry it takes.
 
         Called up front by :meth:`move`, before the board is touched, and again
@@ -1140,13 +1233,17 @@ class _MovementMixin:
         """
         if figure.position is None:
             raise IllegalAction(f"{figure.name} is not on the board")
-        entry = next(((hex_pos, weapon)
-                      for hex_pos, weapon in self._lying_in_reach(figure)
-                      if weapon.name == weapon_name), None)
+        entry = next(
+            (
+                (hex_pos, weapon)
+                for hex_pos, weapon in self._lying_in_reach(figure)
+                if weapon.name == weapon_name
+            ),
+            None,
+        )
         if entry is None:
             raise IllegalAction(f"no {weapon_name} within reach to pick up")
-        refusal = self._pick_up_refusal(
-            figure, entry[1], engaged=self.engaged(figure))
+        refusal = self._pick_up_refusal(figure, entry[1], engaged=self.engaged(figure))
         if refusal is not None:
             raise IllegalAction(refusal)
         return entry
@@ -1158,7 +1255,7 @@ class _MovementMixin:
             IllegalAction: as :meth:`_validate_pick_up` refuses.
         """
         entry = self._validate_pick_up(figure, weapon_name)
-        if figure.ready_weapon is not None:        # drop what you're holding first
+        if figure.ready_weapon is not None:  # drop what you're holding first
             if figure.ready_weapon in figure.weapons:
                 figure.weapons.remove(figure.ready_weapon)
             self._drop_to_ground(figure.ready_weapon, figure.position)
@@ -1167,7 +1264,7 @@ class _MovementMixin:
         figure.weapons.append(weapon)
         figure.ready_weapon = weapon
         if weapon.two_handed and figure.shield_ready:
-            figure.shield_ready = False   # a two-handed weapon needs both hands
+            figure.shield_ready = False  # a two-handed weapon needs both hands
         self.log.append(narrate_ready(figure, weapon))
 
     def _discard_thrown(self, attacker: Figure, landing_hex=None) -> None:
@@ -1184,9 +1281,13 @@ class _MovementMixin:
         self._drop_to_ground(weapon, landing_hex or attacker.position)
         engaged = self.engaged(attacker)
         attacker.ready_weapon = next(
-            (carried for carried in attacker.weapons
-             if readying_refusal(attacker, carried, engaged=engaged) is None),
-            None)
+            (
+                carried
+                for carried in attacker.weapons
+                if readying_refusal(attacker, carried, engaged=engaged) is None
+            ),
+            None,
+        )
         if attacker.ready_weapon is not None:
             self.log.append(narrate_ready(attacker, attacker.ready_weapon))
 
@@ -1199,17 +1300,24 @@ class _MovementMixin:
         Includes free hexes and the hex of any adjacent enemy it may move onto to
         attempt hand-to-hand combat that same turn (p.19).
         """
-        if (figure.current_option != Option.DISENGAGE
-                or figure.posture != Posture.STANDING
-                or figure.attacked_this_turn
-                or figure.position is None):
+        if (
+            figure.current_option != Option.DISENGAGE
+            or figure.posture != Posture.STANDING
+            or figure.attacked_this_turn
+            or figure.position is None
+        ):
             return []
         held = set(self.occupied(exclude=figure))
-        free = [hex_position for hex_position in self.arena.neighbors(figure.position)
-                if self.arena.contains(hex_position) and hex_position not in held]
-        hth = [enemy.position for enemy in self.enemies_of(figure)
-               if enemy.position is not None
-               and self._can_initiate_hth(figure, enemy)]
+        free = [
+            hex_position
+            for hex_position in self.arena.neighbors(figure.position)
+            if self.arena.contains(hex_position) and hex_position not in held
+        ]
+        hth = [
+            enemy.position
+            for enemy in self.enemies_of(figure)
+            if enemy.position is not None and self._can_initiate_hth(figure, enemy)
+        ]
         return free + hth
 
     def disengage_move(self, figure: Figure, dest: Hex) -> None:
@@ -1237,15 +1345,13 @@ class _MovementMixin:
         if occupant is not None and occupant in self.enemies_of(figure):
             # Disengage straight into a grapple on an eligible adjacent foe (p.19).
             if not self._can_initiate_hth(figure, occupant):
-                raise IllegalAction(
-                    f"{figure.name} cannot grapple {occupant.name}"
-                )
+                raise IllegalAction(f"{figure.name} cannot grapple {occupant.name}")
             self.hth_attack(figure, occupant)
             return
         if not self.arena.contains(dest) or dest in self.occupied(exclude=figure):
             raise IllegalAction(f"{dest} is not a free hex to disengage into")
         figure.position = dest
-        figure.attacked_this_turn = True          # the move replaces its attack
+        figure.attacked_this_turn = True  # the move replaces its attack
         # Flag the disengage so resolve_combat's melee branch applies the p.19 DX
         # timing: a higher-or-equal-DX foe still strikes as the figure leaves, a
         # lower-DX foe gets no chance (#147).
@@ -1256,9 +1362,16 @@ class _MovementMixin:
 
     def _queue_hth_strike(self, attacker: Figure, defender: Figure) -> None:
         """Queue a grapple strike — always at the +4 'rear' adjustment (p.18)."""
-        self._pending.append(PendingAttack(
-            attacker, defender, zone=REAR, ignore_facing=False, range_penalty=0,
-            hth_damage=self._hth_damage(attacker, defender)))
+        self._pending.append(
+            PendingAttack(
+                attacker,
+                defender,
+                zone=REAR,
+                ignore_facing=False,
+                range_penalty=0,
+                hth_damage=self._hth_damage(attacker, defender),
+            )
+        )
 
     def _clear_hth(self, figure: Figure) -> None:
         """Break every grapple ``figure`` is in (it died, or broke free)."""
@@ -1288,7 +1401,7 @@ class _MovementMixin:
         for survivor in survivors:
             if survivor.position is None or not survivor.can_act():
                 continue
-            if survivor.in_hth:            # still locked with another foe -- fine
+            if survivor.in_hth:  # still locked with another foe -- fine
                 continue
             if survivor.position not in claimed:
                 claimed.add(survivor.position)
@@ -1319,9 +1432,12 @@ class _MovementMixin:
                         continue
                     seen.add(neighbor)
                     footprint = footprint_for(
-                        layout, neighbor, figure.facing, figure.size)
-                    if all(self.arena.contains(cell) and cell not in blocked
-                           for cell in footprint):
+                        layout, neighbor, figure.facing, figure.size
+                    )
+                    if all(
+                        self.arena.contains(cell) and cell not in blocked
+                        for cell in footprint
+                    ):
                         return neighbor
                     next_frontier.append(neighbor)
             frontier = next_frontier
@@ -1343,19 +1459,19 @@ class _HthMixin:
         if attacker.position is None or defender.position is None:
             return False
         if attacker.flying:
-            return False          # must land to grapple (p.21)
+            return False  # must land to grapple (p.21)
         if attacker.in_hth:
-            return False          # already grappling — fight who you're locked with
+            return False  # already grappling — fight who you're locked with
         if self.arena.distance(attacker.position, defender.position) != 1:
             return False
         if defender.in_hth:
-            return True           # join the brawl (no defense roll, p.18)
+            return True  # join the brawl (no defense roll, p.18)
         if defender.posture != Posture.STANDING:
             return True
         if defender.movement_allowance < attacker.movement_allowance:
             return True
         if self._has_back_to_wall(attacker, defender):
-            return True           # (a) nowhere to give ground — pinned (p.17)
+            return True  # (a) nowhere to give ground — pinned (p.17)
         return attack_zone(self.arena.layout, attacker, defender) == REAR
 
     def _has_back_to_wall(self, attacker: Figure, defender: Figure) -> bool:
@@ -1380,21 +1496,25 @@ class _HthMixin:
 
     def hth_targets(self, attacker: Figure) -> list[Figure]:
         """Enemies ``attacker`` could grapple (or, if already grappling, strike)."""
-        if attacker.in_hth:       # locked: can only attack a foe it's grappling
+        if attacker.in_hth:  # locked: can only attack a foe it's grappling
             foes = [self._by_uid(uid) for uid in attacker.hth_opponents]
             return [f for f in foes if f is not None and f.can_act()]
         if not attacker.can_act() or attacker.attacked_this_turn:
             return []
-        return [e for e in self.enemies_of(attacker)
-                if self._can_initiate_hth(attacker, e)]
+        return [
+            e for e in self.enemies_of(attacker) if self._can_initiate_hth(attacker, e)
+        ]
 
     def _by_uid(self, uid: str | None) -> Figure | None:
         return next((f for f in self.figures if f.uid == uid), None) if uid else None
 
     def _hth_grapplers_of(self, defender: Figure, side: str) -> list[Figure]:
         """Figures on ``side`` currently grappling ``defender``."""
-        return [f for f in self.figures
-                if f.side == side and defender.uid in f.hth_opponents]
+        return [
+            f
+            for f in self.figures
+            if f.side == side and defender.uid in f.hth_opponents
+        ]
 
     def _hth_damage(self, attacker: Figure, defender: Figure) -> DamageDice:
         """Damage dice for a grapple strike (p.18): a ready dagger/main-gauche, else
@@ -1406,14 +1526,14 @@ class _HthMixin:
         if ready is not None and ready.name == "Main-Gauche":
             return MAIN_GAUCHE.hth_damage or MAIN_GAUCHE.damage
         if len(self._hth_grapplers_of(defender, attacker.side)) >= 2:
-            return DamageDice(1, -3)        # two-plus on a side each get 1d-3
+            return DamageDice(1, -3)  # two-plus on a side each get 1d-3
         foes = [self._by_uid(uid) for uid in attacker.hth_opponents]
         total = sum(f.strength for f in foes if f is not None) or defender.strength
         if attacker.strength > total:
-            return DamageDice(1, -2)        # stronger than all its foes together
+            return DamageDice(1, -2)  # stronger than all its foes together
         if attacker.strength == total:
             return DamageDice(1, -3)
-        return DamageDice(1, -4)            # outmuscled
+        return DamageDice(1, -4)  # outmuscled
 
     def _grapple_bare(self, figure: Figure) -> None:
         """Drop a non-dagger ready weapon and shield to grapple bare-handed.
@@ -1452,7 +1572,7 @@ class _HthMixin:
             raise IllegalAction(
                 f"{attacker.name} cannot grapple {defender.name} — same side"
             )
-        if defender.uid in attacker.hth_opponents:     # already grappling — just strike
+        if defender.uid in attacker.hth_opponents:  # already grappling — just strike
             self._queue_hth_strike(attacker, defender)
             return "grappled"
         if not self._can_initiate_hth(attacker, defender):
@@ -1461,31 +1581,40 @@ class _HthMixin:
         if not defender.in_hth:
             from_rear = attack_zone(self.arena.layout, attacker, defender) == REAR
             roll = self.dice.dn(DIE_FACES)
-            while from_rear and roll == 6:              # a 6 is ignored from behind
+            while from_rear and roll == 6:  # a 6 is ignored from behind
                 roll = self.dice.dn(DIE_FACES)
-            if roll == 5:                               # shrugged off, no grapple
+            if roll == 5:  # shrugged off, no grapple
                 self.log.append(narrate_hth(attacker, defender, "shrug"))
                 return "shrugged"
-            if roll == 6:                               # free hit, attacker thrown back
+            if roll == 6:  # free hit, attacker thrown back
                 # The defender "automatically gets a hit" (p.17) — it doesn't roll
                 # to-hit, so force the hit rather than letting it whiff (#126).
                 counter = self.rules.resolve_attack(
-                    self.dice, defender, attacker,
+                    self.dice,
+                    defender,
+                    attacker,
                     zone=attack_zone(self.arena.layout, defender, attacker),
                     dice_count=self.rules.attack_dice_count(attacker, ranged=False),
-                    force_hit=True, blunted=self.practice)
+                    force_hit=True,
+                    blunted=self.practice,
+                )
                 self.log.append(narrate_hth(attacker, defender, "free_hit"))
                 self._apply(defender, attacker, counter)
                 return "free_hit"
             self._grapple_bare(defender)
             if roll in (3, 4) and any(
-                    w.name in self._DAGGERS for w in defender.weapons):
-                defender.hth_drew_dagger = True         # readies a dagger next turn
+                w.name in self._DAGGERS for w in defender.weapons
+            ):
+                defender.hth_drew_dagger = True  # readies a dagger next turn
         self._grapple_bare(attacker)
         self._link_hth(attacker, defender)
-        self.log.append(narrate_hth(attacker, defender,
-                                    "join" if len(defender.hth_opponents) > 1
-                                    else "grapple"))
+        self.log.append(
+            narrate_hth(
+                attacker,
+                defender,
+                "join" if len(defender.hth_opponents) > 1 else "grapple",
+            )
+        )
         self._queue_hth_strike(attacker, defender)
         return "grappled"
 
@@ -1498,7 +1627,7 @@ class _HthMixin:
         """
         if not figure.in_hth:
             raise IllegalAction(f"{figure.name} is not in hand-to-hand")
-        figure.attacked_this_turn = True            # the attempt replaces an attack
+        figure.attacked_this_turn = True  # the attempt replaces an attack
         foes = [self._by_uid(uid) for uid in figure.hth_opponents]
         foes = [f for f in foes if f is not None]
         superior = len(foes) == 1 and figure.base_adj_dx > foes[0].base_adj_dx
@@ -1509,8 +1638,14 @@ class _HthMixin:
         self._clear_hth(figure)
         figure.posture = Posture.STANDING
         held = set(self.occupied(exclude=figure))
-        dest = next((h for h in self.arena.neighbors(figure.position)
-                     if self.arena.contains(h) and h not in held), None)
+        dest = next(
+            (
+                h
+                for h in self.arena.neighbors(figure.position)
+                if self.arena.contains(h) and h not in held
+            ),
+            None,
+        )
         if dest is not None:
             figure.position = dest
         self.log.append(narrate_hth_disengage(figure, True))
@@ -1525,21 +1660,24 @@ class _ShieldRushMixin:
         Needs a ready shield (large or small) and a free hand for the rush — so a
         standing, un-grappled figure that has not yet attacked this turn.
         """
-        return (attacker.can_act()
-                and not attacker.attacked_this_turn
-                and not attacker.in_hth
-                and not attacker.flying
-                and attacker.posture == Posture.STANDING
-                and attacker.shield_ready
-                and attacker.shield.name != "None")
+        return (
+            attacker.can_act()
+            and not attacker.attacked_this_turn
+            and not attacker.in_hth
+            and not attacker.flying
+            and attacker.posture == Posture.STANDING
+            and attacker.shield_ready
+            and attacker.shield.name != "None"
+        )
 
     def shield_rush_targets(self, attacker: Figure) -> list[Figure]:
         """Adjacent enemies in ``attacker``'s front it could shield-rush (p.13)."""
         if not self._can_shield_rush(attacker) or attacker.position is None:
             return []
         fronts = set(front_hexes(self.arena.layout, attacker))
-        return [enemy for enemy in self.enemies_of(attacker)
-                if enemy.position in fronts]
+        return [
+            enemy for enemy in self.enemies_of(attacker) if enemy.position in fronts
+        ]
 
     def shield_rush(self, attacker: Figure, target: Figure) -> str:
         """Declare a shield-rush to floor a foe (p.13), resolved in adjDX order.
@@ -1565,21 +1703,31 @@ class _ShieldRushMixin:
         if not self._can_shield_rush(attacker):
             raise IllegalAction(f"{attacker.name} cannot shield-rush")
         layout = self.arena.layout
-        if (target.position is None
-                or self.arena.distance(attacker.position, target.position) != 1
-                or target.position not in set(front_hexes(layout, attacker))):
+        if (
+            target.position is None
+            or self.arena.distance(attacker.position, target.position) != 1
+            or target.position not in set(front_hexes(layout, attacker))
+        ):
             raise IllegalAction(
-                f"{target.name} is not an adjacent foe in {attacker.name}'s front")
-        attacker.attacked_this_turn = True        # the rush replaces its attack
+                f"{target.name} is not an adjacent foe in {attacker.name}'s front"
+            )
+        attacker.attacked_this_turn = True  # the rush replaces its attack
         # Compare ORIGINAL ST (not the wounded current ST); a foe more than twice
         # as strong simply isn't moved — no roll, no ordering, settle it now.
         if target.strength > 2 * attacker.strength:
             self.log.append(narrate_shield_rush(attacker, target, "no_effect"))
             return "no_effect"
         zone = attack_zone(layout, attacker, target)
-        self._pending.append(PendingAttack(
-            attacker, target, zone=zone, ignore_facing=False, range_penalty=0,
-            shield_rush=True))
+        self._pending.append(
+            PendingAttack(
+                attacker,
+                target,
+                zone=zone,
+                ignore_facing=False,
+                range_penalty=0,
+                shield_rush=True,
+            )
+        )
         return "queued"
 
     def _resolve_shield_rush(self, pending: PendingAttack, results: list) -> None:
@@ -1594,35 +1742,46 @@ class _ShieldRushMixin:
         """
         attacker, target = pending.attacker, pending.target
         if not attacker.can_act() or attacker.posture != Posture.STANDING:
-            return                       # floored or downed before its slot — rush lost
+            return  # floored or downed before its slot — rush lost
         layout = self.arena.layout
-        if (target.out_of_play or target.position is None
-                or self.arena.distance(attacker.position, target.position) != 1
-                or target.position not in set(front_hexes(layout, attacker))):
-            return                       # the foe is gone, down, or no longer in reach
+        if (
+            target.out_of_play
+            or target.position is None
+            or self.arena.distance(attacker.position, target.position) != 1
+            or target.position not in set(front_hexes(layout, attacker))
+        ):
+            return  # the foe is gone, down, or no longer in reach
         zone = attack_zone(layout, attacker, target)
         needed = self.rules.to_hit_number(attacker, zone=zone)
         dice_count = self.rules.attack_dice_count(target, ranged=False)
         rolled = self.dice.total(dice_count)
         hit, _multiplier, _dropped, _broke = self.rules.classify_roll(
-            rolled, dice_count, needed)
+            rolled, dice_count, needed
+        )
         if not hit:
             self.log.append(narrate_shield_rush(attacker, target, "miss"))
             return
         saving_dice = 3 if attacker.strength >= target.strength else 2
         save_roll = self.dice.total(saving_dice)
-        auto_fall = ((saving_dice == 2 and save_roll == 12)
-                     or (saving_dice == 3 and save_roll >= 16))
+        auto_fall = (saving_dice == 2 and save_roll == 12) or (
+            saving_dice == 3 and save_roll >= 16
+        )
         if auto_fall or save_roll > target.base_adj_dx:
             target.posture = Posture.PRONE
             if target.in_hth:
-                self._clear_hth(target)           # a floored grappler loses its hold
+                self._clear_hth(target)  # a floored grappler loses its hold
             self.log.append(narrate_shield_rush(attacker, target, "fall"))
         else:
             self.log.append(narrate_shield_rush(attacker, target, "stand"))
 
-    def _pole_charge_dice(self, attacker: Figure, target: Figure,
-                          weapon, adjacent: bool, option: Option | None) -> int:
+    def _pole_charge_dice(
+        self,
+        attacker: Figure,
+        target: Figure,
+        weapon,
+        adjacent: bool,
+        option: Option | None,
+    ) -> int:
         """Extra damage dice for a pole weapon in/against a charge (p.12).
 
         A pole used against a charging foe always does one extra die. Used *in* a
@@ -1633,13 +1792,16 @@ class _ShieldRushMixin:
         if weapon is None or weapon.kind != WeaponKind.POLE or not adjacent:
             return 0
         against_charge = target.current_option == Option.CHARGE_ATTACK
-        in_charge = (option == Option.CHARGE_ATTACK
-                     and attacker.moved_this_turn >= 3
-                     and attacker.moved_straight)
+        in_charge = (
+            option == Option.CHARGE_ATTACK
+            and attacker.moved_this_turn >= 3
+            and attacker.moved_straight
+        )
         return 1 if (against_charge or in_charge) else 0
 
-    def _pole_charge_resolve_first(self, target: Figure, weapon, adjacent: bool,
-                                   option: Option | None) -> bool:
+    def _pole_charge_resolve_first(
+        self, target: Figure, weapon, adjacent: bool, option: Option | None
+    ) -> bool:
         """Whether a pole weapon used in or against a charge resolves before all
         other attacks (p.12).
 
@@ -1651,13 +1813,21 @@ class _ShieldRushMixin:
         """
         if weapon is None or weapon.kind != WeaponKind.POLE or not adjacent:
             return False
-        return (option == Option.CHARGE_ATTACK
-                or target.current_option == Option.CHARGE_ATTACK)
+        return (
+            option == Option.CHARGE_ATTACK
+            or target.current_option == Option.CHARGE_ATTACK
+        )
 
-    def _situational_mods(self, attacker: Figure, target: Figure,
-                          weapon, is_missile: bool,
-                          is_throw: bool = False, *,
-                          option: Option | None) -> tuple[int, str]:
+    def _situational_mods(
+        self,
+        attacker: Figure,
+        target: Figure,
+        weapon,
+        is_missile: bool,
+        is_throw: bool = False,
+        *,
+        option: Option | None,
+    ) -> tuple[int, str]:
         """Circumstantial to-hit modifiers (Section: DX Adjustments, p.16).
 
         Positive = easier to hit, matching the facing convention. ``option`` is
@@ -1669,7 +1839,8 @@ class _ShieldRushMixin:
         # A halfling gets +2 DX whenever it throws something (p.21). "Throwing"
         # means a hurled weapon or a thrown rock, not a fired bow/sling.
         thrown_attack = is_throw or (
-            weapon is not None and weapon.name == "Thrown rock")
+            weapon is not None and weapon.name == "Thrown rock"
+        )
         if thrown_attack and attacker.race == Race.HALFLING:
             mods += 2
             notes.append("+2 halfling throw")
@@ -1677,8 +1848,11 @@ class _ShieldRushMixin:
         # rules lines 1159-1162) — every attack path funnels through here, so
         # this one line covers melee blows, thrown weapons, and missile fire.
         # The staff is exempt; so are bare hands (no weapon at all).
-        if (attacker.spells_known and weapon is not None
-                and weapon.name != STAFF_WEAPON_NAME):
+        if (
+            attacker.spells_known
+            and weapon is not None
+            and weapon.name != STAFF_WEAPON_NAME
+        ):
             mods -= 4
             notes.append("-4 wizard weapon")
         # The giant snake is "very hard to hit": -3 off the attacker's DX (p.21).
@@ -1694,26 +1868,38 @@ class _ShieldRushMixin:
             mods += blur
             notes.append(f"{blur:+d} blurred")
         # A prone crossbowman fires steadied: +1 (p.16).
-        if (attacker.posture == Posture.PRONE and is_missile
-                and weapon is not None and weapon.reload > 0):
+        if (
+            attacker.posture == Posture.PRONE
+            and is_missile
+            and weapon is not None
+            and weapon.reload > 0
+        ):
             mods += 1
             notes.append("+1 prone")
         # A braced pole weapon punishes a charging foe: +2 — but only for a figure
         # that "stands still (or simply changes facing)" (p.12). A pole user that
         # took a shift moving a hex (or charged itself) does not get it. Not on a
         # 2-hex jab.
-        adjacent = (attacker.position is not None and target.position is not None
-                    and layout.distance(attacker.position, target.position) == 1)
-        if (weapon is not None and weapon.kind == WeaponKind.POLE and adjacent
-                and target.current_option == Option.CHARGE_ATTACK
-                and option != Option.CHARGE_ATTACK
-                and attacker.moved_this_turn == 0):
+        adjacent = (
+            attacker.position is not None
+            and target.position is not None
+            and layout.distance(attacker.position, target.position) == 1
+        )
+        if (
+            weapon is not None
+            and weapon.kind == WeaponKind.POLE
+            and adjacent
+            and target.current_option == Option.CHARGE_ATTACK
+            and option != Option.CHARGE_ATTACK
+            and attacker.moved_this_turn == 0
+        ):
             mods += 2
             notes.append("+2 vs charge")
         # The ATTACKER fighting from a fallen body's hex has bad footing: -2 to its
         # own to-hit (p.16, "Standing in a hex with a fallen body") — #125.
         if attacker.position is not None and self._body_in_hex(
-                attacker.position, exclude=attacker):
+            attacker.position, exclude=attacker
+        ):
             mods -= 2
             notes.append("-2 over body")
         # A missile shot at a foe sheltering behind a body: -4. The sheltering
@@ -1721,8 +1907,11 @@ class _ShieldRushMixin:
         # in the same hex with a sheltering body" (ITL p.117) — not one step
         # toward the shooter (#337). Bodies BETWEEN shooter and target are the
         # separate in-flight blocking rule, handled elsewhere.
-        if (is_missile and target.position is not None
-                and self._body_in_hex(target.position, exclude=target)):
+        if (
+            is_missile
+            and target.position is not None
+            and self._body_in_hex(target.position, exclude=target)
+        ):
             mods -= 4
             notes.append("-4 sheltered")
         return mods, " ".join(notes)
@@ -1771,7 +1960,8 @@ class _ShieldRushMixin:
             # A shift must keep the figure adjacent to every foe engaging it
             # (p.8, #120); use DISENGAGE to break away instead.
             if not self._stays_adjacent_to_engagers(
-                    figure, path[-1], self._engagers(figure)):
+                figure, path[-1], self._engagers(figure)
+            ):
                 raise IllegalAction(
                     f"{figure.name}'s shift must stay adjacent to the foe(s) "
                     f"engaging it -- use Disengage to break away"
@@ -1832,14 +2022,21 @@ class _ShieldRushMixin:
         AI's turn-in-place choice, so the legality test has one source of truth and
         the AI can never request a turn the engine must reject (#250).
         """
-        if (facing is None or figure.size == 1 or figure.position is None
-                or facing % 6 == figure.facing):
+        if (
+            facing is None
+            or figure.size == 1
+            or figure.position is None
+            or facing % 6 == figure.facing
+        ):
             return True
         rotated = footprint_for(
-            self.arena.layout, figure.position, facing % 6, figure.size)
+            self.arena.layout, figure.position, facing % 6, figure.size
+        )
         blocked = set(self.occupied(exclude=figure))
-        return all(self.arena.contains(hex_position) and hex_position not in blocked
-                   for hex_position in rotated)
+        return all(
+            self.arena.contains(hex_position) and hex_position not in blocked
+            for hex_position in rotated
+        )
 
     def _validate_multihex_turn(
         self, figure: Figure, path: list[Hex], facing: int | None
@@ -1856,8 +2053,7 @@ class _ShieldRushMixin:
             return
         if path:
             raise IllegalAction(
-                f"{figure.name} cannot turn while moving "
-                f"(footprint rotation deferred)"
+                f"{figure.name} cannot turn while moving (footprint rotation deferred)"
             )
         if not self.turn_in_place_fits(figure, facing):
             raise IllegalAction(
@@ -1900,9 +2096,11 @@ class _ShieldRushMixin:
             The choice names, as :meth:`move`'s ``ready`` takes them.
         """
         held = _held_name(figure)
-        return [choice for choice in self.ready_choices(figure)
-                if choice != held
-                and self._ready_refusal(figure, option, choice) is None]
+        return [
+            choice
+            for choice in self.ready_choices(figure)
+            if choice != held and self._ready_refusal(figure, option, choice) is None
+        ]
 
     def _switch_block_reason(self, figure: Figure, option: Option) -> str | None:
         """Why ``option`` is greyed for ``figure``, or ``None`` when it may switch.
@@ -1917,8 +2115,11 @@ class _ShieldRushMixin:
             return None
         held = _held_name(figure)
         return _first_refusal(
-            (self._ready_refusal(figure, option, choice)
-             for choice in self.ready_choices(figure) if choice != held),
+            (
+                self._ready_refusal(figure, option, choice)
+                for choice in self.ready_choices(figure)
+                if choice != held
+            ),
             NOTHING_ELSE_TO_READY,
         )
 
@@ -1957,9 +2158,13 @@ class _ShieldRushMixin:
         # readying ordinarily ends the action, but a halfling may ready a
         # THROWABLE weapon as part of a (non-missile) attack option and then hurl
         # it. Every other figure must ready on its own turn (option e/m).
-        if (figure.race == Race.HALFLING and weapon is not None
-                and weapon.throwable
-                and spec(option).is_attack and not spec(option).is_missile):
+        if (
+            figure.race == Race.HALFLING
+            and weapon is not None
+            and weapon.throwable
+            and spec(option).is_attack
+            and not spec(option).is_missile
+        ):
             return None
         if option not in WEAPON_SWITCH_OPTIONS:
             return f"{option.value} cannot change weapons"
@@ -1967,8 +2172,7 @@ class _ShieldRushMixin:
             return f"{figure.name} is not carrying {weapon_name}"
         # CHANGE WEAPONS is the engaged switch (option m), READY WEAPON the free
         # one (option e); PICK UP reads the same rule (tarmar-engine #72).
-        return readying_refusal(
-            figure, weapon, engaged=option == Option.CHANGE_WEAPONS)
+        return readying_refusal(figure, weapon, engaged=option == Option.CHANGE_WEAPONS)
 
     def _ready_weapon(self, figure: Figure, option: Option, weapon_name: str) -> None:
         """Switch ``figure``'s ready weapon to a carried one (Section IV e/m) —
@@ -1982,7 +2186,7 @@ class _ShieldRushMixin:
         weapon = next(w for w in figure.weapons if w.name == weapon_name)
         figure.ready_weapon = weapon
         if weapon.two_handed and figure.shield_ready:
-            figure.shield_ready = False   # a two-handed weapon needs both hands
+            figure.shield_ready = False  # a two-handed weapon needs both hands
         self.log.append(narrate_ready(figure, weapon))
 
     def _path_cost(self, figure: Figure, path: list[Hex]) -> int:
@@ -2024,7 +2228,8 @@ class _ShieldRushMixin:
             if figure.flying:
                 # Airborne: ignore obstacles in transit, but never finish on one.
                 if is_last and any(
-                        hex_position in blocked for hex_position in footprint):
+                    hex_position in blocked for hex_position in footprint
+                ):
                     raise IllegalAction(f"{step} is occupied; cannot land there")
             else:
                 blocking = next((h for h in footprint if h in blocked), None)
@@ -2089,10 +2294,10 @@ class _CombatMixin:
             return option
         weapon = figure.ready_weapon
         if weapon is not None and weapon.kind == WeaponKind.MISSILE:
-            return (Option.ONE_LAST_SHOT if self.engaged(figure)
-                    else Option.MISSILE_ATTACK)
-        return (Option.SHIFT_ATTACK if self.engaged(figure)
-                else Option.CHARGE_ATTACK)
+            return (
+                Option.ONE_LAST_SHOT if self.engaged(figure) else Option.MISSILE_ATTACK
+            )
+        return Option.SHIFT_ATTACK if self.engaged(figure) else Option.CHARGE_ATTACK
 
     def _movement_permits_attack(self, figure: Figure) -> bool:
         """Whether the movement ``figure`` already spent this turn still allows
@@ -2103,7 +2308,8 @@ class _CombatMixin:
         lists so the UI never offers a target the queue would reject."""
         option = self.declarable_attack_option(figure)
         budget = self.rules.movement_budget(
-            figure.movement_allowance, spec(option).movement_cap)
+            figure.movement_allowance, spec(option).movement_cap
+        )
         return figure.moved_this_turn <= budget
 
     def attack_candidates(self, figure: Figure) -> AttackCandidates:
@@ -2122,8 +2328,11 @@ class _CombatMixin:
         that is *wise* is the caller's call (the AI declines it — #275).
         """
         empty = AttackCandidates([], [], [])
-        if not (figure.can_act() and not figure.attacked_this_turn
-                and figure.position is not None):
+        if not (
+            figure.can_act()
+            and not figure.attacked_this_turn
+            and figure.position is not None
+        ):
             return empty
         option = figure.current_option
         if option is not None and (spec(option).sets_dodge or spec(option).sets_defend):
@@ -2135,7 +2344,7 @@ class _CombatMixin:
         # Already grappling: the only attack is the hand-to-hand strike on that foe.
         if figure.in_hth:
             return AttackCandidates([], [], self.hth_targets(figure))
-        hth = self.hth_targets(figure)          # foes it could grapple
+        hth = self.hth_targets(figure)  # foes it could grapple
         weapon = figure.ready_weapon
         if weapon is None:
             return AttackCandidates([], [], hth)
@@ -2146,7 +2355,7 @@ class _CombatMixin:
             return AttackCandidates([], [], hth)
         if weapon.kind == WeaponKind.MISSILE:
             if figure.missile_cooldown > 0:
-                return AttackCandidates([], [], hth)   # still reloading — can't fire
+                return AttackCandidates([], [], hth)  # still reloading — can't fire
             ranged = [e for e in self.enemies_of(figure) if e.position is not None]
             return AttackCandidates([], ranged, hth)
         melee = self.melee_targets(figure, weapon)
@@ -2155,8 +2364,11 @@ class _CombatMixin:
         throw: list[Figure] = []
         if weapon.throwable:
             in_reach = {e.uid for e in melee}
-            throw = [e for e in self.enemies_of(figure)
-                     if e.position is not None and e.uid not in in_reach]
+            throw = [
+                e
+                for e in self.enemies_of(figure)
+                if e.position is not None and e.uid not in in_reach
+            ]
         return AttackCandidates(melee, throw, hth)
 
     def aim(self, attacker: Figure, target: Figure) -> None:
@@ -2196,9 +2408,14 @@ class _CombatMixin:
             return False
         return zone_of_direction(attacker.facing, direction) == FRONT
 
-    def queue_attack(self, attacker: Figure, target: Figure,
-                     *, with_main_gauche: bool = False,
-                     second_target: Figure | None = None) -> None:
+    def queue_attack(
+        self,
+        attacker: Figure,
+        target: Figure,
+        *,
+        with_main_gauche: bool = False,
+        second_target: Figure | None = None,
+    ) -> None:
         """Declare ``attacker``'s attack on ``target`` (resolved later).
 
         ``with_main_gauche`` also queues a separate off-hand main-gauche jab at
@@ -2220,8 +2437,9 @@ class _CombatMixin:
         if with_main_gauche:
             self._queue_main_gauche_jab(attacker, target)
 
-    def _attack_terms(self, attacker: Figure, target: Figure, weapon: Weapon,
-                      option: Option | None) -> _AttackTerms:
+    def _attack_terms(
+        self, attacker: Figure, target: Figure, weapon: Weapon, option: Option | None
+    ) -> _AttackTerms:
         """The terms ``attacker`` declares a blow at ``target`` with, under
         ``option``, from where both stand now: the one derivation behind
         :meth:`queue_attack` and :meth:`attack_forecast`.
@@ -2237,36 +2455,46 @@ class _CombatMixin:
         is_throw = not is_missile and weapon.throwable and distance > 1
         ranged = is_missile or is_throw
         situational, situational_note = self._situational_mods(
-            attacker, target, weapon, ranged, is_throw=is_throw, option=option)
+            attacker, target, weapon, ranged, is_throw=is_throw, option=option
+        )
         if is_throw:
-            range_penalty = -distance     # -1 DX per hex of distance (p.15)
+            range_penalty = -distance  # -1 DX per hex of distance (p.15)
             shots = 1
         elif is_missile:
             # Missile range is penalised by megahex (MH) distance, not raw hex
             # count (p.16): the map's 7-hex flowers are the yardstick.
-            range_penalty = self.rules.missile_range_penalty(megahex_distance(
-                self.arena.layout, attacker.position, target.position))
+            range_penalty = self.rules.missile_range_penalty(
+                megahex_distance(self.arena.layout, attacker.position, target.position)
+            )
             shots = max_missile_shots(weapon, attacker.base_adj_dx)
             if option == Option.ONE_LAST_SHOT:
-                shots = 1     # the parting shot looses a single arrow (p.7 option
-                              # l); two-shot fire belongs to option f
+                shots = 1  # the parting shot looses a single arrow (p.7 option
+                # l); two-shot fire belongs to option f
         else:
             range_penalty = 0
             shots = 1
         adjacent = distance == 1
         return _AttackTerms(
-            weapon=weapon, is_missile=is_missile, thrown=is_throw, ranged=ranged,
+            weapon=weapon,
+            is_missile=is_missile,
+            thrown=is_throw,
+            ranged=ranged,
             zone=attack_zone(self.arena.layout, attacker, target),
-            range_penalty=range_penalty, shots=shots, situational=situational,
+            range_penalty=range_penalty,
+            shots=shots,
+            situational=situational,
             situational_note=situational_note,
             damage_dice_bonus=self._pole_charge_dice(
-                attacker, target, weapon, adjacent, option),
+                attacker, target, weapon, adjacent, option
+            ),
             charge_resolve_first=self._pole_charge_resolve_first(
-                target, weapon, adjacent, option),
+                target, weapon, adjacent, option
+            ),
         )
 
-    def attack_forecast(self, attacker: Figure, target: Figure,
-                        option: Option | None) -> AttackForecast:
+    def attack_forecast(
+        self, attacker: Figure, target: Figure, option: Option | None
+    ) -> AttackForecast:
         """What a weapon attack by ``attacker`` on ``target`` under ``option``
         faces, before a die is thrown.
 
@@ -2309,19 +2537,27 @@ class _CombatMixin:
         weapon = self._require_ready_weapon(attacker)
         if attacker.position is None or target.position is None:
             raise IllegalAction(
-                f"{attacker.name} and {target.name} must both be on the field")
+                f"{attacker.name} and {target.name} must both be on the field"
+            )
         terms = self._attack_terms(attacker, target, weapon, option)
         needed = self.rules.to_hit_number(
-            attacker, zone=terms.zone, ignore_facing=terms.is_missile,
-            range_penalty=terms.range_penalty, situational=terms.situational)
+            attacker,
+            zone=terms.zone,
+            ignore_facing=terms.is_missile,
+            range_penalty=terms.range_penalty,
+            situational=terms.situational,
+        )
         dice_count = self.rules.attack_dice_count(target, ranged=terms.ranged)
         hit_multipliers = self.rules.hit_odds(dice_count, needed)
         return AttackForecast(
             needed=needed,
             to_hit_breakdown=self.rules.to_hit_breakdown(
-                attacker, zone=terms.zone, ignore_facing=terms.is_missile,
+                attacker,
+                zone=terms.zone,
+                ignore_facing=terms.is_missile,
                 range_penalty=terms.range_penalty,
-                situational_note=terms.situational_note),
+                situational_note=terms.situational_note,
+            ),
             dice_count=dice_count,
             hit_chance=sum(hit_multipliers.values()),
             hit_multipliers=hit_multipliers,
@@ -2329,8 +2565,13 @@ class _CombatMixin:
             extra_dice=terms.damage_dice_bonus,
             armour_stops=self.rules.blow_stops(target, weapon, zone=terms.zone),
             expected_damage=self.rules.expected_hit_damage(
-                target, weapon, zone=terms.zone, hit_multipliers=hit_multipliers,
-                extra_dice=terms.damage_dice_bonus, blunted=self.practice),
+                target,
+                weapon,
+                zone=terms.zone,
+                hit_multipliers=hit_multipliers,
+                extra_dice=terms.damage_dice_bonus,
+                blunted=self.practice,
+            ),
             zone=terms.zone,
             ignore_facing=terms.is_missile,
             range_penalty=terms.range_penalty,
@@ -2370,7 +2611,7 @@ class _CombatMixin:
             )
         if not attacker.can_act():
             raise IllegalAction(f"{attacker.name} cannot attack")
-        if attacker.flying:                       # a flyer lands to attack (p.21)
+        if attacker.flying:  # a flyer lands to attack (p.21)
             raise IllegalAction(f"{attacker.name} must land before it can attack")
         if attacker.attacked_this_turn or any(
             pending.attacker is attacker for pending in self._pending
@@ -2382,23 +2623,27 @@ class _CombatMixin:
             pending.caster is attacker for pending in self._pending_casts
         ):
             raise IllegalAction(
-                f"{attacker.name} is casting this turn and cannot also attack")
+                f"{attacker.name} is casting this turn and cannot also attack"
+            )
         # "A figure can never attack if it moved more than half its MA"
         # (wizard-rules lines 273-274): the movement already taken this turn must
         # fit the attack option's own cap (options.py movement_cap), so a full-MA
         # mover whose option was overwritten in the combat phase is caught (#413).
         budget = self.rules.movement_budget(
-            attacker.movement_allowance, spec(option).movement_cap)
+            attacker.movement_allowance, spec(option).movement_cap
+        )
         if attacker.moved_this_turn > budget:
             raise IllegalAction(
                 f"{attacker.name} moved {attacker.moved_this_turn} hex(es) this "
                 f"turn — too far to attack with {option.value} "
-                f"(at most {budget})")
+                f"(at most {budget})"
+            )
         # Dodge/defend permits neither an attack nor a cast (wizard-rules lines
         # 1010-1011); the flags outlive an option overwrite, so check them too.
         if attacker.dodging or attacker.defending:
             raise IllegalAction(
-                f"{attacker.name} is dodging/defending this turn and cannot attack")
+                f"{attacker.name} is dodging/defending this turn and cannot attack"
+            )
         weapon = self._require_ready_weapon(attacker)
         is_missile = weapon.kind == WeaponKind.MISSILE
         if spec(option).is_missile != is_missile:
@@ -2410,7 +2655,10 @@ class _CombatMixin:
         return weapon
 
     def _queue_ranged_attack(
-        self, attacker: Figure, target: Figure, terms: _AttackTerms,
+        self,
+        attacker: Figure,
+        target: Figure,
+        terms: _AttackTerms,
         second_target: Figure | None,
     ) -> None:
         """Queue a missile or thrown attack (p.15-16).
@@ -2424,9 +2672,7 @@ class _CombatMixin:
         a bonus for the target's facing" (p.16), so the facing add is suppressed for
         missiles alone (``ignore_facing``)."""
         if not self.in_front_arc(attacker, target.position):
-            raise IllegalAction(
-                f"{target.name} is not in {attacker.name}'s front arc"
-            )
+            raise IllegalAction(f"{target.name} is not in {attacker.name}'s front arc")
         if second_target is not None:
             if second_target.side == attacker.side:
                 raise IllegalAction(
@@ -2446,33 +2692,44 @@ class _CombatMixin:
                     f"{second_target.name} is not in {attacker.name}'s front arc"
                 )
         self._pending.append(
-            PendingAttack(attacker, target, zone=terms.zone,
-                          ignore_facing=terms.is_missile,
-                          range_penalty=terms.range_penalty,
-                          shots=terms.shots, thrown=terms.thrown,
-                          situational=terms.situational,
-                          situational_note=terms.situational_note,
-                          second_target=second_target)
+            PendingAttack(
+                attacker,
+                target,
+                zone=terms.zone,
+                ignore_facing=terms.is_missile,
+                range_penalty=terms.range_penalty,
+                shots=terms.shots,
+                thrown=terms.thrown,
+                situational=terms.situational,
+                situational_note=terms.situational_note,
+                second_target=second_target,
+            )
         )
 
     def _queue_melee_attack(
-        self, attacker: Figure, target: Figure, terms: _AttackTerms,
+        self,
+        attacker: Figure,
+        target: Figure,
+        terms: _AttackTerms,
         second_target: Figure | None,
     ) -> None:
         """Queue a single melee blow against a foe within reach (Section VII)."""
         if second_target is not None:
             raise IllegalAction("a melee attack strikes a single target")
         if target not in self.melee_targets(attacker, terms.weapon):
-            raise IllegalAction(
-                f"{target.name} is not within {attacker.name}'s reach"
-            )
+            raise IllegalAction(f"{target.name} is not within {attacker.name}'s reach")
         self._pending.append(
-            PendingAttack(attacker, target, zone=terms.zone,
-                          ignore_facing=False, range_penalty=terms.range_penalty,
-                          situational=terms.situational,
-                          situational_note=terms.situational_note,
-                          damage_dice_bonus=terms.damage_dice_bonus,
-                          charge_resolve_first=terms.charge_resolve_first)
+            PendingAttack(
+                attacker,
+                target,
+                zone=terms.zone,
+                ignore_facing=False,
+                range_penalty=terms.range_penalty,
+                situational=terms.situational,
+                situational_note=terms.situational_note,
+                damage_dice_bonus=terms.damage_dice_bonus,
+                charge_resolve_first=terms.charge_resolve_first,
+            )
         )
 
     def _queue_main_gauche_jab(self, attacker: Figure, target: Figure) -> None:
@@ -2483,11 +2740,12 @@ class _CombatMixin:
         holds a main-gauche and the foe is within the dagger's reach (adjacent).
         """
         if not has_offhand_main_gauche(attacker):
-            raise IllegalAction(
-                f"{attacker.name} has no ready main-gauche to jab with"
-            )
-        if (attacker.position is None or target.position is None
-                or self.arena.distance(attacker.position, target.position) != 1):
+            raise IllegalAction(f"{attacker.name} has no ready main-gauche to jab with")
+        if (
+            attacker.position is None
+            or target.position is None
+            or self.arena.distance(attacker.position, target.position) != 1
+        ):
             raise IllegalAction(
                 f"{target.name} is not within {attacker.name}'s main-gauche reach"
             )
@@ -2501,9 +2759,16 @@ class _CombatMixin:
             situational -= 4
             situational_note += " -4 wizard weapon"
         self._pending.append(
-            PendingAttack(attacker, target, zone=zone, ignore_facing=False,
-                          range_penalty=0, situational=situational,
-                          situational_note=situational_note, weapon=main_gauche)
+            PendingAttack(
+                attacker,
+                target,
+                zone=zone,
+                ignore_facing=False,
+                range_penalty=0,
+                situational=situational,
+                situational_note=situational_note,
+                weapon=main_gauche,
+            )
         )
 
     def _order_dx(self, pending: PendingAttack) -> int:
@@ -2517,10 +2782,14 @@ class _CombatMixin:
         ``range_penalty``). Shared by attack ordering and the p.19 disengage DX
         gate (#147) so both read the same value.
         """
-        return self.rules.order_dx(
-            pending.attacker, zone=pending.zone,
-            ignore_facing=pending.ignore_facing,
-        ) + pending.situational
+        return (
+            self.rules.order_dx(
+                pending.attacker,
+                zone=pending.zone,
+                ignore_facing=pending.ignore_facing,
+            )
+            + pending.situational
+        )
 
     @staticmethod
     def _shot_count(pending: PendingAttack) -> int:
@@ -2538,6 +2807,7 @@ class _CombatMixin:
         declares first, so declaration order is the faithful stand-in and keeps
         the dice stream clean for deterministic resolution.
         """
+
         def ordering_key(pending: PendingAttack) -> tuple[int, int]:
             # Pole weapons used in/against a charge strike first, then by adjDX
             # (p.12) — so a polearm can drop a charger before it lands its blow.
@@ -2566,8 +2836,9 @@ class _CombatMixin:
         # for the per-cast draw order.
         for pending_cast in sorted(
             self._pending_casts,
-            key=lambda cast: -self.rules.order_dx(
-                cast.caster, zone=cast.zone, ignore_facing=True),
+            key=lambda cast: (
+                -self.rules.order_dx(cast.caster, zone=cast.zone, ignore_facing=True)
+            ),
         ):
             self._resolve_cast(pending_cast)
         self._pending.clear()
@@ -2608,7 +2879,7 @@ class _CombatMixin:
         """
         attacker = pending.attacker
         if not attacker.can_act():
-            return          # killed/knocked out before its turn to strike
+            return  # killed/knocked out before its turn to strike
         if pending.shield_rush:
             # A shield-rush resolves "for all purposes" as an attack at its slot
             # (p.13, #151) — roll and knock-down here, in adjDX order.
@@ -2663,14 +2934,18 @@ class _CombatMixin:
         second arrow (#154) — and with the weapon gone the melee branch would
         otherwise mis-resolve it as a phantom swing.
         """
-        crossbow = (attacker.ready_weapon is not None
-                    and attacker.ready_weapon.kind == WeaponKind.MISSILE
-                    and attacker.ready_weapon.reload > 0
-                    and not attacker.knocked_down_this_turn)
+        crossbow = (
+            attacker.ready_weapon is not None
+            and attacker.ready_weapon.kind == WeaponKind.MISSILE
+            and attacker.ready_weapon.reload > 0
+            and not attacker.knocked_down_this_turn
+        )
         if attacker.posture == Posture.PRONE and not crossbow and not attacker.in_hth:
             return False
-        if shot_index >= 1 and (attacker.ready_weapon is None
-                                or attacker.ready_weapon.kind != WeaponKind.MISSILE):
+        if shot_index >= 1 and (
+            attacker.ready_weapon is None
+            or attacker.ready_weapon.kind != WeaponKind.MISSILE
+        ):
             return False
         return True
 
@@ -2695,8 +2970,12 @@ class _CombatMixin:
         if not pending.ignore_facing and pending.hth_damage is None:
             zone = attack_zone(self.arena.layout, attacker, pending.target)
         result = self._strike(
-            attacker, pending.target, results, thrown=pending.thrown,
-            zone=zone, weapon=weapon,
+            attacker,
+            pending.target,
+            results,
+            thrown=pending.thrown,
+            zone=zone,
+            weapon=weapon,
             dice_count=self.rules.attack_dice_count(pending.target, ranged=False),
             ranged=False,
             ignore_facing=pending.ignore_facing,
@@ -2711,10 +2990,14 @@ class _CombatMixin:
         # in an HTH pile rolls on — same DX adjustments — against the other piled
         # enemies, then friends, stopping at the first hit. A fumble (dropped/broken
         # weapon) ends the swing.
-        if (not result.hit and not result.dropped_weapon
-                and not result.broke_weapon
-                and not attacker.in_hth and pending.target.in_hth
-                and pending.hth_damage is None):
+        if (
+            not result.hit
+            and not result.dropped_weapon
+            and not result.broke_weapon
+            and not attacker.in_hth
+            and pending.target.in_hth
+            and pending.hth_damage is None
+        ):
             self._cascade_into_pile(attacker, pending.target, weapon, pending, results)
 
     def _melee_whiffs(self, pending: PendingAttack, weapon) -> bool:
@@ -2737,12 +3020,20 @@ class _CombatMixin:
             target_adj_dx = self.rules.order_dx(target, zone=None, ignore_facing=True)
             return self._order_dx(pending) < target_adj_dx
         reach = weapon.reach if weapon is not None else 1
-        return (attacker.position is None or target.position is None
-                or self.arena.layout.distance(
-                    attacker.position, target.position) > reach)
+        return (
+            attacker.position is None
+            or target.position is None
+            or self.arena.layout.distance(attacker.position, target.position) > reach
+        )
 
-    def _whiff(self, attacker: Figure, target: Figure, weapon,
-               pending: PendingAttack, results: list) -> None:
+    def _whiff(
+        self,
+        attacker: Figure,
+        target: Figure,
+        weapon,
+        pending: PendingAttack,
+        results: list,
+    ) -> None:
         """A melee blow that never lands — the foe slipped out of reach or fled
         before a slower attacker could catch it (#147).
 
@@ -2757,11 +3048,18 @@ class _CombatMixin:
         found only air, with no numbers clause.
         """
         result = AttackResult(
-            hit=False, rolled=0, needed=0,
+            hit=False,
+            rolled=0,
+            needed=0,
             dice_count=self.rules.attack_dice_count(target, ranged=False),
-            multiplier=1, raw_damage=0, damage=0,
-            dropped_weapon=False, broke_weapon=False, weapon=weapon,
-            zone=pending.zone, note="whiff",
+            multiplier=1,
+            raw_damage=0,
+            damage=0,
+            dropped_weapon=False,
+            broke_weapon=False,
+            weapon=weapon,
+            zone=pending.zone,
+            note="whiff",
         )
         self._apply(attacker, target, result)
         results.append(result)
@@ -2772,8 +3070,7 @@ class _CombatMixin:
 
         Single source of the win condition, shared by the engine's victory log
         and the board's API payload (#157)."""
-        standing = {f.side for f in self.figures
-                    if not f.out_of_play}
+        standing = {f.side for f in self.figures if not f.out_of_play}
         if len(self.sides) >= 2 and len(standing) == 1:
             return next(iter(standing))
         return None
@@ -2788,8 +3085,12 @@ class _CombatMixin:
             self.log.append(narrate_victory(winner, self.side_label(winner)))
 
     def _cascade_into_pile(
-        self, attacker: Figure, intended: Figure, weapon,
-        pending: PendingAttack, results: list,
+        self,
+        attacker: Figure,
+        intended: Figure,
+        weapon,
+        pending: PendingAttack,
+        results: list,
     ) -> None:
         """Resolve the Hitting Your Friends miss-cascade (p.17-18).
 
@@ -2799,9 +3100,11 @@ class _CombatMixin:
         friends in it, stopping the instant it hits someone. Figures grappling on
         the ground never hit their own friends; only the standing striker rolls.
         """
-        pile = [member for member in self._hth_pile_at(intended.position)
-                if member is not attacker and member is not intended
-                and member.can_act()]
+        pile = [
+            member
+            for member in self._hth_pile_at(intended.position)
+            if member is not attacker and member is not intended and member.can_act()
+        ]
         enemies = [member for member in pile if member.side != attacker.side]
         friends = [member for member in pile if member.side == attacker.side]
         # The friends in this loop are the ONE case the rules let a blow harm its
@@ -2812,8 +3115,12 @@ class _CombatMixin:
             for victim in [*enemies, *friends]:
                 zone = attack_zone(self.arena.layout, attacker, victim)
                 result = self._strike(
-                    attacker, victim, results, thrown=pending.thrown,
-                    zone=zone, weapon=weapon,
+                    attacker,
+                    victim,
+                    results,
+                    thrown=pending.thrown,
+                    zone=zone,
+                    weapon=weapon,
                     dice_count=self.rules.attack_dice_count(victim, ranged=False),
                     ranged=False,
                     range_penalty=pending.range_penalty,
@@ -2834,10 +3141,14 @@ class _CombatMixin:
         attacker.attacked_this_turn = True
         # A fired crossbow must reload before firing again; bows fire every turn
         # (their per-turn limit is the shot count, not a cooldown).
-        if (result.weapon is not None and result.weapon.kind == WeaponKind.MISSILE
-                and result.weapon.reload > 0):
-            attacker.missile_cooldown = missile_reload_turns(
-                result.weapon, attacker.base_adj_dx) + 1
+        if (
+            result.weapon is not None
+            and result.weapon.kind == WeaponKind.MISSILE
+            and result.weapon.reload > 0
+        ):
+            attacker.missile_cooldown = (
+                missile_reload_turns(result.weapon, attacker.base_adj_dx) + 1
+            )
         # A fumble's own story (dropped/shattered weapon) replaces the swing line.
         if result.dropped_weapon or result.broke_weapon:
             self.log.append(
@@ -2845,7 +3156,7 @@ class _CombatMixin:
             )
             if attacker.ready_weapon in attacker.weapons:
                 attacker.weapons.remove(attacker.ready_weapon)
-            if result.dropped_weapon:           # dropped lands intact; broken is gone
+            if result.dropped_weapon:  # dropped lands intact; broken is gone
                 # A fumbled melee weapon drops in the attacker's own hex; a thrown
                 # weapon (a 17 in flight) drops in the TARGET hex instead (p.10).
                 landing = target.position if result.thrown else attacker.position
@@ -2863,26 +3174,38 @@ class _CombatMixin:
         # is harmed by its own side (#231). Zero-damage hits (armour turned it
         # aside) cost no ST, so they are not recorded as damage.
         if result.damage > 0:
-            self.damage_events.append(DamageEvent(
-                attacker_side=attacker.side, target_side=target.side,
-                attacker_uid=attacker.uid, target_uid=target.uid,
-                damage=result.damage,
-                # A Tarmar crit (body_hit) drives the same hits into Body too;
-                # record it so the invariants can see a crit-death (#340).
-                body_damage=result.damage if result.body_hit else 0,
-                same_side_allowed=self._same_side_hit_ok))
+            self.damage_events.append(
+                DamageEvent(
+                    attacker_side=attacker.side,
+                    target_side=target.side,
+                    attacker_uid=attacker.uid,
+                    target_uid=target.uid,
+                    damage=result.damage,
+                    # A Tarmar crit (body_hit) drives the same hits into Body too;
+                    # record it so the invariants can see a crit-death (#340).
+                    body_damage=result.damage if result.body_hit else 0,
+                    same_side_allowed=self._same_side_hit_ok,
+                )
+            )
         # Force-retreat eligibility (p.20) counts only melee damage: "missile or
         # thrown weapon hits ... don't count." A missile/thrown hit deals ST damage
         # but must not arm a force retreat.
-        if result.damage > 0 and not result.thrown and not (
-                result.weapon is not None and result.weapon.kind == WeaponKind.MISSILE):
+        if (
+            result.damage > 0
+            and not result.thrown
+            and not (
+                result.weapon is not None and result.weapon.kind == WeaponKind.MISSILE
+            )
+        ):
             attacker.dealt_st_damage_this_turn = True
             # Record WHICH enemy was struck so only that foe can be pushed (never a
             # teammate or an untouched enemy) and so each push is spent once. Only
             # an opposing-side hit grants a retreat ("inflicted hits on an enemy",
             # p.20); a same-side HTH miss-cascade hit never arms one.
-            if (target.side != attacker.side
-                    and target.uid not in attacker.force_retreat_targets_this_turn):
+            if (
+                target.side != attacker.side
+                and target.uid not in attacker.force_retreat_targets_this_turn
+            ):
                 attacker.force_retreat_targets_this_turn.append(target.uid)
         status = self.rules.status_after_hit(target)
         if status == DEAD:
@@ -2906,8 +3229,12 @@ class _CombatMixin:
             self.log.append(aftermath)
         # Practice bout (p.22): a figure worn down to ST <= 3 drops out of the
         # friendly fight — out of play (``collapsed``) but alive (not ``is_dead``).
-        if (self.practice and not target.is_dead and not target.dropped_out
-                and target.current_st <= PRACTICE_DROPOUT_ST):
+        if (
+            self.practice
+            and not target.is_dead
+            and not target.dropped_out
+            and target.current_st <= PRACTICE_DROPOUT_ST
+        ):
             target.dropped_out = True
             target.posture = Posture.PRONE
             self.log.append(narrate_dropout(target))
@@ -2918,8 +3245,8 @@ class _CombatMixin:
             freed_survivors = [self._by_uid(uid) for uid in target.hth_opponents]
             self._clear_hth(target)
             self._disperse_pile_survivors(
-                [survivor for survivor in freed_survivors if survivor is not None])
-
+                [survivor for survivor in freed_survivors if survivor is not None]
+            )
 
     # ---- the spell layer (TFT: Wizard; unification milestone 5) --------------
     # Ported verbatim from melee's ``_SpellcastingMixin``; the package engine
@@ -2946,7 +3273,8 @@ class _CombatMixin:
           or has a blow queued, may not also cast (melee #414).
         """
         cast_budget = self.rules.movement_budget(
-            caster.movement_allowance, spec(Option.CAST).movement_cap)
+            caster.movement_allowance, spec(Option.CAST).movement_cap
+        )
         if caster.moved_this_turn > cast_budget:
             return f"moved {caster.moved_this_turn} hex(es) this turn"
         if caster.dodging or caster.defending:
@@ -2984,15 +3312,19 @@ class _CombatMixin:
         if self.turn_cast_block_reason(caster) is not None:
             return []
         if spell.is_missile:
-            return [enemy for enemy in self.enemies_of(caster)
-                    if enemy.position is not None]
+            return [
+                enemy for enemy in self.enemies_of(caster) if enemy.position is not None
+            ]
         if spell.targets_self or spell.is_protection:
             return [caster]
         if spell.type == THROWN:
-            return [enemy for enemy in self.enemies_of(caster)
-                    if enemy.position is not None
-                    and self._thrown_spell_applies(spell, enemy)
-                    and spell_cost_for(spell, enemy.strength) <= caster.current_st]
+            return [
+                enemy
+                for enemy in self.enemies_of(caster)
+                if enemy.position is not None
+                and self._thrown_spell_applies(spell, enemy)
+                and spell_cost_for(spell, enemy.strength) <= caster.current_st
+            ]
         return []
 
     def _thrown_spell_applies(self, spell, target: Figure) -> bool:
@@ -3006,16 +3338,16 @@ class _CombatMixin:
         applies to anyone.
         """
         if spell.drops_weapon:
-            return (target.ready_weapon is not None
-                    or (target.shield_ready and target.shield.name != "None"))
+            return target.ready_weapon is not None or (
+                target.shield_ready and target.shield.name != "None"
+            )
         if spell.breaks_weapon:
             return target.ready_weapon is not None
         if spell.knocks_down:
             return target.posture != Posture.PRONE
         return True
 
-    def queue_spell(self, caster: Figure, spell, target: Figure,
-                    st_used: int) -> None:
+    def queue_spell(self, caster: Figure, spell, target: Figure, st_used: int) -> None:
         """Declare ``caster``'s cast of ``spell`` at ``target`` (resolved later).
 
         Guards mirror :meth:`_validate_attack`: the caster must have chosen CAST,
@@ -3034,27 +3366,36 @@ class _CombatMixin:
         self._validate_cast(caster, spell, target, st_used)
         zone, range_penalty, situational, situational_note = None, 0, 0, ""
         if target is not caster:
-            self.aim(caster, target)               # free turn-to-face (p.16)
+            self.aim(caster, target)  # free turn-to-face (p.16)
             zone = attack_zone(self.arena.layout, caster, target)
             if spell.is_missile:
                 megahexes = megahex_distance(
-                    self.arena.layout, caster.position, target.position)
+                    self.arena.layout, caster.position, target.position
+                )
                 range_penalty = self.rules.missile_range_penalty(megahexes)
             else:
                 # Thrown spell: -1 DX per hex of distance (rules lines 668-670).
-                range_penalty = -self.arena.distance(
-                    caster.position, target.position)
+                range_penalty = -self.arena.distance(caster.position, target.position)
             blur = target.spell_defense_dx_penalty()
             if blur:
                 situational += blur
                 situational_note = f"{blur:+d} blurred target"
-        self._pending_casts.append(PendingCast(
-            caster=caster, spell=spell, target=target, st_used=st_used,
-            zone=zone, range_penalty=range_penalty,
-            situational=situational, situational_note=situational_note))
+        self._pending_casts.append(
+            PendingCast(
+                caster=caster,
+                spell=spell,
+                target=target,
+                st_used=st_used,
+                zone=zone,
+                range_penalty=range_penalty,
+                situational=situational,
+                situational_note=situational_note,
+            )
+        )
 
-    def _validate_cast(self, caster: Figure, spell, target: Figure,
-                       st_used: int) -> None:
+    def _validate_cast(
+        self, caster: Figure, spell, target: Figure, st_used: int
+    ) -> None:
         """Shared guards for declaring a cast; raises ``IllegalAction`` if illegal."""
         if caster.current_option != Option.CAST:
             raise IllegalAction(f"{caster.name} did not choose to cast this turn")
@@ -3087,14 +3428,15 @@ class _CombatMixin:
             ceiling = floor
         if not (floor <= st_used <= ceiling):
             raise IllegalAction(
-                f"{spell.name} takes {floor}..{ceiling} ST (got {st_used})")
+                f"{spell.name} takes {floor}..{ceiling} ST (got {st_used})"
+            )
         if st_used > caster.current_st:
             raise IllegalAction(
                 f"{caster.name} lacks the ST to cast {spell.name} "
-                f"(needs {st_used}, has {caster.current_st})")
+                f"(needs {st_used}, has {caster.current_st})"
+            )
         if target not in self.spell_targets(caster, spell):
-            raise IllegalAction(
-                f"{target.name} is not a legal target for {spell.name}")
+            raise IllegalAction(f"{target.name} is not a legal target for {spell.name}")
 
     def _resolve_cast(self, pending: PendingCast) -> None:
         """Resolve one queued cast (TFT: Wizard) — the magic mirror of :meth:`_apply`.
@@ -3112,7 +3454,7 @@ class _CombatMixin:
         spell = pending.spell
         target = pending.target
         if not caster.can_act():
-            return                              # felled before its turn to cast
+            return  # felled before its turn to cast
         # A figure knocked down before its turn to act "does not get to act that
         # turn" (rules lines 250-251) — the cast is lost, exactly as
         # _can_strike_now cancels a knocked-down attacker's blow (melee #416). No
@@ -3148,17 +3490,23 @@ class _CombatMixin:
             result = self._resolve_spell_flight(pending)
         else:
             result = self.rules.resolve_spell(
-                self.dice, caster, spell, target=target, st_used=pending.st_used,
+                self.dice,
+                caster,
+                spell,
+                target=target,
+                st_used=pending.st_used,
                 range_penalty=pending.range_penalty,
-                situational=pending.situational)
+                situational=pending.situational,
+            )
             self.log.append(narrate_spell(caster, target, result))
             self.spell_results.append(result)
             if result.hit:
                 self._apply_thrown_spell_effect(pending, result)
         self.rules.apply_spell_cost(
-            caster, spell, result.st_spent, fizzled=result.fizzled)
+            caster, spell, result.st_spent, fizzled=result.fizzled
+        )
         caster.cast_this_turn = True
-        caster.attacked_this_turn = True        # a cast is the figure's action
+        caster.attacked_this_turn = True  # a cast is the figure's action
         # An 18 fizzle: the shock knocks the caster down (p.11).
         if result.knockdown:
             caster.posture = Posture.PRONE
@@ -3206,22 +3554,28 @@ class _CombatMixin:
             if blocker is None or blocker is target:
                 continue
             if blocker.side == caster.side:
-                continue    # a friend is never harmed by its side (melee #229)
+                continue  # a friend is never harmed by its side (melee #229)
             outcome, result = self._spell_roll_to_miss(pending, blocker)
             if outcome != SPELL_MISSED_PAST:
-                return result       # struck it, or fizzled in its hex
+                return result  # struck it, or fizzled in its hex
         # Phase 2: the aimed target (resolve_spell rolls four dice vs a dodging
         # target, melee #418, and draws the damage dice on a hit).
         aimed = self.rules.resolve_spell(
-            self.dice, caster, spell, target=target, st_used=pending.st_used,
-            range_penalty=pending.range_penalty, situational=pending.situational)
+            self.dice,
+            caster,
+            spell,
+            target=target,
+            st_used=pending.st_used,
+            range_penalty=pending.range_penalty,
+            situational=pending.situational,
+        )
         self.log.append(narrate_spell(caster, target, aimed))
         self.spell_results.append(aimed)
         if aimed.hit:
             self._apply_missile_spell_hit(pending, target, aimed)
             return aimed
         if aimed.fizzled:
-            return aimed            # a 17/18 dies uncast — nothing flies on
+            return aimed  # a 17/18 dies uncast — nothing flies on
         # Phase 3: a clean miss flies on.
         flown = self._spell_fly_on(pending, held)
         return flown if flown is not None else aimed
@@ -3237,8 +3591,9 @@ class _CombatMixin:
         here, the recorded SpellResult (``None`` when the spell slipped past).
         """
         caster, spell = pending.caster, pending.spell
-        range_penalty = self.rules.missile_range_penalty(megahex_distance(
-            self.arena.layout, caster.position, blocker.position))
+        range_penalty = self.rules.missile_range_penalty(
+            megahex_distance(self.arena.layout, caster.position, blocker.position)
+        )
         needed = self.rules.spell_to_hit_number(caster, range_penalty=range_penalty)
         rolled = self.dice.total(THREE_DICE)
         outcome, multiplier = classify_spell_roll_to_miss(rolled, needed)
@@ -3246,25 +3601,39 @@ class _CombatMixin:
             return outcome, None
         if outcome == SPELL_LANE_HIT:
             return outcome, self._spell_strike(
-                pending, blocker, multiplier, rolled=rolled, needed=needed,
-                range_penalty=range_penalty, note="struck_in_lane")
+                pending,
+                blocker,
+                multiplier,
+                rolled=rolled,
+                needed=needed,
+                range_penalty=range_penalty,
+                note="struck_in_lane",
+            )
         # A failed roll-to-miss an enemy is NOT a hit — "a missed 'roll to miss'
         # an enemy just fizzles in that hex" (lines 650-652). Not a 17/18 casting
         # fizzle either: the plain-miss ST charge (1) applies, and the caster
         # suffers no knockdown.
         result = SpellResult(
-            hit=False, rolled=rolled, needed=needed, dice_count=THREE_DICE,
-            multiplier=0, st_spent=1, damage=0, spell_id=spell.id,
-            target_uid=blocker.uid, caster_uid=caster.uid, note="fizzled_in_lane",
+            hit=False,
+            rolled=rolled,
+            needed=needed,
+            dice_count=THREE_DICE,
+            multiplier=0,
+            st_spent=1,
+            damage=0,
+            spell_id=spell.id,
+            target_uid=blocker.uid,
+            caster_uid=caster.uid,
+            note="fizzled_in_lane",
             to_hit_breakdown=self.rules.spell_to_hit_breakdown(
-                caster, range_penalty=range_penalty))
+                caster, range_penalty=range_penalty
+            ),
+        )
         self.log.append(narrate_spell(caster, blocker, result))
         self.spell_results.append(result)
         return outcome, result
 
-    def _spell_fly_on(
-        self, pending: PendingCast, held: dict
-    ) -> SpellResult | None:
+    def _spell_fly_on(self, pending: PendingCast, held: dict) -> SpellResult | None:
         """Phase 3 (rules lines 624-631): the missed spell "continues along the
         straight line drawn between the center of the wizard's hex and the
         center of the target hex", making a fresh to-hit roll (DX re-figured for
@@ -3283,29 +3652,40 @@ class _CombatMixin:
         # #429).
         for current in self.arena.ray_past(caster.position, target.position):
             if not self.arena.contains(current):
-                return None                     # out over the edge of the field
+                return None  # out over the edge of the field
             megahexes = megahex_distance(layout, caster.position, current)
             if megahexes > caster.strength:
-                return None                     # spent: the basic-ST megahex cap
+                return None  # spent: the basic-ST megahex cap
             figure = held.get(current)
             if figure is None or figure.side == caster.side:
                 continue
             range_penalty = self.rules.missile_range_penalty(megahexes)
-            needed = self.rules.spell_to_hit_number(
-                caster, range_penalty=range_penalty)
+            needed = self.rules.spell_to_hit_number(caster, range_penalty=range_penalty)
             rolled = self.dice.total(THREE_DICE)
-            hit, multiplier, _fizzle, _knockdown = classify_spell_roll(
-                rolled, needed)
+            hit, multiplier, _fizzle, _knockdown = classify_spell_roll(rolled, needed)
             if hit:
                 return self._spell_strike(
-                    pending, figure, multiplier, rolled=rolled, needed=needed,
-                    range_penalty=range_penalty, note="flew_on")
+                    pending,
+                    figure,
+                    multiplier,
+                    rolled=rolled,
+                    needed=needed,
+                    range_penalty=range_penalty,
+                    note="flew_on",
+                )
             # missed this one too — the spell keeps flying
-        return None                             # ran out of extended ray
+        return None  # ran out of extended ray
 
     def _spell_strike(
-        self, pending: PendingCast, victim: Figure, multiplier: int, *,
-        rolled: int, needed: int, range_penalty: int, note: str
+        self,
+        pending: PendingCast,
+        victim: Figure,
+        multiplier: int,
+        *,
+        rolled: int,
+        needed: int,
+        range_penalty: int,
+        note: str,
     ) -> SpellResult:
         """A missile spell that connected mid-flight (lane or fly-on): roll its
         damage against ``victim``, record, narrate, and apply — the spell mirror
@@ -3313,15 +3693,26 @@ class _CombatMixin:
         invested ST is charged (``st_spent``)."""
         caster, spell = pending.caster, pending.spell
         raw_damage = roll_missile_spell_damage(
-            self.dice, spell, pending.st_used, multiplier)
+            self.dice, spell, pending.st_used, multiplier
+        )
         damage = max(0, raw_damage - self.rules.absorbed(victim, zone=None))
         result = SpellResult(
-            hit=True, rolled=rolled, needed=needed, dice_count=THREE_DICE,
-            multiplier=multiplier, st_spent=pending.st_used, damage=damage,
-            raw_damage=raw_damage, spell_id=spell.id, target_uid=victim.uid,
-            caster_uid=caster.uid, note=note,
+            hit=True,
+            rolled=rolled,
+            needed=needed,
+            dice_count=THREE_DICE,
+            multiplier=multiplier,
+            st_spent=pending.st_used,
+            damage=damage,
+            raw_damage=raw_damage,
+            spell_id=spell.id,
+            target_uid=victim.uid,
+            caster_uid=caster.uid,
+            note=note,
             to_hit_breakdown=self.rules.spell_to_hit_breakdown(
-                caster, range_penalty=range_penalty))
+                caster, range_penalty=range_penalty
+            ),
+        )
         self.log.append(narrate_spell(caster, victim, result))
         self.spell_results.append(result)
         self._apply_missile_spell_hit(pending, victim, result)
@@ -3338,10 +3729,15 @@ class _CombatMixin:
         caster = pending.caster
         self.rules.apply_damage(victim, result.damage)
         if result.damage > 0:
-            self.damage_events.append(DamageEvent(
-                attacker_side=caster.side, target_side=victim.side,
-                attacker_uid=caster.uid, target_uid=victim.uid,
-                damage=result.damage))
+            self.damage_events.append(
+                DamageEvent(
+                    attacker_side=caster.side,
+                    target_side=victim.side,
+                    attacker_uid=caster.uid,
+                    target_uid=victim.uid,
+                    damage=result.damage,
+                )
+            )
         self._apply_cast_status(victim, self.rules.status_after_hit(victim))
         self._magic_fist_trip(pending.spell, victim, result)
 
@@ -3368,20 +3764,23 @@ class _CombatMixin:
         # and an active Clumsiness (melee #431).
         needed = max(
             victim.current_st,
-            victim.base_adj_dx + self.rules.wound_penalty(victim)
-            + victim.spell_dx_penalty())
+            victim.base_adj_dx
+            + self.rules.wound_penalty(victim)
+            + victim.spell_dx_penalty(),
+        )
         rolled = self.dice.total(THREE_DICE)
         if rolled <= needed:
-            self.log.append(narrate_trip(
-                victim, fell=False, rolled=rolled, needed=needed))
+            self.log.append(
+                narrate_trip(victim, fell=False, rolled=rolled, needed=needed)
+            )
             return
         victim.posture = Posture.PRONE
         victim.knocked_down_this_turn = True
-        self.log.append(narrate_trip(
-            victim, fell=True, rolled=rolled, needed=needed))
+        self.log.append(narrate_trip(victim, fell=True, rolled=rolled, needed=needed))
 
-    def _apply_thrown_spell_effect(self, pending: PendingCast,
-                                   result: SpellResult) -> None:
+    def _apply_thrown_spell_effect(
+        self, pending: PendingCast, result: SpellResult
+    ) -> None:
         """Land a HIT thrown spell's effect on its target (melee #431).
 
         The one dispatch for every thrown-spell payload, mirror of
@@ -3571,7 +3970,11 @@ class _ForceRetreatMixin:
         )
 
     def force_retreat(
-        self, attacker: Figure, target: Figure, *, advance: bool = False,
+        self,
+        attacker: Figure,
+        target: Figure,
+        *,
+        advance: bool = False,
     ) -> Hex:
         """Push ``target`` one hex farther from ``attacker``; optionally follow."""
         if not self.can_force_retreat(attacker, target):
@@ -3642,6 +4045,7 @@ class GameState(
     shield-rush, combat resolution, force retreat); they call one another through
     ``self``, with the MRO resolving every cross-mixin call.
     """
+
     def __init__(
         self,
         arena: Arena,
@@ -3671,7 +4075,7 @@ class GameState(
         self._pending_casts: list[PendingCast] = []
         # Every SpellResult a combat phase resolved (parallel to applied_results),
         # for the log-truthfulness audit. Cleared each end_turn.
-        self.spell_results: list = []      # the spell layer's SpellResults, if any
+        self.spell_results: list = []  # the spell layer's SpellResults, if any
         # Damage-attribution audit trail (#231). Every damaging hit appends a
         # DamageEvent here so a test can prove no figure was ever harmed by its
         # own side. Purely observational — reading/writing it changes no rules.
@@ -3693,7 +4097,7 @@ class GameState(
         self.active_index: int = 0
         self.passed: list[str] = []
         # Weapons lying on the ground (dropped, fumbled, or thrown), pick-up-able.
-        self.dropped: list[tuple] = []        # (Hex, Weapon)
+        self.dropped: list[tuple] = []  # (Hex, Weapon)
         for index, figure in enumerate(figures):
             if not figure.uid:
                 figure.uid = f"f{index}"

@@ -117,8 +117,9 @@ def apply(state: GameState, figure: Figure, plan: Plan) -> None:
     )
 
 
-def cast_st_for(state: GameState, figure: Figure, spell, target: Figure,
-                *, reserve: int = 0) -> int | None:
+def cast_st_for(
+    state: GameState, figure: Figure, spell, target: Figure, *, reserve: int = 0
+) -> int | None:
     """The ST a cast of ``spell`` at ``target`` invests, or ``None`` to refuse.
 
     The one affordability rule, so the menu a caster is shown, the AI's own
@@ -174,9 +175,12 @@ def declared_cast(state: GameState, figure: Figure):
     if not figure.declared_spell_id:
         return None
     return next(
-        (offer for offer in castable_spells(state, figure)
-         if offer[0].id == figure.declared_spell_id
-         and offer[1].uid == figure.declared_spell_target),
+        (
+            offer
+            for offer in castable_spells(state, figure)
+            if offer[0].id == figure.declared_spell_id
+            and offer[1].uid == figure.declared_spell_target
+        ),
         None,
     )
 
@@ -196,16 +200,19 @@ def _cast_plan(state: GameState, figure: Figure):
     if not figure.spells_known or cast_block_reason(figure) is not None:
         return None
     missiles = sorted(
-        (SPELLS[spell_id] for spell_id in figure.spells_known
-         if spell_id in SPELLS and SPELLS[spell_id].is_missile),
-        key=lambda spell: -spell.damage_per_st)   # 1d > 1d-1 > 1d-2
+        (
+            SPELLS[spell_id]
+            for spell_id in figure.spells_known
+            if spell_id in SPELLS and SPELLS[spell_id].is_missile
+        ),
+        key=lambda spell: -spell.damage_per_st,
+    )  # 1d > 1d-1 > 1d-2
     for spell in missiles:
         targets = state.spell_targets(figure, spell)
         if not targets:
             continue
         target = _best_target(state, figure, targets)
-        st_max = cast_st_for(state, figure, spell, target,
-                             reserve=CAST_RESERVE_ST)
+        st_max = cast_st_for(state, figure, spell, target, reserve=CAST_RESERVE_ST)
         if st_max is not None:
             return spell, target, st_max
     for spell_id in _OBVIOUS_DEBUFFS:
@@ -214,10 +221,10 @@ def _cast_plan(state: GameState, figure: Figure):
         spell = SPELLS[spell_id]
         layout = state.arena.layout
         for target in sorted(
-                state.spell_targets(figure, spell),
-                key=lambda enemy: layout.distance(figure.position, enemy.position)):
-            cost = cast_st_for(state, figure, spell, target,
-                               reserve=CAST_RESERVE_ST)
+            state.spell_targets(figure, spell),
+            key=lambda enemy: layout.distance(figure.position, enemy.position),
+        ):
+            cost = cast_st_for(state, figure, spell, target, reserve=CAST_RESERVE_ST)
             if cost is not None:
                 return spell, target, cost
     return None
@@ -227,8 +234,10 @@ def _best_target(state: GameState, figure: Figure, candidates: list[Figure]) -> 
     """Focus-fire: lowest remaining pool, nearest as a tie-break."""
     return min(
         candidates,
-        key=lambda e: (e.current_st,
-                       state.arena.layout.distance(figure.position, e.position)),
+        key=lambda e: (
+            e.current_st,
+            state.arena.layout.distance(figure.position, e.position),
+        ),
     )
 
 
@@ -239,9 +248,14 @@ def _adjacent_enemies(
     hexes) — the foes it could face and strike this turn without moving."""
     layout = state.arena.layout
     footprint = figure.footprint(layout)
-    return [enemy for enemy in enemies
-            if min(layout.distance(hex_position, enemy.position)
-                   for hex_position in footprint) <= 1]
+    return [
+        enemy
+        for enemy in enemies
+        if min(
+            layout.distance(hex_position, enemy.position) for hex_position in footprint
+        )
+        <= 1
+    ]
 
 
 def _pick_target(state: GameState, figure: Figure) -> Figure | None:
@@ -285,8 +299,10 @@ def _has_free_adjacent_hex(state: GameState, figure: Figure) -> bool:
     if figure.position is None:
         return False
     held = set(state.occupied(exclude=figure))
-    return any(state.arena.contains(hex_position) and hex_position not in held
-               for hex_position in state.arena.neighbors(figure.position))
+    return any(
+        state.arena.contains(hex_position) and hex_position not in held
+        for hex_position in state.arena.neighbors(figure.position)
+    )
 
 
 def _travel_facing(layout, figure: Figure, dest, target: Figure) -> int | None:
@@ -315,7 +331,7 @@ def _closing_move(state: GameState, figure: Figure, target: Figure, option: Opti
     here = layout.distance(figure.position, target.position)
     dest = min(hexes, key=lambda h: layout.distance(h, target.position))
     if layout.distance(dest, target.position) >= here:
-        return None                          # boxed in — nothing gets it closer
+        return None  # boxed in — nothing gets it closer
     return dest, reach.path_to(dest)
 
 
@@ -378,11 +394,14 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
     """
     facing = _turn_in_place_facing(state, figure, target)
     if state.engaged(figure):
-        melee = next((w for w in figure.weapons
-                      if w.kind != WeaponKind.MISSILE), None)
+        melee = next((w for w in figure.weapons if w.kind != WeaponKind.MISSILE), None)
         if melee is not None:
-            return Plan(Option.CHANGE_WEAPONS, facing=facing, ready=melee.name,
-                        target_uid=target.uid)
+            return Plan(
+                Option.CHANGE_WEAPONS,
+                facing=facing,
+                ready=melee.name,
+                target_uid=target.uid,
+            )
         # Carrying only a missile weapon (unreadyable and unfireable while
         # engaged, p.13). A dropped MELEE weapon in reach is the best recovery:
         # PICK_UP is engaged-legal, so it re-arms in ONE step — no free hex
@@ -392,11 +411,14 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
         # out, by the rule CHANGE WEAPONS reads (tarmar-engine #72).
         dropped_melee = state.dropped_in_reach(figure)
         if dropped_melee:
-            return Plan(Option.PICK_UP,
-                        ready=max(dropped_melee, key=_weapon_power).name,
-                        target_uid=target.uid)
-        if (state.dropped_in_reach(figure, engaged=False)
-                and _has_free_adjacent_hex(state, figure)):
+            return Plan(
+                Option.PICK_UP,
+                ready=max(dropped_melee, key=_weapon_power).name,
+                target_uid=target.uid,
+            )
+        if state.dropped_in_reach(figure, engaged=False) and _has_free_adjacent_hex(
+            state, figure
+        ):
             # Only a missile weapon lies in reach — useless to pick up while
             # engaged. Disengage toward it (the step happens in the combat
             # phase), then ready it once free next turn.
@@ -404,12 +426,18 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
         return Plan(Option.DO_NOTHING, target_uid=target.uid)
     dropped = state.dropped_in_reach(figure)
     if dropped:
-        return Plan(Option.PICK_UP, ready=max(dropped, key=_weapon_power).name,
-                    target_uid=target.uid)
+        return Plan(
+            Option.PICK_UP,
+            ready=max(dropped, key=_weapon_power).name,
+            target_uid=target.uid,
+        )
     if figure.weapons:
-        return Plan(Option.READY_WEAPON, facing=facing,
-                    ready=max(figure.weapons, key=_weapon_power).name,
-                    target_uid=target.uid)
+        return Plan(
+            Option.READY_WEAPON,
+            facing=facing,
+            ready=max(figure.weapons, key=_weapon_power).name,
+            target_uid=target.uid,
+        )
     return _advance_or_hold(state, figure, target)
 
 
@@ -426,8 +454,9 @@ def _fight_without_missiles(state: GameState, figure: Figure, target: Figure) ->
     the game (melee #239).
     """
     facing = _turn_in_place_facing(state, figure, target)
-    melee = next((weapon for weapon in figure.weapons
-                  if weapon.kind != WeaponKind.MISSILE), None)
+    melee = next(
+        (weapon for weapon in figure.weapons if weapon.kind != WeaponKind.MISSILE), None
+    )
     if melee is not None:
         option = Option.CHANGE_WEAPONS if state.engaged(figure) else Option.READY_WEAPON
         return Plan(option, facing=facing, ready=melee.name, target_uid=target.uid)
@@ -464,11 +493,16 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
     # spells reach any foe it can turn toward). An ENGAGED wizard keeps the old
     # staff behaviour below; the spell itself is picked in declare_attacks,
     # re-derived from the same _cast_plan so the two phases can never disagree.
-    if (not state.engaged(figure)
-            and _cast_plan(state, figure) is not None
-            and Option.CAST in state.legal_options(figure)):
-        return Plan(Option.CAST, target_uid=target.uid,
-                    facing=_turn_in_place_facing(state, figure, target))
+    if (
+        not state.engaged(figure)
+        and _cast_plan(state, figure) is not None
+        and Option.CAST in state.legal_options(figure)
+    ):
+        return Plan(
+            Option.CAST,
+            target_uid=target.uid,
+            facing=_turn_in_place_facing(state, figure, target),
+        )
 
     weapon = figure.ready_weapon
     if weapon is None:
@@ -488,8 +522,7 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
     if state.engaged(figure):
         if can_fire:
             # loaded bow: shoot
-            return Plan(Option.ONE_LAST_SHOT, facing=turn_facing,
-                        target_uid=target.uid)
+            return Plan(Option.ONE_LAST_SHOT, facing=turn_facing, target_uid=target.uid)
         if not has_missile:
             # Stand and strike when the foe is already within reach (turning to
             # face it costs nothing and needs no step); only take the optional
@@ -498,8 +531,9 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
             # does a shift, so this is purely about not moving when a move is
             # pointless.
             weapon_reach = weapon.reach
-            in_reach = (state.arena.distance(figure.position, target.position)
-                        <= weapon_reach)
+            in_reach = (
+                state.arena.distance(figure.position, target.position) <= weapon_reach
+            )
             strike = Option.ATTACK if in_reach else Option.SHIFT_ATTACK
             # blade in hand: strike
             return Plan(strike, facing=turn_facing, target_uid=target.uid)
@@ -507,11 +541,21 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
         # with a missile weapon (both illegal, p.13). Drop the bow for a carried
         # melee weapon so it can fight next turn; if it has none, hold (a legal
         # no-op).
-        melee = next((w for w in figure.weapons
-                      if w.kind != WeaponKind.MISSILE and w is not weapon), None)
+        melee = next(
+            (
+                w
+                for w in figure.weapons
+                if w.kind != WeaponKind.MISSILE and w is not weapon
+            ),
+            None,
+        )
         if melee is not None:
-            return Plan(Option.CHANGE_WEAPONS, facing=turn_facing,
-                        ready=melee.name, target_uid=target.uid)
+            return Plan(
+                Option.CHANGE_WEAPONS,
+                facing=turn_facing,
+                ready=melee.name,
+                target_uid=target.uid,
+            )
         # No carried melee weapon — but a dropped one may lie within reach.
         # PICK_UP is engaged-legal, so re-arm from the ground in one step rather
         # than holding uselessly with an unfightable bow (mirrors
@@ -519,9 +563,11 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
         # no missile weapon to pick up, tarmar-engine #72).
         dropped_melee = state.dropped_in_reach(figure)
         if dropped_melee:
-            return Plan(Option.PICK_UP,
-                        ready=max(dropped_melee, key=_weapon_power).name,
-                        target_uid=target.uid)
+            return Plan(
+                Option.PICK_UP,
+                ready=max(dropped_melee, key=_weapon_power).name,
+                target_uid=target.uid,
+            )
         return Plan(Option.DO_NOTHING, target_uid=target.uid)
 
     if has_missile:
@@ -536,11 +582,15 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
             step = _closing_move(state, figure, target, Option.MISSILE_ATTACK)
             if step is not None and figure.size == 1:
                 dest, path = step
-                return Plan(Option.MISSILE_ATTACK, path=path,
-                            target_uid=target.uid,
-                            facing=_facing_toward(layout, dest, target.position))
-            return Plan(Option.MISSILE_ATTACK, facing=turn_facing,
-                        target_uid=target.uid)
+                return Plan(
+                    Option.MISSILE_ATTACK,
+                    path=path,
+                    target_uid=target.uid,
+                    facing=_facing_toward(layout, dest, target.position),
+                )
+            return Plan(
+                Option.MISSILE_ATTACK, facing=turn_facing, target_uid=target.uid
+            )
         # Reloading (a crossbow) or no shot worth taking: ADVANCE at a full run
         # toward the target instead of holding — the weapon reloads on its own
         # while it moves (p.16). Only a boxed-in figure holds.
@@ -549,14 +599,16 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
     # Melee: charge into contact if reachable this turn, else close distance.
     charge = state.reach_for(figure, Option.CHARGE_ATTACK)
     contact = [
-        h for h in charge.reachable_hexes()
-        if layout.distance(h, target.position) == 1
+        h for h in charge.reachable_hexes() if layout.distance(h, target.position) == 1
     ]
     if contact:
         dest = min(contact, key=lambda h: layout.distance(h, target.position))
-        return Plan(Option.CHARGE_ATTACK, path=charge.path_to(dest),
-                    target_uid=target.uid,
-                    facing=_travel_facing(layout, figure, dest, target))
+        return Plan(
+            Option.CHARGE_ATTACK,
+            path=charge.path_to(dest),
+            target_uid=target.uid,
+            facing=_travel_facing(layout, figure, dest, target),
+        )
 
     return _advance_or_hold(state, figure, target)
 
@@ -583,20 +635,26 @@ def _disengage_step(state: GameState, figure: Figure) -> None:
     next turn. Among those it prefers the hex furthest from the foes engaging
     it. A boxed-in figure (no free step) keeps its held no-op.
     """
-    destinations = [dest for dest in state.disengage_destinations(figure)
-                    if state.figure_at(dest) is None]   # free hexes only, no grapple
+    destinations = [
+        dest
+        for dest in state.disengage_destinations(figure)
+        if state.figure_at(dest) is None
+    ]  # free hexes only, no grapple
     if not destinations:
         return
     layout = state.arena.layout
     dropped_hexes = [hex_position for hex_position, _weapon in state.dropped]
-    enemies = [enemy for enemy in state.enemies_of(figure)
-               if enemy.position is not None]
+    enemies = [
+        enemy for enemy in state.enemies_of(figure) if enemy.position is not None
+    ]
 
     def _preference(dest) -> tuple[bool, int]:
-        keeps_weapon_in_reach = any(layout.distance(dest, hex_position) <= 1
-                                    for hex_position in dropped_hexes)
-        distance_from_foes = min((layout.distance(dest, enemy.position)
-                                  for enemy in enemies), default=0)
+        keeps_weapon_in_reach = any(
+            layout.distance(dest, hex_position) <= 1 for hex_position in dropped_hexes
+        )
+        distance_from_foes = min(
+            (layout.distance(dest, enemy.position) for enemy in enemies), default=0
+        )
         return (keeps_weapon_in_reach, distance_from_foes)
 
     state.disengage_move(figure, max(destinations, key=_preference))
@@ -648,16 +706,17 @@ def attack_blow(state: GameState, figure: Figure) -> Blow | None:
     """
     if figure.attacked_this_turn or figure.current_option == Option.DISENGAGE:
         return None
-    if figure.in_hth:                    # locked in a grapple: keep wrestling
-        foes = [f for f in state.figures
-                if f.uid in figure.hth_opponents and f.can_act()]
+    if figure.in_hth:  # locked in a grapple: keep wrestling
+        foes = [
+            f for f in state.figures if f.uid in figure.hth_opponents and f.can_act()
+        ]
         if not foes:
             return None
         return Blow(min(foes, key=lambda e: e.current_st), BlowKind.HAND_TO_HAND)
     option = figure.current_option
     if option == Option.CAST:
         return None
-    by_kind = state.attack_candidates(figure)   # the one engine source (melee #362)
+    by_kind = state.attack_candidates(figure)  # the one engine source (melee #362)
     weapon = figure.ready_weapon
     if weapon is None:
         # Bare hands (a fumble took the weapon): the one attack left is a
@@ -679,14 +738,20 @@ def attack_blow(state: GameState, figure: Figure) -> Blow | None:
         # there strikes a RANDOM member (p.18) and could hit the friend
         # (melee #275).
         candidates = [
-            e for e in by_kind.ranged
-            if not (e.in_hth and any(
-                friend.side == figure.side and friend.position == e.position
-                for friend in state.figures))]
+            e
+            for e in by_kind.ranged
+            if not (
+                e.in_hth
+                and any(
+                    friend.side == figure.side and friend.position == e.position
+                    for friend in state.figures
+                )
+            )
+        ]
         if not candidates:
             return None
         return Blow(_best_target(state, figure, candidates), BlowKind.RANGED)
-    candidates = by_kind.melee              # front hexes + pole jab
+    candidates = by_kind.melee  # front hexes + pole jab
     if not candidates:
         return None
     return Blow(_best_target(state, figure, candidates), BlowKind.MELEE)
@@ -765,13 +830,17 @@ def queue_attack_for(state: GameState, figure: Figure) -> None:
         # target felled, ST lost to a blow). Nothing castable any more -> stand
         # down (the melee #397/#398 pattern), never a wedged cast gate.
         if figure.cast_this_turn or any(
-                pending.caster is figure for pending in state._pending_casts):
-            return                        # already queued/cast this turn
+            pending.caster is figure for pending in state._pending_casts
+        ):
+            return  # already queued/cast this turn
         # A declared cast (a player's pick, or the AI's own recorded by
         # ``policy.enact``) is what gets queued; only an undeclared caster
         # falls back to the heuristics re-deriving their own.
-        cast = (declared_cast(state, figure) if figure.declared_spell_id
-                else _cast_plan(state, figure))
+        cast = (
+            declared_cast(state, figure)
+            if figure.declared_spell_id
+            else _cast_plan(state, figure)
+        )
         if cast is None:
             state.stand_down(figure)
         else:
@@ -786,5 +855,5 @@ def queue_attack_for(state: GameState, figure: Figure) -> None:
         state.hth_attack(figure, blow.target)
         return
     if blow.kind is BlowKind.RANGED:
-        state.aim(figure, blow.target)       # turn to aim, like the human path
+        state.aim(figure, blow.target)  # turn to aim, like the human path
     state.queue_attack(figure, blow.target)

@@ -70,7 +70,7 @@ def zone_toward(layout: HexLayout, observer: Figure, point: Hex) -> str | None:
     if observer.position is None or point == observer.position:
         return None
     footprint = observer.footprint(layout)
-    if len(footprint) > 1:                       # multi-hex observer (the giant)
+    if len(footprint) > 1:  # multi-hex observer (the giant)
         return _multi_zone_toward(layout, observer, point, footprint)
     line = layout.line(observer.position, point)
     direction = layout.direction_to(observer.position, line[1])
@@ -94,7 +94,8 @@ def _multi_zone_toward(
     if point in set(front_hexes(layout, observer)):
         return FRONT
     nearest = min(
-        footprint, key=lambda hex_position: layout.distance(hex_position, point))
+        footprint, key=lambda hex_position: layout.distance(hex_position, point)
+    )
     if point == nearest:
         return REAR
     line = layout.line(nearest, point)
@@ -149,9 +150,7 @@ def engagement_count(
     return sum(1 for enemy in enemies if _engages(layout, figure, enemy))
 
 
-def is_engaged(
-    layout: HexLayout, figure: Figure, enemies: Iterable[Figure]
-) -> bool:
+def is_engaged(layout: HexLayout, figure: Figure, enemies: Iterable[Figure]) -> bool:
     """True if ``figure`` is in melee contact with enough standing enemies.
 
     One-directional: engaged only by foes whose front hex it occupies. A giant
@@ -180,8 +179,9 @@ def facing_bonus(zone: str | None) -> int:
     return 0
 
 
-def format_situational_parts(zone: str | None, *, ignore_facing: bool,
-                             range_penalty: int, situational_note: str) -> list[str]:
+def format_situational_parts(
+    zone: str | None, *, ignore_facing: bool, range_penalty: int, situational_note: str
+) -> list[str]:
     """The shared trailing fragments of a to-hit explanation."""
     parts: list[str] = []
     if not ignore_facing and facing_bonus(zone):

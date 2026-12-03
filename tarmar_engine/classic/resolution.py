@@ -23,9 +23,7 @@ class ClassicResolution(ResolutionPolicy):
     attack_dice = "3d6"
     roll_under = True
 
-    def attack_dice_count(
-        self, *, dodging: bool, defending: bool, ranged: bool
-    ) -> int:
+    def attack_dice_count(self, *, dodging: bool, defending: bool, ranged: bool) -> int:
         """Dice rolled to hit, by attack type (Melee p.20).
 
         A *dodging* figure is hard to hit only with a missile or thrown

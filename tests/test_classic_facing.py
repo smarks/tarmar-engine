@@ -3,6 +3,7 @@
 Ported verbatim from melee's ``engine/tests/test_facing.py`` (imports adapted
 to ``tarmar_engine.classic``; expectations untouched).
 """
+
 from __future__ import annotations
 
 from hexarena.hex import Hex
@@ -78,9 +79,9 @@ def test_prone_figure_engages_no_one() -> None:
 
 
 def test_engagement_is_one_directional_behind_a_foe_is_free() -> None:
-    enemy = _place("E", Hex(5, 5), facing=0)          # the enemy faces direction 0
-    behind = LAYOUT.neighbor(Hex(5, 5), 3)            # stand in its rear hex
-    me = _place("M", behind, facing=0)                # turned to face the enemy's back
+    enemy = _place("E", Hex(5, 5), facing=0)  # the enemy faces direction 0
+    behind = LAYOUT.neighbor(Hex(5, 5), 3)  # stand in its rear hex
+    me = _place("M", behind, facing=0)  # turned to face the enemy's back
     # I'm in the enemy's rear, so it does not engage me...
     assert not is_engaged_by(LAYOUT, me, enemy)
     # ...and engagement is one-directional (p.9), so I am NOT engaged either, even
@@ -89,9 +90,9 @@ def test_engagement_is_one_directional_behind_a_foe_is_free() -> None:
 
 
 def test_face_to_face_figures_are_both_engaged() -> None:
-    a = _place("A", Hex(5, 5), facing=0)              # faces direction 0
+    a = _place("A", Hex(5, 5), facing=0)  # faces direction 0
     ahead = LAYOUT.neighbor(Hex(5, 5), 0)
-    b = _place("B", ahead, facing=3)                  # directly ahead, facing back at A
+    b = _place("B", ahead, facing=3)  # directly ahead, facing back at A
     # Each occupies the other's front hex, so both are engaged and may Shift & Attack.
     assert is_engaged(LAYOUT, a, [b])
     assert is_engaged(LAYOUT, b, [a])
@@ -99,18 +100,24 @@ def test_face_to_face_figures_are_both_engaged() -> None:
 
 def test_not_engaged_when_neither_faces_the_other() -> None:
     enemy = _place("E", Hex(5, 5), facing=0)
-    side = LAYOUT.neighbor(Hex(5, 5), 2)              # the enemy's side hex
-    me = _place("M", side, facing=2)                  # facing away from the enemy
+    side = LAYOUT.neighbor(Hex(5, 5), 2)  # the enemy's side hex
+    me = _place("M", side, facing=2)  # facing away from the enemy
     assert not is_engaged(LAYOUT, me, [enemy])
 
 
 def test_format_situational_parts_shared_breakdown_fragments() -> None:
     from tarmar_engine.classic.facing import format_situational_parts
-    assert format_situational_parts(REAR, ignore_facing=False, range_penalty=-3,
-                                    situational_note="") == ["+4 rear", "-3 range"]
+
     assert format_situational_parts(
-        SIDE, ignore_facing=False, range_penalty=0,
-        situational_note="-2 over body") == ["+2 flank", "-2 over body"]
+        REAR, ignore_facing=False, range_penalty=-3, situational_note=""
+    ) == ["+4 rear", "-3 range"]
+    assert format_situational_parts(
+        SIDE, ignore_facing=False, range_penalty=0, situational_note="-2 over body"
+    ) == ["+2 flank", "-2 over body"]
     # facing is suppressed for missiles (ignore_facing)
-    assert format_situational_parts(REAR, ignore_facing=True, range_penalty=0,
-                                    situational_note="") == []
+    assert (
+        format_situational_parts(
+            REAR, ignore_facing=True, range_penalty=0, situational_note=""
+        )
+        == []
+    )

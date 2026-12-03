@@ -37,9 +37,7 @@ class ResolutionPolicy:
     attack_dice: str = ""
     roll_under: bool = False
 
-    def attack_dice_count(
-        self, *, dodging: bool, defending: bool, ranged: bool
-    ) -> int:
+    def attack_dice_count(self, *, dodging: bool, defending: bool, ranged: bool) -> int:
         """How many dice the to-hit roll uses against this defender.
 
         Only meaningful for a pool-count resolution (classic Melee's
@@ -74,8 +72,6 @@ class TarmarResolution(ResolutionPolicy):
     to_hit_bonus = staticmethod(resolution.to_hit_bonus)
     damage_after_armour = staticmethod(resolution.damage_after_armour)
 
-    def attack_dice_count(
-        self, *, dodging: bool, defending: bool, ranged: bool
-    ) -> int:
+    def attack_dice_count(self, *, dodging: bool, defending: bool, ranged: bool) -> int:
         """Always one d20 — dodge/defend shift the TN, never the dice."""
         return 1

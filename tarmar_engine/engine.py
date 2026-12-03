@@ -538,8 +538,10 @@ class TurnRunner:
                     # of a hold have their hands full ("holding on or being
                     # held"), so the grappler too — coordinator's ruling.
                     self._end_active_spell(caster, key)
-                    held = "is grappled" if caster.grappled_by is not None else (
-                        "is holding a grapple"
+                    held = (
+                        "is grappled"
+                        if caster.grappled_by is not None
+                        else ("is holding a grapple")
                     )
                     self.emit(
                         "status",
@@ -1942,8 +1944,7 @@ class TurnRunner:
         if not defender.active or not combat_math.figures_adjacent(attacker, defender):
             self.emit(
                 "info",
-                f"{attacker.name} could not close on {defender.name} "
-                "to grapple",
+                f"{attacker.name} could not close on {defender.name} to grapple",
                 actor=attacker.name,
                 payload={
                     "grapple_refused": "out_of_reach",
@@ -2405,7 +2406,7 @@ class TurnRunner:
         """Squeeze: the grappler's bare-handed strike on the held target,
         "using the same Bare-Handed Damage table and armour stops as any
         unarmed strike. The target gets no Dodge/Defend bonus against it —
-        they're already held.\" """
+        they're already held.\""""
         target_id = combatant.grappling
         if target_id is None:
             return
@@ -2775,10 +2776,9 @@ class TurnRunner:
         Returns:
             Whether the casting is refused.
         """
-        if (
-            self.profile.grapple.locks_movement(caster.grappled_by, caster.grappling)
-            and not policy.grapple_allows_casting(caster, spell.key)
-        ):
+        if self.profile.grapple.locks_movement(
+            caster.grappled_by, caster.grappling
+        ) and not policy.grapple_allows_casting(caster, spell.key):
             # hand-to-hand-and-grappling.md: in a grapple, "Spellcasting is
             # limited to a spell you can cast with no hand gestures and no
             # verbal component — Spell Mastery level 2 and 3 respectively"

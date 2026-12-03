@@ -27,9 +27,9 @@ from .data import (
 
 # Outcomes of a "roll to miss" — a missile spell trying to slip past a figure
 # standing in its lane (Wizard p.12, rules lines 639-652).
-SPELL_MISSED_PAST = "missed_past"   # slipped by; the spell flies on
-SPELL_LANE_HIT = "lane_hit"         # the special table struck it anyway
-SPELL_LANE_FIZZLE = "lane_fizzle"   # failed roll-to-miss: fizzles in that hex
+SPELL_MISSED_PAST = "missed_past"  # slipped by; the spell flies on
+SPELL_LANE_HIT = "lane_hit"  # the special table struck it anyway
+SPELL_LANE_FIZZLE = "lane_fizzle"  # failed roll-to-miss: fizzles in that hex
 
 
 @dataclass
@@ -56,31 +56,31 @@ class AttackResult:
 
     hit: bool
     rolled: int
-    needed: int            # the adjDX the attacker had to roll at or under
+    needed: int  # the adjDX the attacker had to roll at or under
     dice_count: int
-    multiplier: int        # 1 normal, 2 double, 3 triple
-    raw_damage: int        # weapon dice total x multiplier, before armor
-    damage: int            # hits actually coming off the target's ST
+    multiplier: int  # 1 normal, 2 double, 3 triple
+    raw_damage: int  # weapon dice total x multiplier, before armor
+    damage: int  # hits actually coming off the target's ST
     dropped_weapon: bool
     broke_weapon: bool
     weapon: Weapon | None
     zone: str | None
     note: str = ""
-    to_hit_breakdown: str = ""   # human-readable composition of `needed`
-    thrown: bool = False         # this attack was a hurled weapon
-    body_hit: bool = False       # crit reaching a deeper pool (a Fatigue/Body
+    to_hit_breakdown: str = ""  # human-readable composition of `needed`
+    thrown: bool = False  # this attack was a hurled weapon
+    body_hit: bool = False  # crit reaching a deeper pool (a Fatigue/Body
     #                              stat model's crits); read by apply_damage
-    roll_under: bool = True      # classic 3d6: hit by rolling <= needed;
+    roll_under: bool = True  # classic 3d6: hit by rolling <= needed;
     #                              False: hit by rolling >= needed (a d20
     #                              roll-over model). Read by narration.
-    auto_hit: bool = False       # the hit was forced (a weapon striking
+    auto_hit: bool = False  # the hit was forced (a weapon striking
     #                              mid-flight, an HTH free hit) — rolled/needed
     #                              are not a test and must not narrate as one
-    confirm_roll: int = 0        # a d20 model's §7 confirm roll for a natural-
+    confirm_roll: int = 0  # a d20 model's §7 confirm roll for a natural-
     #                              20 crit (0 = no confirm rolled)
-    severe_crit: bool = False    # the confirm hit — triple damage, the blow
+    severe_crit: bool = False  # the confirm hit — triple damage, the blow
     #                              reaches Body, and the wound bleeds
-    fumble_effect: str = ""      # a d20 model's fumble-table outcome for a
+    fumble_effect: str = ""  # a d20 model's fumble-table outcome for a
     #                              natural 1: "off_balance" / "drop" / "stress"
     #                              / "break". Read by narration and
     #                              apply_attack_side_effects.
@@ -174,8 +174,9 @@ def damage_from_total(rolled: int, damage_dice: DamageDice, multiplier: int) -> 
     return max(0, rolled + damage_dice.modifier) * multiplier
 
 
-def roll_damage(dice: Dice, damage_dice: DamageDice, multiplier: int,
-                extra_dice: int = 0) -> int:
+def roll_damage(
+    dice: Dice, damage_dice: DamageDice, multiplier: int, extra_dice: int = 0
+) -> int:
     """Roll a damage-dice spec, floor at 0, and apply the crit multiplier.
 
     ``extra_dice`` (the pole-charge bonus die) are rolled INTO the total
@@ -207,22 +208,22 @@ class SpellResult:
 
     hit: bool
     rolled: int
-    needed: int              # the adjDX the caster had to roll at or under
+    needed: int  # the adjDX the caster had to roll at or under
     dice_count: int
-    multiplier: int          # 1 normal, 2 double, 3 triple (a 4/3 auto-crit)
-    st_spent: int            # ST drained by this cast (see apply_spell_cost)
-    damage: int              # hits coming off the target's ST (missile spells)
-    raw_damage: int = 0      # pre-armour damage rolled (missile spells)
-    fizzled: bool = False    # a 17/18: the spell failed and lost its full ST cost
+    multiplier: int  # 1 normal, 2 double, 3 triple (a 4/3 auto-crit)
+    st_spent: int  # ST drained by this cast (see apply_spell_cost)
+    damage: int  # hits coming off the target's ST (missile spells)
+    raw_damage: int = 0  # pre-armour damage rolled (missile spells)
+    fizzled: bool = False  # a 17/18: the spell failed and lost its full ST cost
     knockdown: bool = False  # an 18: the shock knocked the CASTER down
     spell_id: str = ""
     target_uid: str = ""
-    caster_uid: str = ""     # who cast it (a continuing spell dies with its caster)
-    stops_granted: int = 0   # protection added to the target (Stone Flesh)
+    caster_uid: str = ""  # who cast it (a continuing spell dies with its caster)
+    stops_granted: int = 0  # protection added to the target (Stone Flesh)
     save_made: bool = False  # a control spell's victim saved (unused this gate)
     to_hit_breakdown: str = ""
     note: str = ""
-    auto_hit: bool = False   # the hit was forced (a test/scripted resolution),
+    auto_hit: bool = False  # the hit was forced (a test/scripted resolution),
     #                          so `rolled`/`needed` are not a hit/miss test
 
 
@@ -240,8 +241,11 @@ def classify_spell_roll(
     cost; 18 a fizzle that also knocks the caster down (rules lines 594-612).
     Any other total falls back to rolling at or under ``needed``.
     """
-    specials = (SPELL_THREE_DICE_SPECIALS if dice_count == THREE_DICE
-                else SPELL_FOUR_DICE_SPECIALS)
+    specials = (
+        SPELL_THREE_DICE_SPECIALS
+        if dice_count == THREE_DICE
+        else SPELL_FOUR_DICE_SPECIALS
+    )
     if rolled in specials:
         return specials[rolled]
     return (rolled <= needed, 1, False, False)

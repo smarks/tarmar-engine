@@ -408,7 +408,8 @@ class CheckableRationaleTest(TestCase):
             ]
         )
         move = next(
-            c for c in policy.choose_option(near, near.by_id(1)).candidates
+            c
+            for c in policy.choose_option(near, near.by_id(1)).candidates
             if c.letter == "a"
         )
         self.assertIn("within a 7-hex jog, so half of 1.000", move.rationale)
@@ -422,7 +423,8 @@ class CheckableRationaleTest(TestCase):
             ],
         )
         move = next(
-            c for c in policy.choose_option(far, far.by_id(1)).candidates
+            c
+            for c in policy.choose_option(far, far.by_id(1)).candidates
             if c.letter == "a"
         )
         self.assertIn("beyond a 7-hex jog, so the full 1.000", move.rationale)
@@ -456,7 +458,8 @@ class CheckableRationaleTest(TestCase):
     def test_payload_carries_a_score_string_matching_the_rationale(self):
         state = self.melee_pair()
         strike = next(
-            c for c in policy.choose_option(state, state.by_id(1)).candidates
+            c
+            for c in policy.choose_option(state, state.by_id(1)).candidates
             if c.letter == "j"
         )
         payload = strike.to_payload()
@@ -471,7 +474,8 @@ class CheckableRationaleTest(TestCase):
             ]
         )
         strike = next(
-            c for c in policy.choose_option(state, state.by_id(1)).candidates
+            c
+            for c in policy.choose_option(state, state.by_id(1)).candidates
             if c.letter == "j"
         )
         self.assertIn("body left", strike.rationale)

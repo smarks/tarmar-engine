@@ -12,6 +12,7 @@ through. These pin the two halves that close that gap:
 * enacting one *records* the choice, and the combat phase honours what was
   recorded instead of re-deriving its own.
 """
+
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (figures are placed then used, as in the ported classic suites)
 from __future__ import annotations
@@ -29,7 +30,11 @@ from tarmar_engine.classic.state import GameState
 def _wizard(spells: list[str] | None = None, strength: int = 20) -> Figure:
     """A hands-free wizard at a fixed hex, facing its foe."""
     wizard = create_wizard(
-        "Merlin", strength=strength, dexterity=12, intelligence=13, side="red",
+        "Merlin",
+        strength=strength,
+        dexterity=12,
+        intelligence=13,
+        side="red",
         spells_known=spells if spells is not None else ["magic_fist", "stone_flesh"],
     )
     wizard.position = Hex(2, 2)
@@ -50,8 +55,11 @@ def _game(*figures: Figure, seed: int = 1) -> GameState:
 
 
 def _casts(game: GameState, figure: Figure) -> list:
-    return [candidate for candidate in policy.menu(game, figure)
-            if candidate.letter == Option.CAST.value]
+    return [
+        candidate
+        for candidate in policy.menu(game, figure)
+        if candidate.letter == Option.CAST.value
+    ]
 
 
 class TestTheCastMenu:
@@ -66,22 +74,31 @@ class TestTheCastMenu:
     def test_a_cast_candidate_names_the_spell_it_would_cast(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        fist = next(candidate for candidate in _casts(game, wizard)
-                    if candidate.spell_key == "magic_fist")
+        fist = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "magic_fist"
+        )
         assert "Magic Fist" in fist.name
 
     def test_a_missile_spell_aims_at_the_foe(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        fist = next(candidate for candidate in _casts(game, wizard)
-                    if candidate.spell_key == "magic_fist")
+        fist = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "magic_fist"
+        )
         assert fist.target_id == foe.uid
 
     def test_a_self_cast_spell_aims_at_the_caster(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         assert stone.target_id == wizard.uid
 
     def test_a_spell_the_caster_cannot_afford_is_not_offered(self) -> None:
@@ -115,8 +132,11 @@ class TestTheChoiceSticks:
     def test_enacting_a_cast_records_the_chosen_spell(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         policy.enact(game, wizard, stone)
         assert wizard.declared_spell_id == "stone_flesh"
 
@@ -126,12 +146,16 @@ class TestTheChoiceSticks:
         # silently overruled by the heuristics.
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         policy.enact(game, wizard, stone)
         policy.declare_attacks(game)
-        queued = [pending for pending in game._pending_casts
-                  if pending.caster is wizard]
+        queued = [
+            pending for pending in game._pending_casts if pending.caster is wizard
+        ]
         assert [pending.spell.id for pending in queued] == ["stone_flesh"]
 
     def test_the_ai_s_own_cast_still_goes_through_unchanged(self) -> None:
@@ -148,8 +172,11 @@ class TestTheChoiceSticks:
         # that evaporated (#397/#398) — never a wedged cast gate.
         wizard, foe = _wizard(spells=["stone_flesh"]), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         policy.enact(game, wizard, stone)
         wizard.damage_taken = wizard.strength - 1
         policy.declare_attacks(game)
@@ -158,8 +185,11 @@ class TestTheChoiceSticks:
     def test_the_declaration_survives_a_snapshot(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         policy.enact(game, wizard, stone)
         restored = persistence.state_from_json(persistence.state_to_json(game))
         revived = next(one for one in restored.figures if one.uid == "wiz")
@@ -172,18 +202,27 @@ class TestOnlyTheCastEntryChanged:
     def test_every_other_option_still_matches_the_engine_s_legality(self) -> None:
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        letters = [candidate.letter for candidate in policy.menu(game, wizard)
-                   if candidate.letter != Option.CAST.value]
-        assert letters == [option.value for option in game.legal_options(wizard)
-                           if option != Option.CAST]
+        letters = [
+            candidate.letter
+            for candidate in policy.menu(game, wizard)
+            if candidate.letter != Option.CAST.value
+        ]
+        assert letters == [
+            option.value
+            for option in game.legal_options(wizard)
+            if option != Option.CAST
+        ]
 
     def test_a_declaration_does_not_outlive_its_turn(self) -> None:
         # A stale declaration would have the wizard re-cast next turn without
         # anyone choosing it; the per-turn reset table is what prevents that.
         wizard, foe = _wizard(), _foe()
         game = _game(wizard, foe)
-        stone = next(candidate for candidate in _casts(game, wizard)
-                     if candidate.spell_key == "stone_flesh")
+        stone = next(
+            candidate
+            for candidate in _casts(game, wizard)
+            if candidate.spell_key == "stone_flesh"
+        )
         policy.enact(game, wizard, stone)
         game.end_turn()
         assert wizard.declared_spell_id == ""

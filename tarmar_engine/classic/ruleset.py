@@ -55,7 +55,7 @@ def has_offhand_main_gauche(figure: Figure) -> bool:
     if ready is None or ready.two_handed or ready.name == "Main-Gauche":
         return False
     if figure.shield_ready and figure.shield.name != "None":
-        return False          # a real shield already fills the off-hand
+        return False  # a real shield already fills the off-hand
     return any(carried.name == "Main-Gauche" for carried in figure.weapons)
 
 
@@ -94,15 +94,23 @@ class Ruleset:
         situational: int = 0,
     ) -> int:
         """adjDX to roll at or under (armor, wounds, facing, range, situation)."""
-        needed = (attacker.base_adj_dx + self.wound_penalty(attacker)
-                  + attacker.spell_dx_penalty())
+        needed = (
+            attacker.base_adj_dx
+            + self.wound_penalty(attacker)
+            + attacker.spell_dx_penalty()
+        )
         if not ignore_facing:
             needed += facing_bonus(zone)
         return needed + range_penalty + situational
 
     def to_hit_breakdown(
-        self, attacker: Figure, *, zone: str | None,
-        ignore_facing: bool = False, range_penalty: int = 0, situational_note: str = "",
+        self,
+        attacker: Figure,
+        *,
+        zone: str | None,
+        ignore_facing: bool = False,
+        range_penalty: int = 0,
+        situational_note: str = "",
     ) -> str:
         """How ``to_hit_number`` was reached, e.g. 'DX 7 +2 flank +2 vs charge'."""
         parts = [f"DX {attacker.base_adj_dx}"]
@@ -112,9 +120,14 @@ class Ruleset:
         bespelled = attacker.spell_dx_penalty()
         if bespelled:
             parts.append(f"{bespelled:+d} bespelled")
-        parts.extend(format_situational_parts(
-            zone, ignore_facing=ignore_facing,
-            range_penalty=range_penalty, situational_note=situational_note))
+        parts.extend(
+            format_situational_parts(
+                zone,
+                ignore_facing=ignore_facing,
+                range_penalty=range_penalty,
+                situational_note=situational_note,
+            )
+        )
         return " ".join(parts)
 
     def order_dx(
@@ -159,7 +172,8 @@ class Ruleset:
         odds: dict[int, float] = {}
         for total, probability in sum_distribution(dice_count, DIE_FACES).items():
             hit, multiplier, _dropped, _broke = self.classify_roll(
-                total, dice_count, needed)
+                total, dice_count, needed
+            )
             if hit:
                 odds[multiplier] = odds.get(multiplier, 0.0) + probability
         return odds
@@ -174,7 +188,8 @@ class Ruleset:
         :meth:`absorbed` (armor, a frontal shield, protection) plus a ready
         main-gauche's parry (p.13)."""
         return self.absorbed(target, zone=zone) + main_gauche_parry(
-            target, weapon, zone)
+            target, weapon, zone
+        )
 
     def _landed(
         self, raw_damage: int, *, blunted: bool, stopped: int
@@ -234,7 +249,8 @@ class Ruleset:
                 raw_damage = damage_from_total(rolled, weapon.damage, multiplier)
                 for extra, extra_chance in extra_totals.items():
                     _raw, damage = self._landed(
-                        raw_damage + extra, blunted=blunted, stopped=stopped)
+                        raw_damage + extra, blunted=blunted, stopped=stopped
+                    )
                     chance = multiplier_chance * rolled_chance * extra_chance
                     expected += chance * damage
         return expected / hit_chance
@@ -255,9 +271,10 @@ class Ruleset:
         ``spell_protection`` is 0 on any figure without an active protection
         spell, so non-wizard play is unchanged.
         """
-        return target.hits_stopped(
-            from_front=(zone == FRONT), from_rear=(zone == REAR)
-        ) + target.spell_protection
+        return (
+            target.hits_stopped(from_front=(zone == FRONT), from_rear=(zone == REAR))
+            + target.spell_protection
+        )
 
     def resolve_attack(
         self,
@@ -287,30 +304,38 @@ class Ruleset:
         """
         weapon = weapon or attacker.ready_weapon
         needed = self.to_hit_number(
-            attacker, zone=zone, ignore_facing=ignore_facing,
-            range_penalty=range_penalty, situational=situational,
+            attacker,
+            zone=zone,
+            ignore_facing=ignore_facing,
+            range_penalty=range_penalty,
+            situational=situational,
         )
         rolled = dice.total(dice_count)
         if force_hit:
             hit, multiplier, dropped, broke = True, 1, False, False
         else:
             hit, multiplier, dropped, broke = self.classify_roll(
-                rolled, dice_count, needed)
+                rolled, dice_count, needed
+            )
 
         raw_damage = 0
         damage = 0
-        if hit and hth_damage is not None:      # grapple strike (dagger or bare hands)
+        if hit and hth_damage is not None:  # grapple strike (dagger or bare hands)
             raw_damage, damage = self._landed(
-                roll_damage(dice, hth_damage, multiplier), blunted=blunted,
-                stopped=self.absorbed(target, zone=zone))
+                roll_damage(dice, hth_damage, multiplier),
+                blunted=blunted,
+                stopped=self.absorbed(target, zone=zone),
+            )
         elif hit and weapon is not None:
             raw_damage = self.weapon_damage(dice, weapon, multiplier)
-            if extra_dice:                      # pole weapon in/against a charge:
+            if extra_dice:  # pole weapon in/against a charge:
                 # ...added AFTER the crit multiplier (classic; melee #154).
                 raw_damage += dice.total(extra_dice)
             raw_damage, damage = self._landed(
-                raw_damage, blunted=blunted,
-                stopped=self.blow_stops(target, weapon, zone=zone))
+                raw_damage,
+                blunted=blunted,
+                stopped=self.blow_stops(target, weapon, zone=zone),
+            )
 
         return AttackResult(
             hit=hit,
@@ -325,8 +350,12 @@ class Ruleset:
             weapon=weapon,
             zone=zone,
             to_hit_breakdown=self.to_hit_breakdown(
-                attacker, zone=zone, ignore_facing=ignore_facing,
-                range_penalty=range_penalty, situational_note=situational_note),
+                attacker,
+                zone=zone,
+                ignore_facing=ignore_facing,
+                range_penalty=range_penalty,
+                situational_note=situational_note,
+            ),
             auto_hit=force_hit,
         )
 
@@ -344,9 +373,7 @@ class Ruleset:
         target.damage_taken += amount
         target.hits_this_turn += amount
 
-    def apply_attack_side_effects(
-        self, attacker: Figure, result: AttackResult
-    ) -> None:
+    def apply_attack_side_effects(self, attacker: Figure, result: AttackResult) -> None:
         """Attacker-side aftermath hook of a resolved attack.
 
         Classic Melee has none (its 17/18 drop/break rides
@@ -399,8 +426,11 @@ class Ruleset:
         penalty (:meth:`missile_range_penalty`) or a thrown spell's -1/hex.
         """
         return self.to_hit_number(
-            caster, zone=None, ignore_facing=True,
-            range_penalty=range_penalty, situational=situational,
+            caster,
+            zone=None,
+            ignore_facing=True,
+            range_penalty=range_penalty,
+            situational=situational,
         )
 
     def spell_to_hit_breakdown(
@@ -408,8 +438,11 @@ class Ruleset:
     ) -> str:
         """How :meth:`spell_to_hit_number` was reached, for the narration/log."""
         return self.to_hit_breakdown(
-            caster, zone=None, ignore_facing=True,
-            range_penalty=range_penalty, situational_note=situational_note,
+            caster,
+            zone=None,
+            ignore_facing=True,
+            range_penalty=range_penalty,
+            situational_note=situational_note,
         )
 
     def resolve_spell(
@@ -462,17 +495,19 @@ class Ruleset:
             applied by :meth:`apply_spell_cost`, the damage by ``apply_damage``.
         """
         needed = self.spell_to_hit_number(
-            caster, range_penalty=range_penalty, situational=situational)
+            caster, range_penalty=range_penalty, situational=situational
+        )
         # A dodging target forces a missile spell to four dice; a defending one a
         # non-missile spell (wizard-rules lines 996-1007, melee #418) — the same
         # dodge-vs-ranged / defend-vs-melee split weapons get.
         dice_count = self.attack_dice_count(target, ranged=spell.is_missile)
-        rolled = dice.total(dice_count)                 # draw 1: the to-hit
+        rolled = dice.total(dice_count)  # draw 1: the to-hit
         if force_hit:
             hit, multiplier, fizzled, knockdown = True, 1, False, False
         else:
             hit, multiplier, fizzled, knockdown = classify_spell_roll(
-                rolled, needed, dice_count)
+                rolled, needed, dice_count
+            )
 
         raw_damage = 0
         damage = 0
@@ -481,7 +516,8 @@ class Ruleset:
             # 1d + damage_per_st PER ST, floored at the ST invested ("never less
             # damage than the ST used", spell-ref line 16), then the crit multiplier.
             raw_damage = roll_missile_spell_damage(
-                dice, spell, st_used, multiplier)       # draw 2
+                dice, spell, st_used, multiplier
+            )  # draw 2
             damage = max(0, raw_damage - self.absorbed(target, zone=None))
         elif hit and spell.is_protection:
             # Stone Flesh/Iron Flesh grant flat hit-stopping (p.19); the triple/
@@ -508,7 +544,8 @@ class Ruleset:
             caster_uid=caster.uid,
             stops_granted=stops_granted,
             to_hit_breakdown=self.spell_to_hit_breakdown(
-                caster, range_penalty=range_penalty),
+                caster, range_penalty=range_penalty
+            ),
             auto_hit=force_hit,
         )
 
@@ -559,8 +596,11 @@ class Ruleset:
         if spell.duration:
             remaining = spell_duration_for(spell, target.strength)
             existing = target.active_spells.get(spell.id)
-            if (spell.durations_add and existing is not None
-                    and existing.get("remaining") is not None):
+            if (
+                spell.durations_add
+                and existing is not None
+                and existing.get("remaining") is not None
+            ):
                 remaining += existing["remaining"]
         target.active_spells[spell.id] = {
             "st": result.st_spent,
@@ -580,7 +620,8 @@ class Ruleset:
         """
         target.spell_protection = sum(
             SPELLS[spell_id].stops
-            for spell_id in target.active_spells if spell_id in SPELLS
+            for spell_id in target.active_spells
+            if spell_id in SPELLS
         )
 
     def apply_spell_protection(self, target: Figure, result: SpellResult) -> None:

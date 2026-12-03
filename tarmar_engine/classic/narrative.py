@@ -11,6 +11,7 @@ naturally in both directions — classic Melee rolls 3d6 *under* the target
 (``needed N or less``) while Tarmar rolls a d20 *over* it (``needed N or
 more``) — keyed off ``result.roll_under``.
 """
+
 from __future__ import annotations
 
 from ..combat_math import with_article
@@ -43,21 +44,32 @@ def _cap(sentence: str) -> str:
     return sentence[0].upper() + sentence[1:] if sentence else sentence
 
 
-def _approach(attacker: Figure, target: Figure, weapon, zone: str | None = None,
-              thrown: bool = False) -> str:
+def _approach(
+    attacker: Figure,
+    target: Figure,
+    weapon,
+    zone: str | None = None,
+    thrown: bool = False,
+) -> str:
     """The wind-up, ending on the target so a ", who …" clause can follow."""
     if weapon is None:
         return f"{_name(attacker)} lunges at {_name(target)}"
-    verb = ("hurls" if thrown
-            else "shoots" if weapon.kind == WeaponKind.MISSILE else "swings")
+    verb = (
+        "hurls"
+        if thrown
+        else "shoots"
+        if weapon.kind == WeaponKind.MISSILE
+        else "swings"
+    )
     # A melee blow from the side/rear is easier to land (the facing bonus); call
     # it out so the higher to-hit number reads as deliberate, not a glitch. Phrased
     # "at the flank of <name>" so it ends on the target and a ", who …" clause
     # still follows cleanly (a possessive after "(red)" would read awkwardly).
     spot = ""
     if weapon.kind != WeaponKind.MISSILE and not thrown:
-        spot = ("the flank of " if zone == SIDE
-                else "the rear of " if zone == REAR else "")
+        spot = (
+            "the flank of " if zone == SIDE else "the rear of " if zone == REAR else ""
+        )
     wielded = with_article(weapon.name)
     return f"{_name(attacker)} {verb} {wielded} at {spot}{_name(target)}"
 
@@ -71,7 +83,8 @@ def _defense_beat_this_attack(target: Figure, result: AttackResult) -> bool:
     never influenced.
     """
     ranged = getattr(result, "thrown", False) or (
-        result.weapon is not None and result.weapon.kind == WeaponKind.MISSILE)
+        result.weapon is not None and result.weapon.kind == WeaponKind.MISSILE
+    )
     if ranged:
         return getattr(target, "dodging", False)
     return getattr(target, "defending", False)
@@ -79,19 +92,24 @@ def _defense_beat_this_attack(target: Figure, result: AttackResult) -> bool:
 
 def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> str:
     """One vivid line for an attack's outcome (hit, miss, dodge, crit)."""
-    approach = _approach(attacker, target, result.weapon, result.zone,
-                         getattr(result, "thrown", False))
+    approach = _approach(
+        attacker, target, result.weapon, result.zone, getattr(result, "thrown", False)
+    )
     if not result.hit:
         # A fumble's own story outranks the dodge line — the natural 1 missed
         # on its own, and the table's outcome is the beat worth reading.
         if result.note == "fumble":
             weapon_name = result.weapon.name if result.weapon else "weapon"
             if result.fumble_effect == "off_balance":
-                body = (f"{approach} — and fumbles, staggering off-balance "
-                        f"(-2 on the next attack)")
+                body = (
+                    f"{approach} — and fumbles, staggering off-balance "
+                    f"(-2 on the next attack)"
+                )
             elif result.fumble_effect == "stress":
-                body = (f"{approach} — and fumbles, the {weapon_name} cracking "
-                        f"under the strain (a second fumble will break it)")
+                body = (
+                    f"{approach} — and fumbles, the {weapon_name} cracking "
+                    f"under the strain (a second fumble will break it)"
+                )
             else:
                 # The running log swaps this line for :func:`narrate_fumble`'s
                 # drop/shatter story; this rendering still tells the miss.
@@ -104,7 +122,8 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
             # game (#270). "misses" keeps the miss-word the log invariant needs.
             return _cap(
                 f"{approach} — and misses, the blow finding only air as "
-                f"{_name(target)} slips out of reach.")
+                f"{_name(target)} slips out of reach."
+            )
         elif _defense_beat_this_attack(target, result):
             # Only credit the dodge/defend when it actually raised the difficulty:
             # dodge helps only against a missile/thrown attack, defend only against
@@ -115,8 +134,10 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
     elif result.damage == 0:
         body = f"{approach} — but the armour turns it aside"
     elif result.severe_crit:
-        body = (f"{approach} — a crushing blow for {result.damage}, "
-                f"the wound bleeding freely!")
+        body = (
+            f"{approach} — a crushing blow for {result.damage}, "
+            f"the wound bleeding freely!"
+        )
     elif result.multiplier >= 2:
         body = f"{approach} — a crushing blow for {result.damage}!"
     else:
@@ -138,8 +159,10 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
     if result.confirm_roll:
         verdict = "severe crit" if result.severe_crit else "crit not confirmed"
         confirm = f"; confirm rolled {result.confirm_roll} — {verdict}"
-    return _cap(f"{body} (needed {result.needed} {threshold}, "
-                f"rolled {result.rolled}{confirm}{detail}).")
+    return _cap(
+        f"{body} (needed {result.needed} {threshold}, "
+        f"rolled {result.rolled}{confirm}{detail})."
+    )
 
 
 def narrate_fumble(attacker: Figure, weapon, *, broke: bool) -> str:
@@ -159,7 +182,6 @@ def narrate_status(target: Figure, status: str | None) -> str | None:
     if status == KNOCKDOWN:
         return _cap(f"{_name(target)} is knocked sprawling.")
     return None
-
 
 
 # ---- non-combat operations -------------------------------------------------
@@ -187,8 +209,9 @@ def narrate_pass(figure: Figure) -> str:
     return _cap(f"{_name(figure)} passes, deferring to act last.")
 
 
-def narrate_move(figure: Figure, option: Option, moved: bool,
-                 facing: Figure | None = None) -> str | None:
+def narrate_move(
+    figure: Figure, option: Option, moved: bool, facing: Figure | None = None
+) -> str | None:
     """A line for a figure's movement-phase action (None if not worth narrating).
 
     Weapon changes are narrated by :func:`narrate_ready` instead. ``facing`` is
@@ -210,23 +233,29 @@ def narrate_hth(attacker: Figure, target: Figure, kind: str) -> str | None:
     """A hand-to-hand grapple beat (p.17): the grab, a shrug-off, or a free hit."""
     if kind == "grapple":
         return _cap(
-            f"{_name(attacker)} drags {_name(target)} to the ground, grappling!")
+            f"{_name(attacker)} drags {_name(target)} to the ground, grappling!"
+        )
     if kind == "join":
         return _cap(f"{_name(attacker)} piles onto {_name(target)} in the brawl!")
     if kind == "shrug":
-        return _cap(f"{_name(target)} shrugs off {_name(attacker)}'s grab "
-                    f"and keeps its feet.")
+        return _cap(
+            f"{_name(target)} shrugs off {_name(attacker)}'s grab and keeps its feet."
+        )
     if kind == "free_hit":
-        return _cap(f"{_name(target)} twists free and lands a blow as "
-                    f"{_name(attacker)} is thrown back!")
+        return _cap(
+            f"{_name(target)} twists free and lands a blow as "
+            f"{_name(attacker)} is thrown back!"
+        )
     return None
 
 
 def narrate_cascade(attacker: Figure, intended: Figure, struck: Figure) -> str:
     """A blow that missed its downed target in an HTH pile and caught someone
     else instead (Hitting Your Friends, p.17)."""
-    return _cap(f"{_name(attacker)}'s blow goes wide of {_name(intended)} "
-                f"and strikes {_name(struck)} instead!")
+    return _cap(
+        f"{_name(attacker)}'s blow goes wide of {_name(intended)} "
+        f"and strikes {_name(struck)} instead!"
+    )
 
 
 def narrate_hth_disengage(figure: Figure, broke_free: bool) -> str:
@@ -239,16 +268,22 @@ def narrate_hth_disengage(figure: Figure, broke_free: bool) -> str:
 def narrate_shield_rush(attacker: Figure, target: Figure, outcome: str) -> str:
     """A shield-rush attempt (p.13): a miss, a no-effect bounce, or a knockdown."""
     if outcome == "miss":
-        return _cap(f"{_name(attacker)} rushes with a shield, but {_name(target)} "
-                    f"slips aside.")
+        return _cap(
+            f"{_name(attacker)} rushes with a shield, but {_name(target)} slips aside."
+        )
     if outcome == "no_effect":
-        return _cap(f"{_name(attacker)} slams a shield into {_name(target)}, far too "
-                    f"massive to budge.")
+        return _cap(
+            f"{_name(attacker)} slams a shield into {_name(target)}, far too "
+            f"massive to budge."
+        )
     if outcome == "fall":
-        return _cap(f"{_name(attacker)} slams a shield into {_name(target)}, who "
-                    f"crashes to the ground!")
-    return _cap(f"{_name(attacker)} slams a shield into {_name(target)}, who keeps "
-                f"their feet.")
+        return _cap(
+            f"{_name(attacker)} slams a shield into {_name(target)}, who "
+            f"crashes to the ground!"
+        )
+    return _cap(
+        f"{_name(attacker)} slams a shield into {_name(target)}, who keeps their feet."
+    )
 
 
 def narrate_victory(side: str, label: SideLabel | None = None) -> str:
@@ -290,6 +325,7 @@ def narrate_turn(number: int) -> str:
 
 # ---- spell narrations (TFT: Wizard; unification milestone 5) -----------------
 
+
 def narrate_cast_lost(caster: Figure, spell, reason: str) -> str:
     """One truthful line for a queued cast that never happened.
 
@@ -300,11 +336,11 @@ def narrate_cast_lost(caster: Figure, spell, reason: str) -> str:
     """
     caster_name = _name(caster)
     if reason == "knocked_down":
-        return _cap(
-            f"{caster_name} is down — the {spell.name} is lost, uncast.")
+        return _cap(f"{caster_name} is down — the {spell.name} is lost, uncast.")
     return _cap(
         f"{caster_name} is too weakened to power {spell.name} — "
-        f"the spell fizzles harmlessly, costing nothing.")
+        f"the spell fizzles harmlessly, costing nothing."
+    )
 
 
 def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
@@ -327,24 +363,29 @@ def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
         if result.damage == 0:
             return _cap(
                 f"{caster_name}'s {spell_name} catches {target_name} square in "
-                f"its path — but the armour turns it aside.")
+                f"its path — but the armour turns it aside."
+            )
         crushing = "a crushing " if result.multiplier >= 2 else ""
         return _cap(
             f"{caster_name}'s {spell_name} catches {target_name} square in its "
-            f"path — {crushing}blow connects for {result.damage}!")
+            f"path — {crushing}blow connects for {result.damage}!"
+        )
     if result.note == "fizzled_in_lane":
         return _cap(
             f"{caster_name}'s {spell_name} fizzles out against {target_name}, "
-            f"standing square in its path.")
+            f"standing square in its path."
+        )
     if result.note == "flew_on":
         if result.damage == 0:
             return _cap(
                 f"the stray {spell_name} flies on and catches {target_name} — "
-                f"but the armour turns it aside.")
+                f"but the armour turns it aside."
+            )
         crushing = "a crushing " if result.multiplier >= 2 else ""
         return _cap(
             f"the stray {spell_name} flies on and catches {target_name} — "
-            f"{crushing}blow connects for {result.damage}!")
+            f"{crushing}blow connects for {result.damage}!"
+        )
     if result.fizzled:
         line = f"{caster_name} invokes {spell_name}, but the spell fizzles"
         if result.knockdown:
@@ -353,11 +394,13 @@ def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
     if not result.hit:
         return _cap(
             f"{caster_name} casts {spell_name} at {target_name}, but it goes wide "
-            f"(needed {result.needed} or less, rolled {result.rolled}).")
+            f"(needed {result.needed} or less, rolled {result.rolled})."
+        )
     if spell is not None and spell.is_protection:
         return _cap(
             f"{caster_name} weaves {spell_name} — the spell takes hold, "
-            f"stopping {result.stops_granted} hits per attack.")
+            f"stopping {result.stops_granted} hits per attack."
+        )
     if spell is not None and not spell.is_missile:
         # A thrown spell that hit: "the spell takes effect immediately" (rules
         # lines 679-680). The effect itself (a dropped weapon, a Trip's fall, a
@@ -365,18 +408,19 @@ def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
         # values, so this line claims only what the result proves: the cast
         # took hold.
         onto = "" if result.target_uid == result.caster_uid else f" on {target_name}"
-        return _cap(f"{caster_name} casts {spell_name}{onto} — "
-                    f"the spell takes hold.")
+        return _cap(f"{caster_name} casts {spell_name}{onto} — the spell takes hold.")
     # A missile spell that hit.
     if result.damage == 0:
         return _cap(
             f"{caster_name} hurls {spell_name} at {target_name} — "
-            f"but the armour turns it aside.")
+            f"but the armour turns it aside."
+        )
     crushing = "a crushing " if result.multiplier >= 2 else ""
     blow = _MISSILE_SPELL_BLOW.get(result.spell_id, "blow")
     return _cap(
         f"{caster_name} hurls {spell_name} at {target_name} — {crushing}"
-        f"{blow} connects for {result.damage}!")
+        f"{blow} connects for {result.damage}!"
+    )
 
 
 # What each missile spell's landed blow is called in the log — flavour keyed to
@@ -398,26 +442,29 @@ def narrate_spell_applied(target: Figure, spell, record: dict) -> str:
     """
     name = _name(target)
     remaining = record.get("remaining")
-    lasts = (f" for {remaining} turn{'s' if remaining != 1 else ''}"
-             if remaining is not None else "")
+    lasts = (
+        f" for {remaining} turn{'s' if remaining != 1 else ''}"
+        if remaining is not None
+        else ""
+    )
     if spell.dx_penalty_per_st:
         penalty = spell.dx_penalty_per_st * record.get("st", 0)
         return _cap(f"{name}'s limbs turn leaden — DX {penalty}{lasts}.")
     if spell.defense_dx_penalty:
-        return _cap(f"{name}'s outline smears and shivers — attacks and spells "
-                    f"against {name} are at {spell.defense_dx_penalty}.")
+        return _cap(
+            f"{name}'s outline smears and shivers — attacks and spells "
+            f"against {name} are at {spell.defense_dx_penalty}."
+        )
     if spell.ma_percent == 0:
         return _cap(f"{name} is rooted to the spot — MA 0{lasts}.")
     if spell.ma_percent < 100:
-        return _cap(f"{name} wades as through deep water — "
-                    f"MA halved{lasts}.")
+        return _cap(f"{name} wades as through deep water — MA halved{lasts}.")
     if spell.ma_percent > 100:
         return _cap(f"{name} quickens, a blur of motion — MA doubled{lasts}.")
     return _cap(f"the {spell.name} settles on {name}{lasts}.")
 
 
-def narrate_spell_disarm(target: Figure, item_name: str | None, *,
-                         broke: bool) -> str:
+def narrate_spell_disarm(target: Figure, item_name: str | None, *, broke: bool) -> str:
     """A Drop Weapon / Break Weapon spell's effect — or its lack of one.
 
     ``item_name`` is what left the victim's hands (``None`` when there was
@@ -435,8 +482,7 @@ def narrate_spell_trip(target: Figure, *, already_down: bool) -> str:
     """The Trip spell's effect: the victim falls — no save, no damage (spell-ref
     lines 88-91) — or was already down, with nothing left to knock over."""
     if already_down:
-        return _cap(f"the spell tugs at {_name(target)}, already down — "
-                    f"to no effect.")
+        return _cap(f"the spell tugs at {_name(target)}, already down — to no effect.")
     return _cap(f"{_name(target)}'s legs are swept away — down they go!")
 
 
@@ -453,7 +499,9 @@ def narrate_trip(target: Figure, *, fell: bool, rolled: int, needed: int) -> str
     if fell:
         return _cap(
             f"the blow sweeps {_name(target)} off its feet — down it goes "
-            f"(needed {needed} or less to keep footing, rolled {rolled})!")
+            f"(needed {needed} or less to keep footing, rolled {rolled})!"
+        )
     return _cap(
         f"{_name(target)} staggers under the blow but keeps its feet "
-        f"(needed {needed} or less, rolled {rolled}).")
+        f"(needed {needed} or less, rolled {rolled})."
+    )

@@ -14,6 +14,7 @@ in order: the 3-dice to-hit roll, then (for a missile spell that HIT) one die pe
 ST invested for damage — see
 :meth:`tarmar_engine.classic.ruleset.Ruleset.resolve_spell`.
 """
+
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (ported melee tests place figures then use positions/ready weapons;
 #  Optional stays as-is — the same relaxation the milestone-3/4 ports use)
@@ -32,14 +33,23 @@ from tarmar_engine.classic.spells import MAGIC_FIST, SPELLS, STONE_FLESH
 from tarmar_engine.classic.state import GameState, IllegalAction
 
 
-def _wizard(strength: int = 20, dexterity: int = 12, intelligence: int = 13,
-            spells: list[str] | None = None, **gear) -> Figure:
+def _wizard(
+    strength: int = 20,
+    dexterity: int = 12,
+    intelligence: int = 13,
+    spells: list[str] | None = None,
+    **gear,
+) -> Figure:
     """A ready-to-cast wizard (hands free) at a fixed hex, facing east."""
     wizard = create_wizard(
-        "Merlin", strength=strength, dexterity=dexterity,
-        intelligence=intelligence, side="red",
+        "Merlin",
+        strength=strength,
+        dexterity=dexterity,
+        intelligence=intelligence,
+        side="red",
         spells_known=spells if spells is not None else ["magic_fist", "stone_flesh"],
-        **gear)
+        **gear,
+    )
     wizard.position = Hex(2, 2)
     wizard.facing = 0
     wizard.uid = "wiz"
@@ -62,14 +72,15 @@ def _game(*figures: Figure, dice: Dice) -> GameState:
 
 # ---- Magic Fist: hit + damage per ST ---------------------------------------
 
+
 @pytest.mark.parametrize(
     "st_used, damage_rolls, expected",
     [
         # base = max(st_used, sum(dice) + (-2 * st_used)); floor at ST invested.
-        (1, [6], 4),        # 1d-2 at 1 ST: 6-2 = 4
-        (2, [6, 5], 7),     # 2d-4 at 2 ST: 11-4 = 7
+        (1, [6], 4),  # 1d-2 at 1 ST: 6-2 = 4
+        (2, [6, 5], 7),  # 2d-4 at 2 ST: 11-4 = 7
         (3, [6, 6, 6], 12),  # 3d-6 at 3 ST: 18-6 = 12
-        (1, [2], 1),        # floor: 2-2 = 0 -> never less than the 1 ST used
+        (1, [2], 1),  # floor: 2-2 = 0 -> never less than the 1 ST used
         (3, [1, 1, 1], 3),  # floor: 3-6 = -3 -> never less than the 3 ST used
     ],
 )
@@ -101,18 +112,19 @@ def test_magic_fist_max_st_is_three() -> None:
 
 # ---- Fizzles (17/18) -------------------------------------------------------
 
+
 def test_fizzle_17_charges_full_st_and_deals_no_damage() -> None:
     """A 17 fizzles, losing the FULL ST cost, harming nothing (rules line 607)."""
     wizard = _wizard()
     dummy = _target()
-    dice = Dice(scripted=[6, 6, 5])          # to-hit total 17
+    dice = Dice(scripted=[6, 6, 5])  # to-hit total 17
     state = _game(wizard, dummy, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=3)
     state.resolve_combat()
     result = state.spell_results[0]
     assert result.fizzled and not result.hit and not result.knockdown
     assert result.st_spent == 3
-    assert wizard.damage_taken == 3          # full invested ST lost
+    assert wizard.damage_taken == 3  # full invested ST lost
     assert dummy.damage_taken == 0
     assert wizard.posture == Posture.STANDING
 
@@ -121,7 +133,7 @@ def test_fizzle_18_knocks_the_caster_down() -> None:
     """An 18 fizzles AND the shock knocks the caster down (rules line 609-610)."""
     wizard = _wizard()
     dummy = _target()
-    dice = Dice(scripted=[6, 6, 6])          # to-hit total 18
+    dice = Dice(scripted=[6, 6, 6])  # to-hit total 18
     state = _game(wizard, dummy, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=2)
     state.resolve_combat()
@@ -136,7 +148,7 @@ def test_plain_miss_costs_one_st() -> None:
     """A 16 auto-miss (not a fizzle) loses just 1 ST (rules line 682)."""
     wizard = _wizard()
     dummy = _target()
-    dice = Dice(scripted=[6, 6, 4])          # to-hit total 16
+    dice = Dice(scripted=[6, 6, 4])  # to-hit total 16
     state = _game(wizard, dummy, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=3)
     state.resolve_combat()
@@ -149,10 +161,11 @@ def test_plain_miss_costs_one_st() -> None:
 
 # ---- ST-affordability + hands-free gating ----------------------------------
 
+
 def test_cast_below_zero_st_is_rejected() -> None:
     """A cast may bring ST to exactly 0 but never below (p.3-4)."""
     wizard = _wizard(strength=8)
-    wizard.damage_taken = 7                  # current ST 1
+    wizard.damage_taken = 7  # current ST 1
     dummy = _target()
     state = _game(wizard, dummy, dice=Dice(scripted=[2, 2, 2]))
     # 2 ST is one more than it has -> rejected.
@@ -200,22 +213,23 @@ def test_stand_down_cancels_a_queued_cast_and_clears_the_cast_option() -> None:
     assert not any(pending.caster is wizard for pending in state._pending_casts)
     st_before = wizard.current_st
     state.resolve_combat()
-    assert wizard.current_st == st_before      # the cancelled cast spent nothing
+    assert wizard.current_st == st_before  # the cancelled cast spent nothing
 
 
 # ---- Stone Flesh: protection folds into absorbed() -------------------------
 
+
 def test_stone_flesh_adds_protection_that_absorbed_applies() -> None:
     """Stone Flesh grants +4 hit-stopping, composing with worn armour (p.19)."""
     wizard = _wizard(spells=["stone_flesh"], armor=LEATHER)  # leather stops 2
-    state = _game(wizard, dice=Dice(scripted=[2, 2, 2]))     # a plain hit
+    state = _game(wizard, dice=Dice(scripted=[2, 2, 2]))  # a plain hit
     state.queue_spell(wizard, STONE_FLESH, wizard, st_used=2)
     state.resolve_combat()
     result = state.spell_results[0]
     assert result.hit and result.stops_granted == 4
     assert wizard.spell_protection == 4
     assert "stone_flesh" in wizard.active_spells
-    assert wizard.damage_taken == 2          # the 2-ST cast cost
+    assert wizard.damage_taken == 2  # the 2-ST cast cost
     rules = Ruleset()
     # Composes with armour: leather (2) + Stone Flesh (4) = 6 hits stopped/attack.
     assert rules.absorbed(wizard, zone=None) == LEATHER.stops + 4
@@ -237,10 +251,16 @@ def test_stone_flesh_stops_four_hits_of_an_incoming_blow() -> None:
 
 # ---- create_wizard + chargen validation ------------------------------------
 
+
 def test_create_wizard_sets_wizard_fields() -> None:
     wizard = create_wizard(
-        "Gala", strength=10, dexterity=10, intelligence=12, side="red",
-        spells_known=["magic_fist"])
+        "Gala",
+        strength=10,
+        dexterity=10,
+        intelligence=12,
+        side="red",
+        spells_known=["magic_fist"],
+    )
     assert wizard.intelligence == 12
     assert wizard.spells_known == ["magic_fist"]
     assert wizard.spell_protection == 0 and wizard.active_spells == {}
@@ -264,10 +284,21 @@ def test_spell_reference_numbers() -> None:
     assert STAFF_SPELL.type == "S" and STAFF_SPELL.iq_tier == 8
     assert STAFF_SPELL.st_cost == 5 and not STAFF_SPELL.continuing
     assert set(SPELLS) == {
-        "magic_fist", "staff", "stone_flesh",
+        "magic_fist",
+        "staff",
+        "stone_flesh",
         # the #431 Classic batch
-        "blur", "drop_weapon", "slow_movement", "clumsiness", "speed_movement",
-        "trip", "break_weapon", "fireball", "stop", "lightning", "iron_flesh",
+        "blur",
+        "drop_weapon",
+        "slow_movement",
+        "clumsiness",
+        "speed_movement",
+        "trip",
+        "break_weapon",
+        "fireball",
+        "stop",
+        "lightning",
+        "iron_flesh",
     }
 
 
@@ -336,9 +367,9 @@ def test_spell_reference_numbers_431_batch() -> None:
 # passes (3,2), (4,2), (5,2)), and every hex out to (7,2) is within 1 MH of the
 # wizard, so the range penalty is 0 and needed == DX 12 for every roll.
 
+
 def _blocker(position: Hex, side: str = "blue", **overrides) -> Figure:
-    fig = Figure(name="Bystander", strength=30, dexterity=10, side=side,
-                 **overrides)
+    fig = Figure(name="Bystander", strength=30, dexterity=10, side=side, **overrides)
     fig.position = position
     fig.uid = f"by-{position.col}-{position.row}"
     return fig
@@ -357,17 +388,17 @@ def test_lane_blocker_is_rolled_to_miss_and_slipped_past() -> None:
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
     state.resolve_combat()
     assert blocker.damage_taken == 0
-    assert dummy.damage_taken == 4               # 6 - 2, past the blocker
-    assert len(state.spell_results) == 1         # only the aimed cast recorded
-    assert len(dice._scripted) == 0              # the blocker's roll WAS drawn
+    assert dummy.damage_taken == 4  # 6 - 2, past the blocker
+    assert len(state.spell_results) == 1  # only the aimed cast recorded
+    assert len(dice._scripted) == 0  # the blocker's roll WAS drawn
 
 
 @pytest.mark.parametrize(
     "miss_roll, multiplier",
     [
-        ([6, 6, 2], 1),   # 14: an automatic hit on a roll to miss
-        ([6, 6, 3], 2),   # 15: a double-damage hit
-        ([6, 6, 6], 3),   # 18: a triple-damage hit
+        ([6, 6, 2], 1),  # 14: an automatic hit on a roll to miss
+        ([6, 6, 3], 2),  # 15: a double-damage hit
+        ([6, 6, 6], 3),  # 18: a triple-damage hit
     ],
 )
 def test_lane_blocker_struck_by_the_roll_to_miss_special_table(
@@ -380,11 +411,11 @@ def test_lane_blocker_struck_by_the_roll_to_miss_special_table(
     blocker = _blocker(Hex(4, 2))
     dummy = _target()
     dummy.position = Hex(6, 2)
-    dice = Dice(scripted=[*miss_roll, 6])        # then 1 damage die (1 ST)
+    dice = Dice(scripted=[*miss_roll, 6])  # then 1 damage die (1 ST)
     state = _game(wizard, blocker, dummy, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
     state.resolve_combat()
-    assert blocker.damage_taken == 4 * multiplier   # (6-2) x multiplier
+    assert blocker.damage_taken == 4 * multiplier  # (6-2) x multiplier
     assert dummy.damage_taken == 0
     result = state.spell_results[0]
     assert result.hit and result.note == "struck_in_lane"
@@ -410,9 +441,9 @@ def test_failed_roll_to_miss_an_enemy_fizzles_in_that_hex() -> None:
     assert blocker.damage_taken == 0 and dummy.damage_taken == 0
     result = state.spell_results[0]
     assert not result.hit and result.note == "fizzled_in_lane"
-    assert wizard.damage_taken == 1              # the plain-miss charge
-    assert wizard.posture == Posture.STANDING    # not a 17/18 casting fizzle
-    assert len(dice._scripted) == 3              # the sentinels went undrawn
+    assert wizard.damage_taken == 1  # the plain-miss charge
+    assert wizard.posture == Posture.STANDING  # not a 17/18 casting fizzle
+    assert len(dice._scripted) == 3  # the sentinels went undrawn
     assert any("fizzles out against" in line for line in state.log)
 
 
@@ -423,18 +454,18 @@ def test_missed_spell_flies_on_and_strikes_the_figure_behind() -> None:
     wizard = _wizard()
     dummy = _target()
     dummy.position = Hex(4, 2)
-    behind = _blocker(Hex(6, 2))                 # two hexes past the target
+    behind = _blocker(Hex(6, 2))  # two hexes past the target
     # aimed 15 (> 12: a plain miss), fly-on 6 (<= 12: strikes), 2d damage 6+6.
     dice = Dice(scripted=[5, 5, 5, 2, 2, 2, 6, 6])
     state = _game(wizard, dummy, behind, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=2)
     state.resolve_combat()
     assert dummy.damage_taken == 0
-    assert behind.damage_taken == 8              # 12 - 4
+    assert behind.damage_taken == 8  # 12 - 4
     aimed, flown = state.spell_results
     assert not aimed.hit and flown.hit and flown.note == "flew_on"
     assert flown.target_uid == behind.uid
-    assert wizard.damage_taken == 2              # full ST: the spell HIT someone
+    assert wizard.damage_taken == 2  # full ST: the spell HIT someone
     assert len(dice._scripted) == 0
 
 
@@ -461,7 +492,7 @@ def test_friendly_figure_in_the_lane_is_never_rolled_and_never_harmed() -> None:
     struck — the spell resolves against the aimed target as if the lane were
     clear."""
     wizard = _wizard()
-    friend = _blocker(Hex(4, 2), side="red")     # the wizard's own side
+    friend = _blocker(Hex(4, 2), side="red")  # the wizard's own side
     dummy = _target()
     dummy.position = Hex(6, 2)
     # ONLY the aimed to-hit (7: hit) and damage (6) — a sentinel proves no
@@ -472,16 +503,16 @@ def test_friendly_figure_in_the_lane_is_never_rolled_and_never_harmed() -> None:
     state.resolve_combat()
     assert friend.damage_taken == 0
     assert dummy.damage_taken == 4
-    assert len(dice._scripted) == 3              # sentinels undrawn
+    assert len(dice._scripted) == 3  # sentinels undrawn
 
 
 def test_fly_on_stops_at_the_casters_basic_st_in_megahexes() -> None:
     """The fly-on travels at most a number of megahexes equal to the caster's
     basic ST (rules lines 628-630): a figure beyond that is never rolled."""
-    wizard = _wizard(strength=2)                 # a 2-MH flight cap
+    wizard = _wizard(strength=2)  # a 2-MH flight cap
     dummy = _target()
     dummy.position = Hex(4, 2)
-    far = _blocker(Hex(11, 2))                   # 3 MH out: past the cap
+    far = _blocker(Hex(11, 2))  # 3 MH out: past the cap
     # aimed 15 (miss); sentinels prove the far figure drew no fly-on roll.
     dice = Dice(scripted=[5, 5, 5, 6, 6, 6])
     state = _game(wizard, dummy, far, dice=dice)
@@ -498,19 +529,20 @@ def test_aimed_fizzle_does_not_fly_on() -> None:
     dummy = _target()
     dummy.position = Hex(4, 2)
     behind = _blocker(Hex(6, 2))
-    dice = Dice(scripted=[6, 6, 5, 1, 1, 1])     # 17: fizzle; sentinels after
+    dice = Dice(scripted=[6, 6, 5, 1, 1, 1])  # 17: fizzle; sentinels after
     state = _game(wizard, dummy, behind, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=2)
     state.resolve_combat()
     assert behind.damage_taken == 0
-    assert wizard.damage_taken == 2              # the fizzle's full-ST charge
+    assert wizard.damage_taken == 2  # the fizzle's full-ST charge
     assert len(dice._scripted) == 3
 
 
 # ---- dodging forces four dice against a missile spell (#418) -----------------
 
+
 def test_dodging_target_forces_four_dice_on_a_missile_spell() -> None:
-    """"To hit a figure who is dodging... four dice instead of three... Dodging
+    """ "To hit a figure who is dodging... four dice instead of three... Dodging
     is effective only against missile spells (and thrown and missile weapons)"
     (wizard-rules lines 996-1004)."""
     wizard = _wizard()
@@ -524,15 +556,15 @@ def test_dodging_target_forces_four_dice_on_a_missile_spell() -> None:
     result = state.spell_results[0]
     assert result.dice_count == 4
     assert result.hit and dummy.damage_taken == 4
-    assert len(dice._scripted) == 0              # the 4th die really was drawn
+    assert len(dice._scripted) == 0  # the 4th die really was drawn
 
 
 @pytest.mark.parametrize(
     "rolls, fizzle, knockdown",
     [
-        ([6, 6, 4, 4], False, False),   # 20: an automatic miss
-        ([6, 6, 6, 3], True, False),    # 21: fizzle (the drop analogue)
-        ([6, 6, 6, 6], True, True),     # 24: fizzle + knockdown (break analogue)
+        ([6, 6, 4, 4], False, False),  # 20: an automatic miss
+        ([6, 6, 6, 3], True, False),  # 21: fizzle (the drop analogue)
+        ([6, 6, 6, 6], True, True),  # 24: fizzle + knockdown (break analogue)
     ],
 )
 def test_four_dice_spell_specials_shift_with_the_dodge(
@@ -558,7 +590,7 @@ def test_non_dodging_target_still_rolls_three_dice() -> None:
     the three-dice table (16 is still the automatic miss)."""
     wizard = _wizard()
     dummy = _target()
-    dice = Dice(scripted=[6, 6, 4, 1, 1])        # 16 on three dice: auto miss
+    dice = Dice(scripted=[6, 6, 4, 1, 1])  # 16 on three dice: auto miss
     state = _game(wizard, dummy, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
     state.resolve_combat()
@@ -569,8 +601,9 @@ def test_non_dodging_target_still_rolls_three_dice() -> None:
 
 # ---- Stone Flesh does not stack (#419) ----------------------------------------
 
+
 def test_stone_flesh_recast_refreshes_and_never_stacks() -> None:
-    """"Only one Blur, one Stone Flesh, one Shock Shield, etc., can be cast on
+    """ "Only one Blur, one Stone Flesh, one Shock Shield, etc., can be cast on
     any given figure at a time. These spells are not cumulative." (rules lines
     683-684.) A recast replaces the running spell: protection stays 4."""
     wizard = _wizard(spells=["stone_flesh"])
@@ -582,25 +615,28 @@ def test_stone_flesh_recast_refreshes_and_never_stacks() -> None:
     wizard.current_option = Option.CAST
     state.queue_spell(wizard, STONE_FLESH, wizard, st_used=2)
     state.resolve_combat()
-    assert wizard.spell_protection == 4          # refreshed, not 8
+    assert wizard.spell_protection == 4  # refreshed, not 8
     assert wizard.active_spells == {
-        "stone_flesh": {"st": 2, "remaining": None, "caster": wizard.uid}}
-    assert wizard.damage_taken == 4              # both casts' ST was still paid
+        "stone_flesh": {"st": 2, "remaining": None, "caster": wizard.uid}
+    }
+    assert wizard.damage_taken == 4  # both casts' ST was still paid
 
 
 # ---- Magic Fist's trip effect (#421) ------------------------------------------
 
+
 def _trippable(strength: int = 10, **overrides) -> Figure:
     """A low-ST, low-DX foe whose trip save is max(current ST, adjDX) = 8."""
-    fig = Figure(name="Wobbly", strength=strength, dexterity=8, side="blue",
-                 **overrides)
+    fig = Figure(
+        name="Wobbly", strength=strength, dexterity=8, side="blue", **overrides
+    )
     fig.position = Hex(4, 2)
     fig.uid = "wobbly"
     return fig
 
 
 def test_magic_fist_six_pre_armor_hits_trips_on_a_failed_save() -> None:
-    """"A Magic Fist that does 6 or more hits before armor/shield protection
+    """ "A Magic Fist that does 6 or more hits before armor/shield protection
     will also trip its target... unless he/she makes a 3-die roll on ST or DX,
     whichever is higher" (spell-ref lines 18-21). 6 hits is below the generic
     8-hit knockdown, so only the trip can floor this target."""
@@ -611,7 +647,7 @@ def test_magic_fist_six_pre_armor_hits_trips_on_a_failed_save() -> None:
     state = _game(wizard, foe, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, foe, st_used=3)
     state.resolve_combat()
-    assert foe.damage_taken == 6                 # unarmoured: raw == taken < 8
+    assert foe.damage_taken == 6  # unarmoured: raw == taken < 8
     assert foe.posture == Posture.PRONE and foe.knocked_down_this_turn
     assert any("off its feet" in line for line in state.log)
 
@@ -620,7 +656,7 @@ def test_magic_fist_trip_save_keeps_the_target_standing() -> None:
     """The save made — 3 dice at or under max(ST, DX) — keeps its feet."""
     wizard = _wizard()
     foe = _trippable()
-    dice = Dice(scripted=[2, 2, 2, 4, 4, 4, 2, 2, 2])   # save 6 <= 8: stands
+    dice = Dice(scripted=[2, 2, 2, 4, 4, 4, 2, 2, 2])  # save 6 <= 8: stands
     state = _game(wizard, foe, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, foe, st_used=3)
     state.resolve_combat()
@@ -634,25 +670,25 @@ def test_magic_fist_trip_keys_on_pre_armor_damage() -> None:
     to 4 — far below the 8-hit knockdown — yet the trip still fires."""
     wizard = _wizard()
     foe = _trippable(armor=LEATHER)
-    dice = Dice(scripted=[2, 2, 2, 4, 4, 4, 4, 4, 3])   # raw 6, taken 4; save 11
+    dice = Dice(scripted=[2, 2, 2, 4, 4, 4, 4, 4, 3])  # raw 6, taken 4; save 11
     state = _game(wizard, foe, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, foe, st_used=3)
     state.resolve_combat()
-    assert foe.damage_taken == 4                 # armour stopped 2
-    assert foe.posture == Posture.PRONE          # tripped on the PRE-armour 6
+    assert foe.damage_taken == 4  # armour stopped 2
+    assert foe.posture == Posture.PRONE  # tripped on the PRE-armour 6
 
 
 def test_magic_fist_below_six_pre_armor_hits_draws_no_save() -> None:
     """Five pre-armour hits trip nothing — and draw no save dice."""
     wizard = _wizard()
     foe = _trippable()
-    dice = Dice(scripted=[2, 2, 2, 4, 4, 3, 6, 6, 6])   # raw 11-6 = 5; sentinels
+    dice = Dice(scripted=[2, 2, 2, 4, 4, 3, 6, 6, 6])  # raw 11-6 = 5; sentinels
     state = _game(wizard, foe, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, foe, st_used=3)
     state.resolve_combat()
     assert foe.damage_taken == 5
     assert foe.posture == Posture.STANDING
-    assert len(dice._scripted) == 3              # no save was rolled
+    assert len(dice._scripted) == 3  # no save was rolled
 
 
 def test_magic_fist_eight_hit_knockdown_masks_the_trip_save() -> None:
@@ -660,16 +696,17 @@ def test_magic_fist_eight_hit_knockdown_masks_the_trip_save() -> None:
     save is drawn — the figure is down either way, and pre-#421 dice streams
     stay byte-identical."""
     wizard = _wizard()
-    foe = _trippable(strength=20)                # survives 12 hits, still falls
-    dice = Dice(scripted=[2, 2, 2, 6, 6, 6, 6, 6, 6])   # raw 12 >= 8; sentinels
+    foe = _trippable(strength=20)  # survives 12 hits, still falls
+    dice = Dice(scripted=[2, 2, 2, 6, 6, 6, 6, 6, 6])  # raw 12 >= 8; sentinels
     state = _game(wizard, foe, dice=dice)
     state.queue_spell(wizard, MAGIC_FIST, foe, st_used=3)
     state.resolve_combat()
-    assert foe.posture == Posture.PRONE          # the generic knockdown
-    assert len(dice._scripted) == 3              # no save on top of it
+    assert foe.posture == Posture.PRONE  # the generic knockdown
+    assert len(dice._scripted) == 3  # no save on top of it
 
 
 # ---- the CAST option's one-hex move / shift (#422) ----------------------------
+
 
 def test_cast_option_permits_a_one_hex_move_and_the_cast() -> None:
     """Option (h): "Move one hex or stand still, and attempt any spell"
@@ -684,7 +721,7 @@ def test_cast_option_permits_a_one_hex_move_and_the_cast() -> None:
     assert wizard.position == Hex(3, 2)
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
     state.resolve_combat()
-    assert dummy.damage_taken == 4               # the stepped cast landed
+    assert dummy.damage_taken == 4  # the stepped cast landed
 
 
 def test_cast_option_rejects_a_two_hex_move() -> None:
@@ -708,8 +745,8 @@ def test_engaged_cast_hex_is_a_shift_that_keeps_adjacency() -> None:
     foe.facing = state.arena.layout.direction_to(foe.position, wizard.position)
     wizard.current_option = None
     with pytest.raises(IllegalAction, match="stay adjacent"):
-        state.move(wizard, Option.CAST, path=[Hex(1, 2)])   # 2 hexes from the foe
-    state.move(wizard, Option.CAST, path=[Hex(2, 1)])       # a true shift: legal
+        state.move(wizard, Option.CAST, path=[Hex(1, 2)])  # 2 hexes from the foe
+    state.move(wizard, Option.CAST, path=[Hex(2, 1)])  # a true shift: legal
     assert wizard.position == Hex(2, 1)
 
 
@@ -723,14 +760,15 @@ def test_one_hex_mover_may_still_be_stamped_into_a_cast() -> None:
     dice = Dice(scripted=[2, 2, 3, 6])
     state = _game(wizard, dummy, dice=dice)
     wizard.current_option = None
-    state.move(wizard, Option.MOVE, path=[Hex(3, 2)])   # one hex, option (a)
-    wizard.current_option = Option.CAST                 # what _act_cast_spell stamps
+    state.move(wizard, Option.MOVE, path=[Hex(3, 2)])  # one hex, option (a)
+    wizard.current_option = Option.CAST  # what _act_cast_spell stamps
     state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
     state.resolve_combat()
     assert dummy.damage_taken == 4
 
 
 # ---- one action per turn / option integrity (#413, #414) --------------------
+
 
 def test_cast_after_moving_two_hexes_is_rejected() -> None:
     """#413/#422: the CAST option moves at most ONE hex (wizard-rules line 286
@@ -739,11 +777,11 @@ def test_cast_after_moving_two_hexes_is_rejected() -> None:
     (wizard-rules lines 271-274)."""
     wizard = _wizard()
     dummy = _target()
-    dummy.position = Hex(8, 2)                  # far enough not to engage
+    dummy.position = Hex(8, 2)  # far enough not to engage
     state = _game(wizard, dummy, dice=Dice(scripted=[2, 2, 2]))
     wizard.current_option = None
     state.move(wizard, Option.MOVE, path=[Hex(3, 2), Hex(4, 2)])  # two hexes
-    wizard.current_option = Option.CAST         # what _act_cast_spell stamps
+    wizard.current_option = Option.CAST  # what _act_cast_spell stamps
     with pytest.raises(IllegalAction, match="moved"):
         state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
 
@@ -756,8 +794,8 @@ def test_cast_while_dodging_is_rejected() -> None:
     dummy.position = Hex(8, 2)
     state = _game(wizard, dummy, dice=Dice(scripted=[2, 2, 2]))
     wizard.current_option = None
-    state.move(wizard, Option.DODGE)            # sets the dodging flag
-    wizard.current_option = Option.CAST         # what _act_cast_spell stamps
+    state.move(wizard, Option.DODGE)  # sets the dodging flag
+    wizard.current_option = Option.CAST  # what _act_cast_spell stamps
     with pytest.raises(IllegalAction, match="dodging"):
         state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
 
@@ -765,13 +803,13 @@ def test_cast_while_dodging_is_rejected() -> None:
 def test_staff_blow_then_cast_same_turn_is_rejected() -> None:
     """#414: one option per turn (wizard-rules lines 262-263) — a wizard with a
     queued staff blow may not also queue a cast."""
-    wizard = _wizard(spells=["staff", "magic_fist"])    # staff readied in hand
+    wizard = _wizard(spells=["staff", "magic_fist"])  # staff readied in hand
     dummy = _target()
-    dummy.position = Hex(3, 2)                  # adjacent, in the wizard's front
+    dummy.position = Hex(3, 2)  # adjacent, in the wizard's front
     state = _game(wizard, dummy, dice=Dice(scripted=[3] * 10))
     wizard.current_option = Option.SHIFT_ATTACK
-    state.queue_attack(wizard, dummy)           # staff blow queued
-    wizard.current_option = Option.CAST         # what _act_cast_spell stamps
+    state.queue_attack(wizard, dummy)  # staff blow queued
+    wizard.current_option = Option.CAST  # what _act_cast_spell stamps
     with pytest.raises(IllegalAction, match="already attacked"):
         state.queue_spell(wizard, MAGIC_FIST, dummy, st_used=1)
 
@@ -791,6 +829,7 @@ def test_cast_then_staff_blow_same_turn_is_rejected() -> None:
 
 # ---- resolve-time re-checks (#415, #416) ------------------------------------
 
+
 def _duel(wizard: Figure, foe: Figure, dice: Dice) -> GameState:
     """Wizard at (2,2) and an adjacent armed foe at (3,2), each facing the other."""
     foe.position = Hex(3, 2)
@@ -805,7 +844,7 @@ def test_wounded_caster_cast_fizzles_harmlessly_instead_of_self_kill() -> None:
     resolution (the caster was wounded first) fizzles harmlessly: no damage
     dealt, no ST drained, and never a self-kill."""
     wizard = _wizard(strength=8)
-    wizard.damage_taken = 5                     # current ST 3: a 3-ST cast is legal
+    wizard.damage_taken = 5  # current ST 3: a 3-ST cast is legal
     foe = _target(strength=12, weapons=[BROADSWORD], ready_weapon=BROADSWORD)
     # Foe's blow: to-hit 9 (hit under adjDX 10), broadsword 2d rolls 1+1 = 2.
     state = _duel(wizard, foe, Dice(scripted=[3, 3, 3, 1, 1]))
@@ -815,11 +854,11 @@ def test_wounded_caster_cast_fizzles_harmlessly_instead_of_self_kill() -> None:
 
     state.resolve_combat()
 
-    assert wizard.current_st == 1               # the foe's 2 landed; the cast cost 0
-    assert not wizard.is_dead                   # the old bug drove ST to -2 (dead)
-    assert foe.damage_taken == 0                # the fizzled cast harmed nothing
-    assert state.spell_results == []            # no cast was rolled at all
-    assert wizard.cast_this_turn                # the action is still spent
+    assert wizard.current_st == 1  # the foe's 2 landed; the cast cost 0
+    assert not wizard.is_dead  # the old bug drove ST to -2 (dead)
+    assert foe.damage_taken == 0  # the fizzled cast harmed nothing
+    assert state.spell_results == []  # no cast was rolled at all
+    assert wizard.cast_this_turn  # the action is still spent
     assert any("too weakened" in line for line in state.log)
 
 
@@ -827,7 +866,7 @@ def test_knocked_down_caster_loses_its_cast() -> None:
     """#416: "If any figure is killed or knocked down before its turn to act
     comes, it does not get to act that turn" (rules lines 250-251) — the cast
     mirror of _can_strike_now's knocked-down gate on weapon blows."""
-    wizard = _wizard()                          # ST 20
+    wizard = _wizard()  # ST 20
     foe = _target(strength=14, weapons=[BROADSWORD], ready_weapon=BROADSWORD)
     # Foe's blow: to-hit 9 (hit), broadsword 2d rolls 4+4 = 8 -> KNOCKDOWN.
     state = _duel(wizard, foe, Dice(scripted=[3, 3, 3, 4, 4]))
@@ -838,8 +877,8 @@ def test_knocked_down_caster_loses_its_cast() -> None:
     state.resolve_combat()
 
     assert wizard.posture == Posture.PRONE and wizard.knocked_down_this_turn
-    assert foe.damage_taken == 0                # the lost cast harmed nothing
-    assert wizard.current_st == 12              # only the blow: no cast ST drained
-    assert state.spell_results == []            # no cast was rolled at all
-    assert wizard.cast_this_turn                # the action is still spent
+    assert foe.damage_taken == 0  # the lost cast harmed nothing
+    assert wizard.current_st == 12  # only the blow: no cast ST drained
+    assert state.spell_results == []  # no cast was rolled at all
+    assert wizard.cast_this_turn  # the action is still spent
     assert any("uncast" in line for line in state.log)

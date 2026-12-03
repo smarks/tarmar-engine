@@ -16,6 +16,7 @@ melee with its chargen/invariants modules.
 Everything here is deterministic — every roll is scripted through
 :class:`hexarena.dice.Dice`.
 """
+
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (ported melee tests place figures then use positions/ready weapons;
 #  Optional stays as-is — the same relaxation the milestone-3/4 ports use)
@@ -43,10 +44,14 @@ def _staffed_wizard(*, spells: list[str] | None = None, **gear) -> Figure:
     ST 12 / DX 12 / IQ 8, knowing staff + magic_fist (the staff readied unless
     ``gear`` readies another weapon)."""
     return create_wizard(
-        "Zed", strength=12, dexterity=12, intelligence=8, side="red",
+        "Zed",
+        strength=12,
+        dexterity=12,
+        intelligence=8,
+        side="red",
         spells_known=spells if spells is not None else ["staff", "magic_fist"],
-        **gear)
-
+        **gear,
+    )
 
 
 # (melee's chargen-validation tests — weapon picks, slot counts, ST
@@ -60,17 +65,22 @@ def _face_off(wizard: Figure, foe: Figure, *, dice: Dice) -> GameState:
     grid = arena.layout
     wizard.position, wizard.facing = Hex(4, 4), 0
     foe.position = grid.neighbor(wizard.position, 0)
-    foe.facing = next(direction for direction in range(6)
-                      if grid.neighbor(foe.position, direction) == wizard.position)
+    foe.facing = next(
+        direction
+        for direction in range(6)
+        if grid.neighbor(foe.position, direction) == wizard.position
+    )
     return GameState(arena, [wizard, foe], dice=dice)
 
 
 def _fighter(name: str = "Bruno", side: str = "blue") -> Figure:
-    return create_human(name, 12, 12, side,
-                        weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
+    return create_human(
+        name, 12, 12, side, weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
 
 
 # ---- in play: -4 DX with any non-staff weapon (staff exempt) ----------------
+
 
 def test_wizard_swings_a_non_staff_weapon_at_minus_four() -> None:
     """adjDX 12, roll [4,4,3]=11: a fighter's hit, but the wizard's -4 makes the
@@ -87,7 +97,7 @@ def test_wizard_swings_a_non_staff_weapon_at_minus_four() -> None:
 
 
 def test_wizard_staff_strike_takes_no_penalty() -> None:
-    wizard = _staffed_wizard()                                # staff readied
+    wizard = _staffed_wizard()  # staff readied
     foe = _fighter()
     # Same 11 to-hit, then the staff's 1 damage die.
     state = _face_off(wizard, foe, dice=Dice(scripted=[4, 4, 3, 5]))
@@ -101,8 +111,9 @@ def test_wizard_staff_strike_takes_no_penalty() -> None:
 
 def test_fighter_to_hit_is_unchanged() -> None:
     """The -4 is wizard-only: the same roll from a plain fighter still hits."""
-    fighter = create_human("Axel", 12, 12, "red",
-                           weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
+    fighter = create_human(
+        "Axel", 12, 12, "red", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
     foe = _fighter()
     state = _face_off(fighter, foe, dice=Dice(scripted=[4, 4, 3, 1, 1]))
     fighter.current_option = Option.ATTACK
@@ -113,7 +124,7 @@ def test_fighter_to_hit_is_unchanged() -> None:
 
 
 def test_wizard_thrown_weapon_also_takes_the_penalty() -> None:
-    """"Any weapon except his staff" includes a hurled one."""
+    """ "Any weapon except his staff" includes a hurled one."""
     wizard = _staffed_wizard(weapons=[CLUB], ready_weapon=CLUB)
     foe = _fighter()
     arena = Arena(cols=11, rows=11)
@@ -133,9 +144,15 @@ def test_wizard_thrown_weapon_also_takes_the_penalty() -> None:
 def test_wizard_main_gauche_jab_stacks_the_penalty() -> None:
     """The off-hand jab's own -4 (p.13) stacks with the wizard's -4 (p.23)."""
     wizard = create_wizard(
-        "Zed", strength=12, dexterity=12, intelligence=8, side="red",
+        "Zed",
+        strength=12,
+        dexterity=12,
+        intelligence=8,
+        side="red",
         spells_known=["magic_fist"],
-        weapons=[CLUB, MAIN_GAUCHE], ready_weapon=CLUB)
+        weapons=[CLUB, MAIN_GAUCHE],
+        ready_weapon=CLUB,
+    )
     foe = _fighter()
     state = _face_off(wizard, foe, dice=Dice(scripted=[3] * 12))
     wizard.current_option = Option.ATTACK
@@ -147,6 +164,7 @@ def test_wizard_main_gauche_jab_stacks_the_penalty() -> None:
 
 
 # ---- the cast gate: ready a sword, re-sling it, cast ------------------------
+
 
 def test_sword_ready_blocks_casting_until_reslung_then_casts() -> None:
     """The #411 flow: a wizard fielded sword-in-hand cannot cast (the #409/#406
@@ -169,7 +187,7 @@ def test_sword_ready_blocks_casting_until_reslung_then_casts() -> None:
     assert Option.CHANGE_WEAPONS in state.legal_options(wizard)
     state.move(wizard, Option.CHANGE_WEAPONS, ready="Staff")
     assert wizard.ready_weapon.name == "Staff"
-    assert "Shortsword" in [w.name for w in wizard.weapons]   # slung, not dropped
+    assert "Shortsword" in [w.name for w in wizard.weapons]  # slung, not dropped
     assert cast_block_reason(wizard) is None
 
     # Next turn: staff in hand — the cast queues and resolves.
@@ -183,7 +201,7 @@ def test_sword_ready_blocks_casting_until_reslung_then_casts() -> None:
 
 def test_wizard_can_ready_the_sword_back() -> None:
     """The same machinery swaps back to sword-mode (fighters' paths, reused)."""
-    wizard = _staffed_wizard(weapons=[SHORTSWORD])       # staff readied
+    wizard = _staffed_wizard(weapons=[SHORTSWORD])  # staff readied
     foe = _fighter()
     state = _face_off(wizard, foe, dice=Dice(seed=1))
     state.move(wizard, Option.CHANGE_WEAPONS, ready="Shortsword")
@@ -194,12 +212,14 @@ def test_wizard_can_ready_the_sword_back() -> None:
 
 # ---- #425: a STAFFLESS wizard re-slings to bare hands and casts -------------
 
+
 def test_staffless_wizard_readies_bare_hands_then_casts() -> None:
     """The #425 flow: a staffless wizard fielded sword-in-hand has no staff to
     swap to — readying BARE_HANDS_CHOICE re-slings the sword (still carried,
     nothing hits the ground), the cast gate clears, and next turn it casts."""
     wizard = _staffed_wizard(
-        spells=["magic_fist"], weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
+        spells=["magic_fist"], weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
     assert not wizard.has_staff
     foe = _fighter()
     # Cast to-hit [3,3,3]=9 (hit vs adjDX 12), then Magic Fist's damage die.
@@ -212,10 +232,10 @@ def test_staffless_wizard_readies_bare_hands_then_casts() -> None:
 
     state.move(wizard, Option.CHANGE_WEAPONS, ready=BARE_HANDS_CHOICE)
     assert wizard.ready_weapon is None
-    assert "Shortsword" in [w.name for w in wizard.weapons]   # re-slung, kept
-    assert state.dropped == []                                # nothing dropped
+    assert "Shortsword" in [w.name for w in wizard.weapons]  # re-slung, kept
+    assert state.dropped == []  # nothing dropped
     assert cast_block_reason(wizard) is None
-    assert any("re-slings" in line for line in state.log)     # narrated clearly
+    assert any("re-slings" in line for line in state.log)  # narrated clearly
 
     # Next turn: hands free — the cast queues and resolves.
     state.end_turn()
@@ -234,7 +254,7 @@ def test_ready_choices_offers_bare_hands_only_with_a_weapon_in_hand() -> None:
     fighter.position = Hex(5, 5)
     state = GameState(arena, [fighter])
     assert state.ready_choices(fighter) == ["Shortsword", BARE_HANDS_CHOICE]
-    fighter.ready_weapon = None                # e.g. disarmed on a fumbled 17
+    fighter.ready_weapon = None  # e.g. disarmed on a fumbled 17
     assert state.ready_choices(fighter) == ["Shortsword"]
     with pytest.raises(IllegalAction, match="nothing readied"):
         state.move(fighter, Option.READY_WEAPON, ready=BARE_HANDS_CHOICE)

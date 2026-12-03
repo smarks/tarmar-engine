@@ -9,6 +9,7 @@ beside a different foe strikes that one, and bare hands grapple. The 47
 boards below hold each of those and a missile shot, and five turns of a
 seeded 2-on-2 skirmish on three seeds.
 """
+
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (figures are placed then used, as in the ported classic suites)
 from __future__ import annotations
@@ -42,8 +43,15 @@ def _fighter(name: str, side: str, weapon=BROADSWORD, armor=NO_ARMOR) -> Figure:
     but has nothing ready."""
     weapons = [weapon, DAGGER] if weapon is not None else [DAGGER]
     strength = max(12, weapon.min_strength if weapon is not None else 0)
-    return create_human(name, strength, 24 - strength, side, weapons=weapons,
-                        ready_weapon=weapon, armor=armor)
+    return create_human(
+        name,
+        strength,
+        24 - strength,
+        side,
+        weapons=weapons,
+        ready_weapon=weapon,
+        armor=armor,
+    )
 
 
 def _slower_foe(name: str = "Blue") -> Figure:
@@ -52,8 +60,9 @@ def _slower_foe(name: str = "Blue") -> Figure:
     return _fighter(name, "blue", armor=LEATHER)
 
 
-def _line_up(gap: int, red: Figure, blue: Figure, *others: Figure,
-             cols: int = 13) -> GameState:
+def _line_up(
+    gap: int, red: Figure, blue: Figure, *others: Figure, cols: int = 13
+) -> GameState:
     """Blue at the middle facing 0, Red ``gap`` hexes along direction 0 facing
     back; ``others`` keep the positions they were given."""
     arena = Arena(cols=cols, rows=cols)
@@ -70,19 +79,38 @@ def _line_up(gap: int, red: Figure, blue: Figure, *others: Figure,
 def _boards() -> list[tuple[str, GameState]]:
     boards: list[tuple[str, GameState]] = []
     for gap in range(1, 6):
-        boards.append((f"swords {gap} apart",
-                       _line_up(gap, _fighter("Red", "red"), _fighter("Blue", "blue"))))
-        boards.append((f"halberd {gap} apart",
-                       _line_up(gap, _fighter("Red", "red", HALBERD),
-                                _fighter("Blue", "blue"))))
-        boards.append((f"bare hands {gap} apart",
-                       _line_up(gap, _fighter("Red", "red", None), _slower_foe())))
-        boards.append((f"bow {gap} apart",
-                       _line_up(gap, _fighter("Red", "red", SMALL_BOW),
-                                _fighter("Blue", "blue"))))
+        boards.append(
+            (
+                f"swords {gap} apart",
+                _line_up(gap, _fighter("Red", "red"), _fighter("Blue", "blue")),
+            )
+        )
+        boards.append(
+            (
+                f"halberd {gap} apart",
+                _line_up(
+                    gap, _fighter("Red", "red", HALBERD), _fighter("Blue", "blue")
+                ),
+            )
+        )
+        boards.append(
+            (
+                f"bare hands {gap} apart",
+                _line_up(gap, _fighter("Red", "red", None), _slower_foe()),
+            )
+        )
+        boards.append(
+            (
+                f"bow {gap} apart",
+                _line_up(
+                    gap, _fighter("Red", "red", SMALL_BOW), _fighter("Blue", "blue")
+                ),
+            )
+        )
         giant = create_monster("Giant", "Grond", "blue")
-        boards.append((f"giant {gap} apart",
-                       _line_up(gap, _fighter("Red", "red"), giant)))
+        boards.append(
+            (f"giant {gap} apart", _line_up(gap, _fighter("Red", "red"), giant))
+        )
         # A weaker foe off to one side of the line the charge runs along.
         weak = _fighter("Weak", "blue")
         weak.damage_taken = 6
@@ -93,10 +121,20 @@ def _boards() -> list[tuple[str, GameState]]:
         boards.append((f"a weaker foe beside the line, {gap} apart", game))
     # Seven hexes: a charge's half MA brings a sword short and a halberd two
     # hexes off, in reach of its jab.
-    boards.append(("swords 7 apart", _line_up(7, _fighter("Red", "red"),
-                                              _fighter("Blue", "blue"), cols=17)))
-    boards.append(("halberd 7 apart", _line_up(7, _fighter("Red", "red", HALBERD),
-                                               _fighter("Blue", "blue"), cols=17)))
+    boards.append(
+        (
+            "swords 7 apart",
+            _line_up(7, _fighter("Red", "red"), _fighter("Blue", "blue"), cols=17),
+        )
+    )
+    boards.append(
+        (
+            "halberd 7 apart",
+            _line_up(
+                7, _fighter("Red", "red", HALBERD), _fighter("Blue", "blue"), cols=17
+            ),
+        )
+    )
     for seed in (1, 2, 3):
         red_one = _fighter("Red One", "red")
         red_two = _fighter("Red Two", "red", HALBERD)
@@ -106,13 +144,22 @@ def _boards() -> list[tuple[str, GameState]]:
         layout = game.arena.layout
         red_two.position, red_two.facing = layout.neighbor(red_one.position, 2), 3
         blue_two.position, blue_two.facing = (
-            layout.neighbor(layout.neighbor(blue_one.position, 4), 4), 0)
+            layout.neighbor(layout.neighbor(blue_one.position, 4), 4),
+            0,
+        )
         for turn in range(5):
-            boards.append((f"skirmish seed {seed} turn {turn}",
-                           GameState.from_dict(game.to_dict())))
-            CLASSIC_MELEE.run_turn(game, Dice(seed=seed), lambda _line: None,
-                                   lambda state, figure:
-                                   policy.choose_option(state, figure).chosen)
+            boards.append(
+                (
+                    f"skirmish seed {seed} turn {turn}",
+                    GameState.from_dict(game.to_dict()),
+                )
+            )
+            CLASSIC_MELEE.run_turn(
+                game,
+                Dice(seed=seed),
+                lambda _line: None,
+                lambda state, figure: policy.choose_option(state, figure).chosen,
+            )
     return boards
 
 
@@ -132,7 +179,8 @@ def _declared(game: GameState, figure: Figure, plan: ai.Plan) -> tuple | None:
     calls: list[tuple] = []
     copy.hth_attack = lambda attacker, defender: calls.append(("hth", defender.uid))
     copy.queue_attack = lambda attacker, target, **_: calls.append(
-        ("queue", target.uid))
+        ("queue", target.uid)
+    )
     copy.aim = lambda attacker, target: calls.append(("aim", target.uid))
     copy.queue_spell = lambda *_args, **_kwargs: calls.append(("spell",))
     copy.stand_down = lambda _figure: calls.append(("stand_down",))
@@ -205,9 +253,13 @@ class TestPlannedBlow:
         # Not vacuous: every kind and every case the issue names occurs.
         for kind in (None, *ai.BlowKind):
             assert seen[kind], kind
-        for case in ("charge strikes", "charge strikes another foe",
-                     "charge strikes a multi-hex foe", "charge jabs from two hexes",
-                     "charge strikes nobody"):
+        for case in (
+            "charge strikes",
+            "charge strikes another foe",
+            "charge strikes a multi-hex foe",
+            "charge jabs from two hexes",
+            "charge strikes nobody",
+        ):
             assert seen[case], (case, seen)
 
     def test_it_leaves_the_live_game_alone_and_names_its_figures(self) -> None:
@@ -224,14 +276,18 @@ class TestPlannedBlow:
 
 
 def _board(label: str) -> GameState:
-    return next(GameState.from_dict(game.to_dict()) for name, game in BOARDS
-                if name == label)
+    return next(
+        GameState.from_dict(game.to_dict()) for name, game in BOARDS if name == label
+    )
 
 
 def _charge_at(game: GameState, figure: Figure, foe: Figure) -> ai.Plan:
     """The plan for ``figure``'s CHARGE ATTACK aimed at ``foe``."""
-    charge = next(candidate for candidate in policy.menu(game, figure)
-                  if candidate.letter == Option.CHARGE_ATTACK.value)
+    charge = next(
+        candidate
+        for candidate in policy.menu(game, figure)
+        if candidate.letter == Option.CHARGE_ATTACK.value
+    )
     return policy.plan_for(game, figure, replace(charge, target_id=foe.uid))
 
 
@@ -298,15 +354,21 @@ class TestAttackBlow:
         weak.position = game.arena.layout.neighbor(red.position, 2)
         red.current_option = Option.CHARGE_ATTACK
         assert {foe.uid for foe in game.attack_candidates(red).hth} == {
-            blue.uid, weak.uid}
+            blue.uid,
+            weak.uid,
+        }
         assert ai.attack_blow(game, red) == ai.Blow(weak, ai.BlowKind.HAND_TO_HAND)
 
     def test_a_grappler_passes_over_a_foe_that_cannot_act(self) -> None:
-        game = _line_up(1, _fighter("Red", "red"), _fighter("Blue", "blue"),
-                        _fighter("Weak", "blue"))
+        game = _line_up(
+            1,
+            _fighter("Red", "red"),
+            _fighter("Blue", "blue"),
+            _fighter("Weak", "blue"),
+        )
         red, blue, weak = game.figures
         weak.position = blue.position
-        weak.damage_taken = weak.strength      # weakest, and down
+        weak.damage_taken = weak.strength  # weakest, and down
         red.hth_opponents = [weak.uid, blue.uid]
         assert not weak.can_act()
         assert ai.attack_blow(game, red) == ai.Blow(blue, ai.BlowKind.HAND_TO_HAND)
@@ -318,14 +380,20 @@ class TestAttackBlow:
         assert ai.attack_blow(game, red) is None
 
     def test_a_blade_strikes_the_weakest_foe_in_reach(self) -> None:
-        game = _line_up(1, _fighter("Red", "red"), _fighter("Blue", "blue"),
-                        _fighter("Weak", "blue"))
+        game = _line_up(
+            1,
+            _fighter("Red", "red"),
+            _fighter("Blue", "blue"),
+            _fighter("Weak", "blue"),
+        )
         red, blue, weak = game.figures
         weak.damage_taken = 6
         weak.position = game.arena.layout.neighbor(red.position, 2)  # front arc
         red.current_option = Option.ATTACK
         assert {foe.uid for foe in game.attack_candidates(red).melee} == {
-            blue.uid, weak.uid}
+            blue.uid,
+            weak.uid,
+        }
         assert ai.attack_blow(game, red) == ai.Blow(weak, ai.BlowKind.MELEE)
 
     def test_a_multi_hex_foe_is_struck_through_its_footprint(self) -> None:
@@ -344,8 +412,9 @@ class TestAttackBlow:
 
     def test_a_bow_never_shoots_into_a_pile_holding_a_friend(self) -> None:
         friend = _fighter("Friend", "red")
-        game = _line_up(4, _fighter("Red", "red", SMALL_BOW), _fighter("Blue", "blue"),
-                        friend)
+        game = _line_up(
+            4, _fighter("Red", "red", SMALL_BOW), _fighter("Blue", "blue"), friend
+        )
         red, blue, friend = game.figures
         friend.position = blue.position
         friend.hth_opponents, blue.hth_opponents = [blue.uid], [friend.uid]
@@ -353,13 +422,17 @@ class TestAttackBlow:
         assert ai.attack_blow(game, red) is None
 
     def test_a_grappler_strikes_the_weakest_foe_it_holds(self) -> None:
-        game = _line_up(1, _fighter("Red", "red"), _fighter("Blue", "blue"),
-                        _fighter("Weak", "blue"))
+        game = _line_up(
+            1,
+            _fighter("Red", "red"),
+            _fighter("Blue", "blue"),
+            _fighter("Weak", "blue"),
+        )
         red, blue, weak = game.figures
         weak.damage_taken = 6
         weak.position = blue.position
         red.hth_opponents = [blue.uid, weak.uid]
-        red.current_option = Option.CAST       # a grapple outranks a declared cast
+        red.current_option = Option.CAST  # a grapple outranks a declared cast
         assert ai.attack_blow(game, red) == ai.Blow(weak, ai.BlowKind.HAND_TO_HAND)
 
     def test_nothing_for_a_figure_that_will_not_attack(self) -> None:

@@ -5,6 +5,7 @@ adapted; expectations untouched): the proof that classic mechanics are
 pluggable — each subclass overrides a single focused hook and drives the
 *same* GameState/turn engine to a different outcome.
 """
+
 from __future__ import annotations
 
 from hexarena.dice import Dice
@@ -21,8 +22,9 @@ from tarmar_engine.classic.state import GameState
 
 def _duel(ruleset: Ruleset | None, dice: Dice, *, target_armor=CHAINMAIL):
     arena = Arena(cols=9, rows=15)
-    attacker = create_human("A", 12, 12, "a",
-                            weapons=[BROADSWORD], ready_weapon=BROADSWORD)
+    attacker = create_human(
+        "A", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
     target = create_human("B", 12, 12, "b", armor=target_armor)
     attacker.position = Hex(5, 5)
     target.position = LAYOUT.neighbor(Hex(5, 5), 0)
@@ -52,11 +54,11 @@ def test_swap_armor_mechanic_ignore_armor() -> None:
     script = [2, 3, 3, 4, 3]
     default_state, a1, b1 = _duel(None, Dice(scripted=list(script)))
     _hit_once(default_state, a1, b1)
-    assert b1.damage_taken == 4            # 7 - 3 armor
+    assert b1.damage_taken == 4  # 7 - 3 armor
 
     custom_state, a2, b2 = _duel(IgnoreArmor(), Dice(scripted=list(script)))
     _hit_once(custom_state, a2, b2)
-    assert b2.damage_taken == 7            # armor ignored
+    assert b2.damage_taken == 7  # armor ignored
 
 
 def test_swap_to_hit_table_always_crits() -> None:
@@ -69,7 +71,7 @@ def test_swap_to_hit_table_always_crits() -> None:
         AlwaysTriple(), Dice(scripted=[6, 6, 3, 6, 6]), target_armor=CHAINMAIL
     )
     _hit_once(state, attacker, target)
-    assert target.damage_taken == 12 * 3 - 3   # (2d=12)*3 - chainmail 3
+    assert target.damage_taken == 12 * 3 - 3  # (2d=12)*3 - chainmail 3
 
 
 def test_swap_injury_thresholds_easier_knockdown() -> None:
@@ -81,11 +83,12 @@ def test_swap_injury_thresholds_easier_knockdown() -> None:
 
     # 5 hits would not knock down under classic rules (threshold 8).
     state, attacker, target = _duel(
-        GlassJaw(), Dice(scripted=[2, 3, 3, 4, 4])  # to-hit 8, 2d=8 -> 8-3=5
+        GlassJaw(),
+        Dice(scripted=[2, 3, 3, 4, 4]),  # to-hit 8, 2d=8 -> 8-3=5
     )
     _hit_once(state, attacker, target)
     assert target.hits_this_turn == 5
-    assert target.posture == Posture.PRONE      # felled by the swapped threshold
+    assert target.posture == Posture.PRONE  # felled by the swapped threshold
 
 
 def test_swap_movement_economy() -> None:
@@ -102,8 +105,12 @@ def test_swap_movement_economy() -> None:
     sprinter = GameState(arena, [runner], dice=Dice(), ruleset=Sprint())
 
     # under classic rules a charge is capped at half MA; sprint gives full MA
-    default_reach = max(arena.distance(runner.position, h)
-                        for h in default.reachable(runner, Option.CHARGE_ATTACK))
-    sprint_reach = max(arena.distance(runner.position, h)
-                       for h in sprinter.reachable(runner, Option.CHARGE_ATTACK))
+    default_reach = max(
+        arena.distance(runner.position, h)
+        for h in default.reachable(runner, Option.CHARGE_ATTACK)
+    )
+    sprint_reach = max(
+        arena.distance(runner.position, h)
+        for h in sprinter.reachable(runner, Option.CHARGE_ATTACK)
+    )
     assert sprint_reach > default_reach

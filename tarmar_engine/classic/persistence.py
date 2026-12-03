@@ -162,7 +162,8 @@ def dice_from_json(data: dict | None) -> Dice:
     current_version = random.Random().getstate()[0]
     if stored_state is not None and data.get("rng_version") == current_version:
         dice._rng.setstate(
-            (data["rng_version"], tuple(stored_state), data.get("rng_gauss_next")))
+            (data["rng_version"], tuple(stored_state), data.get("rng_gauss_next"))
+        )
     return dice
 
 
@@ -298,8 +299,11 @@ def figure_to_json(figure: Figure) -> dict:
         "char_class": figure.char_class,
         "side": figure.side,
         # What a reader calls the side (#25); absent from older snapshots.
-        "side_label": (dataclasses.asdict(figure.side_label)
-                       if figure.side_label is not None else None),
+        "side_label": (
+            dataclasses.asdict(figure.side_label)
+            if figure.side_label is not None
+            else None
+        ),
         "uid": figure.uid,
         "strength": figure.strength,
         "dexterity": figure.dexterity,
@@ -307,14 +311,18 @@ def figure_to_json(figure: Figure) -> dict:
         "armor": _armor_to_json(figure.armor),
         "shield": figure.shield.name,
         "weapons": [weapon_to_json(weapon) for weapon in figure.weapons],
-        "ready_weapon": (weapon_to_json(figure.ready_weapon)
-                         if figure.ready_weapon else None),
+        "ready_weapon": (
+            weapon_to_json(figure.ready_weapon) if figure.ready_weapon else None
+        ),
         "shield_ready": figure.shield_ready,
         # Nonhuman quirks (Section VIII): size, flight, injury thresholds.
         **{name: getattr(figure, name) for name in MONSTER_FIELDS},
         # ---- mutable fight state ----
-        "position": ([figure.position.col, figure.position.row]
-                     if figure.position is not None else None),
+        "position": (
+            [figure.position.col, figure.position.row]
+            if figure.position is not None
+            else None
+        ),
         "facing": figure.facing,
         "posture": figure.posture.value,
         "damage_taken": figure.damage_taken,
@@ -322,8 +330,9 @@ def figure_to_json(figure: Figure) -> dict:
         # Plain carry-over fight state (wounds/consciousness/death, dropped_out,
         # missile cooldown, HTH dagger, XP, wizard identity and magic).
         **{name: getattr(figure, name) for name in CARRY_OVER_STATE},
-        "current_option": (figure.current_option.value
-                           if figure.current_option is not None else None),
+        "current_option": (
+            figure.current_option.value if figure.current_option is not None else None
+        ),
         "hth_opponents": list(figure.hth_opponents),
     }
 
@@ -366,16 +375,21 @@ def figure_from_json(data: dict) -> Figure:
         if isinstance(stored, list):
             stored = list(stored)
         elif isinstance(stored, dict):
-            stored = {key: (dict(value) if isinstance(value, dict) else value)
-                      for key, value in stored.items()}
+            stored = {
+                key: (dict(value) if isinstance(value, dict) else value)
+                for key, value in stored.items()
+            }
         setattr(figure, name, stored)
     # An older snapshot stored ``active_spells`` as {spell_id: ST invested};
     # duration bookkeeping made each value a record. Normalize a legacy int into
     # the record shape — no countdown was stored (only continuing protection
     # spells existed), so it reloads as a continuing spell cast by its wearer.
     figure.active_spells = {
-        spell_id: (value if isinstance(value, dict)
-                   else {"st": value, "remaining": None, "caster": data["uid"]})
+        spell_id: (
+            value
+            if isinstance(value, dict)
+            else {"st": value, "remaining": None, "caster": data["uid"]}
+        )
         for spell_id, value in figure.active_spells.items()
     }
     option = data["current_option"]
@@ -422,9 +436,7 @@ if not set(_PENDING_SPECIAL_FIELDS) <= set(_PENDING_FIELD_NAMES):
 
 
 def pending_attack_to_json(pending: PendingAttack) -> dict:
-    payload: dict = {
-        name: getattr(pending, name) for name in _PENDING_SCALAR_FIELDS
-    }
+    payload: dict = {name: getattr(pending, name) for name in _PENDING_SCALAR_FIELDS}
     for name in _PENDING_FIGURE_FIELDS:
         figure = getattr(pending, name)
         payload[name] = figure.uid if figure is not None else None
@@ -442,8 +454,9 @@ def pending_attack_from_json(data: dict, by_uid: dict[str, Figure]) -> PendingAt
         default = _PENDING_SCALAR_DEFAULTS[name]
         # Required scalars were always persisted; optional ones fall back to the
         # dataclass default so an older snapshot still loads.
-        kwargs[name] = (data[name] if default is dataclasses.MISSING
-                        else data.get(name, default))
+        kwargs[name] = (
+            data[name] if default is dataclasses.MISSING else data.get(name, default)
+        )
     for name in _PENDING_FIGURE_FIELDS:
         uid = data.get(name)
         kwargs[name] = by_uid[uid] if uid is not None else None
@@ -461,13 +474,13 @@ def pending_attack_from_json(data: dict, by_uid: dict[str, Figure]) -> PendingAt
 # catalog id.
 _PENDING_CAST_FIGURE_FIELDS = ("caster", "target")
 _PENDING_CAST_SPELL_FIELDS = ("spell",)
-_PENDING_CAST_SPECIAL_FIELDS = (
-    _PENDING_CAST_FIGURE_FIELDS + _PENDING_CAST_SPELL_FIELDS
-)
+_PENDING_CAST_SPECIAL_FIELDS = _PENDING_CAST_FIGURE_FIELDS + _PENDING_CAST_SPELL_FIELDS
 _PENDING_CAST_FIELD_NAMES = tuple(
-    field.name for field in dataclasses.fields(PendingCast))
+    field.name for field in dataclasses.fields(PendingCast)
+)
 _PENDING_CAST_SCALAR_FIELDS = tuple(
-    name for name in _PENDING_CAST_FIELD_NAMES
+    name
+    for name in _PENDING_CAST_FIELD_NAMES
     if name not in _PENDING_CAST_SPECIAL_FIELDS
 )
 _PENDING_CAST_SCALAR_DEFAULTS = {
@@ -500,8 +513,9 @@ def pending_cast_from_json(data: dict, by_uid: dict[str, Figure]) -> PendingCast
     kwargs: dict = {}
     for name in _PENDING_CAST_SCALAR_FIELDS:
         default = _PENDING_CAST_SCALAR_DEFAULTS[name]
-        kwargs[name] = (data[name] if default is dataclasses.MISSING
-                        else data.get(name, default))
+        kwargs[name] = (
+            data[name] if default is dataclasses.MISSING else data.get(name, default)
+        )
     for name in _PENDING_CAST_FIGURE_FIELDS:
         uid = data.get(name)
         kwargs[name] = by_uid[uid] if uid is not None else None
@@ -513,18 +527,36 @@ def pending_cast_from_json(data: dict, by_uid: dict[str, Figure]) -> PendingCast
 
 # ---- the game state ---------------------------------------------------------
 #: Every ``GameState`` instance attribute this module persists.
-SERIALIZED_STATE_ATTRIBUTES: frozenset[str] = frozenset({
-    "arena", "figures", "dice", "rules", "combat_type", "turn_number", "log",
-    "_pending", "_pending_casts", "initiative_order", "active_index", "passed",
-    "dropped", "_victory_announced",
-})
+SERIALIZED_STATE_ATTRIBUTES: frozenset[str] = frozenset(
+    {
+        "arena",
+        "figures",
+        "dice",
+        "rules",
+        "combat_type",
+        "turn_number",
+        "log",
+        "_pending",
+        "_pending_casts",
+        "initiative_order",
+        "active_index",
+        "passed",
+        "dropped",
+        "_victory_announced",
+    }
+)
 
 #: The attributes deliberately left out (see the module docstring): write-only
 #: audit trails the rules never read back, cleared at ``end_turn``, plus the
 #: same-side flag that is only ever True inside one synchronous cascade.
-OMITTED_STATE_ATTRIBUTES: frozenset[str] = frozenset({
-    "spell_results", "damage_events", "applied_results", "_same_side_hit_ok",
-})
+OMITTED_STATE_ATTRIBUTES: frozenset[str] = frozenset(
+    {
+        "spell_results",
+        "damage_events",
+        "applied_results",
+        "_same_side_hit_ok",
+    }
+)
 
 
 def _ruleset_name(ruleset: Ruleset) -> str:
@@ -591,23 +623,25 @@ def _salvage_illegal_gear(figure_data: dict) -> tuple[dict, list[Weapon], list[s
             salvaged.append(weapon)
             notes.append(
                 f"{name} (ST {strength}) cannot wield the {weapon.name} "
-                f"(needs ST {weapon.min_strength}) — it falls to the ground.")
+                f"(needs ST {weapon.min_strength}) — it falls to the ground."
+            )
         else:
             kept_specs.append(spec)
     ready_spec = figure_data["ready_weapon"]
     ready = weapon_from_json(ready_spec) if ready_spec is not None else None
-    if (ready is not None and ready.min_strength
-            and strength < ready.min_strength):
+    if ready is not None and ready.min_strength and strength < ready.min_strength:
         ready_spec = None
         ready = None
     if ready is not None and ready.two_handed and figure_data.get("shield_ready"):
         # ``Figure.__post_init__`` lowers the shield; the note makes it loud.
-        notes.append(
-            f"{name} lowers its shield — the {ready.name} needs both hands.")
+        notes.append(f"{name} lowers its shield — the {ready.name} needs both hands.")
     if not salvaged and not notes:
         return figure_data, [], []
-    return ({**figure_data, "weapons": kept_specs, "ready_weapon": ready_spec},
-            salvaged, notes)
+    return (
+        {**figure_data, "weapons": kept_specs, "ready_weapon": ready_spec},
+        salvaged,
+        notes,
+    )
 
 
 def state_from_json(data: dict) -> GameState:

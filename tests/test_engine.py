@@ -670,9 +670,7 @@ class GrappleAttemptTest(TestCase):
         self.assertEqual(events_of_type(events, "roll"), [])
         self.assertIsNone(attacker.grappling)
         # A refusal is an outcome the player has to be able to read (#14).
-        self.assertIn(
-            "already held", events_of_type(events, "info")[0]["message"]
-        )
+        self.assertIn("already held", events_of_type(events, "info")[0]["message"])
 
     def test_cannot_attempt_while_already_grappling(self):
         state = duel_state()
@@ -684,9 +682,7 @@ class GrappleAttemptTest(TestCase):
         runner.attempt_grapple(attacker)
         self.assertEqual(events_of_type(events, "roll"), [])
         self.assertIsNone(defender.grappled_by)
-        self.assertIn(
-            "already in a hold", events_of_type(events, "info")[0]["message"]
-        )
+        self.assertIn("already in a hold", events_of_type(events, "info")[0]["message"])
 
 
 class GrappleRefusalIsLoggedTest(TestCase):
@@ -1307,9 +1303,7 @@ class InjuryRollPenaltyTest(TestCase):
         runner2 = engine.TurnRunner(
             clean_state, ScriptedRoller([[10]]), clean_events.append
         )
-        runner2.resolve_attack(
-            clean_state.by_id(1), clean_state.by_id(2), ranged=False
-        )
+        runner2.resolve_attack(clean_state.by_id(1), clean_state.by_id(2), ranged=False)
         clean_roll = events_of_type(clean_events, "roll")[0]
         self.assertEqual(
             penalized["payload"]["modifier"], clean_roll["payload"]["modifier"] - 2
@@ -1727,9 +1721,7 @@ class DiceAlwaysOnTheRecordTest(TestCase):
 
     def test_roll_over_checks_read_the_other_way(self):
         events = []
-        runner = engine.TurnRunner(
-            duel_state(), ScriptedRoller([(13,)]), events.append
-        )
+        runner = engine.TurnRunner(duel_state(), ScriptedRoller([(13,)]), events.append)
         runner.roll(
             "1d20",
             purpose="attack",

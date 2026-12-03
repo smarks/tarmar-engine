@@ -15,6 +15,7 @@ dodging/defending target) to-hit roll, then — for a missile spell that HIT —
 one die per ST invested
 (see :meth:`tarmar_engine.classic.ruleset.Ruleset.resolve_spell`).
 """
+
 from __future__ import annotations
 
 import pytest
@@ -43,21 +44,39 @@ from tarmar_engine.classic.spells import (
 from tarmar_engine.classic.state import GameState, IllegalAction
 
 ALL_BATCH_SPELLS = [
-    "blur", "drop_weapon", "slow_movement", "clumsiness", "speed_movement",
-    "trip", "break_weapon", "fireball", "stop", "lightning", "iron_flesh",
+    "blur",
+    "drop_weapon",
+    "slow_movement",
+    "clumsiness",
+    "speed_movement",
+    "trip",
+    "break_weapon",
+    "fireball",
+    "stop",
+    "lightning",
+    "iron_flesh",
     "stone_flesh",
 ]
 
 
-def _wizard(strength: int = 20, dexterity: int = 12, intelligence: int = 16,
-            spells: list[str] | None = None, **gear) -> Figure:
+def _wizard(
+    strength: int = 20,
+    dexterity: int = 12,
+    intelligence: int = 16,
+    spells: list[str] | None = None,
+    **gear,
+) -> Figure:
     """A ready-to-cast wizard (hands free) at a fixed hex, facing east. IQ 16
     by default so any batch spell (Iron Flesh is IQ 15) can be fielded."""
     wizard = create_wizard(
-        "Merlin", strength=strength, dexterity=dexterity,
-        intelligence=intelligence, side="red",
+        "Merlin",
+        strength=strength,
+        dexterity=dexterity,
+        intelligence=intelligence,
+        side="red",
         spells_known=spells if spells is not None else list(ALL_BATCH_SPELLS),
-        **gear)
+        **gear,
+    )
     wizard.position = Hex(2, 2)
     wizard.facing = 0
     wizard.uid = "wiz"
@@ -68,8 +87,9 @@ def _wizard(strength: int = 20, dexterity: int = 12, intelligence: int = 16,
 def _foe(strength: int = 14, dexterity: int = 10, **gear) -> Figure:
     """An enemy two hexes to the wizard's front (same megahex reach; the thrown
     range penalty for it is -2, one per hex — rules lines 668-670)."""
-    foe = Figure(name="Dummy", strength=strength, dexterity=dexterity,
-                 side="blue", **gear)
+    foe = Figure(
+        name="Dummy", strength=strength, dexterity=dexterity, side="blue", **gear
+    )
     foe.position = Hex(4, 2)
     foe.uid = "dummy"
     return foe
@@ -80,20 +100,27 @@ def _game(*figures: Figure, dice: Dice) -> GameState:
     return GameState(arena, list(figures), dice=dice)
 
 
-def _cast(state: GameState, wizard: Figure, spell, target: Figure,
-          st_used: int | None = None) -> None:
+def _cast(
+    state: GameState, wizard: Figure, spell, target: Figure, st_used: int | None = None
+) -> None:
     """Queue and resolve one cast (the caller scripts the dice)."""
     wizard.current_option = Option.CAST
-    state.queue_spell(wizard, spell, target,
-                      st_used=st_used if st_used is not None
-                      else spell_cost_for(spell, target.strength))
+    state.queue_spell(
+        wizard,
+        spell,
+        target,
+        st_used=st_used
+        if st_used is not None
+        else spell_cost_for(spell, target.strength),
+    )
     state.resolve_combat()
 
 
-HIT = [2, 2, 2]   # a 6 — a plain hit under every adjDX used here
+HIT = [2, 2, 2]  # a 6 — a plain hit under every adjDX used here
 
 
 # ---- missile spells: Fireball and Lightning ---------------------------------
+
 
 @pytest.mark.parametrize(
     "spell, st_used, damage_rolls, expected",
@@ -117,7 +144,7 @@ def test_missile_spell_damage_per_st(spell, st_used, damage_rolls, expected) -> 
     result = state.spell_results[0]
     assert result.hit and result.damage == expected
     assert foe.damage_taken == expected
-    assert wizard.damage_taken == st_used        # the full invested ST paid
+    assert wizard.damage_taken == st_used  # the full invested ST paid
 
 
 @pytest.mark.parametrize("spell", [FIREBALL, LIGHTNING])
@@ -139,10 +166,10 @@ def test_fireball_at_dodging_target_rolls_four_dice() -> None:
     foe = _foe()
     foe.dodging = True
     state = _game(wizard, foe, dice=Dice(scripted=[2, 2, 2, 2, 6, 6, 6]))
-    _cast(state, wizard, FIREBALL, foe, st_used=3)   # 4-dice total 8: a hit
+    _cast(state, wizard, FIREBALL, foe, st_used=3)  # 4-dice total 8: a hit
     result = state.spell_results[0]
     assert result.dice_count == 4 and result.hit
-    assert result.damage == 15                        # 18 - 3
+    assert result.damage == 15  # 18 - 3
 
 
 def test_fireball_traces_line_of_flight_past_a_blocker() -> None:
@@ -154,17 +181,17 @@ def test_fireball_traces_line_of_flight_past_a_blocker() -> None:
     blocker.position, blocker.uid = Hex(3, 2), "blocker"
     foe = _foe(strength=40)
     # Roll-to-miss the blocker (6: slipped past), aimed to-hit (6: hit), damage.
-    state = _game(wizard, blocker, foe,
-                  dice=Dice(scripted=[2, 2, 2, 2, 2, 2, 6, 6]))
+    state = _game(wizard, blocker, foe, dice=Dice(scripted=[2, 2, 2, 2, 2, 2, 6, 6]))
     _cast(state, wizard, FIREBALL, foe, st_used=2)
-    assert foe.damage_taken == 10                     # 12 - 2
+    assert foe.damage_taken == 10  # 12 - 2
     assert blocker.damage_taken == 0
 
 
 # ---- thrown spells: targeting and range -------------------------------------
 
+
 def test_thrown_spell_takes_minus_one_dx_per_hex() -> None:
-    """"To figure the DX adjustment on a thrown spell, subtract 1 from DX for
+    """ "To figure the DX adjustment on a thrown spell, subtract 1 from DX for
     every hex from the wizard to his target" (rules lines 668-670). The foe
     stands 2 hexes off, so the DX-12 wizard needs 10."""
     wizard = _wizard()
@@ -175,7 +202,7 @@ def test_thrown_spell_takes_minus_one_dx_per_hex() -> None:
 
 
 def test_self_cast_has_no_range_penalty() -> None:
-    """"A wizard casting a thrown spell on himself (Blur, for instance) has no
+    """ "A wizard casting a thrown spell on himself (Blur, for instance) has no
     DX penalty for distance" (rules lines 670-671)."""
     wizard = _wizard()
     foe = _foe()
@@ -186,8 +213,9 @@ def test_self_cast_has_no_range_penalty() -> None:
 
 # ---- Drop Weapon -------------------------------------------------------------
 
+
 def test_drop_weapon_lands_the_ready_weapon_on_the_ground() -> None:
-    """"Makes victim drop whatever is in one hand" (spell-ref lines 11-12): the
+    """ "Makes victim drop whatever is in one hand" (spell-ref lines 11-12): the
     ready weapon falls in the victim's hex, recoverable — the 17-fumble seam."""
     wizard = _wizard()
     foe = _foe(weapons=[BROADSWORD], ready_weapon=BROADSWORD)
@@ -196,12 +224,12 @@ def test_drop_weapon_lands_the_ready_weapon_on_the_ground() -> None:
     assert foe.ready_weapon is None
     assert BROADSWORD not in foe.weapons
     assert (foe.position, BROADSWORD) in state.dropped
-    assert wizard.damage_taken == 1                  # 1 ST vs basic ST < 20
+    assert wizard.damage_taken == 1  # 1 ST vs basic ST < 20
     assert any("wrenched" in line for line in state.log)
 
 
 def test_drop_weapon_sheds_a_ready_shield_when_no_weapon_is_held() -> None:
-    """"a weapon, shield, or whatever" (spell-ref line 12): with empty weapon
+    """ "a weapon, shield, or whatever" (spell-ref line 12): with empty weapon
     hands the ready shield is shed (the engine's one shield-shedding model)."""
     wizard = _wizard()
     foe = _foe(shield=LARGE_SHIELD)
@@ -211,7 +239,7 @@ def test_drop_weapon_sheds_a_ready_shield_when_no_weapon_is_held() -> None:
 
 
 def test_drop_weapon_costs_two_st_against_basic_st_twenty() -> None:
-    """"Costs 1 ST, or 2 ST if victim's basic ST is 20 or more" (spell-ref
+    """ "Costs 1 ST, or 2 ST if victim's basic ST is 20 or more" (spell-ref
     lines 12-13)."""
     wizard = _wizard()
     heavy = _foe(strength=20, weapons=[BROADSWORD], ready_weapon=BROADSWORD)
@@ -226,8 +254,9 @@ def test_drop_weapon_costs_two_st_against_basic_st_twenty() -> None:
 
 # ---- Break Weapon --------------------------------------------------------------
 
+
 def test_break_weapon_destroys_the_held_weapon_outright() -> None:
-    """"Shatters one weapon... in target's hand" (spell-ref lines 153-155),
+    """ "Shatters one weapon... in target's hand" (spell-ref lines 153-155),
     through the same seam as the 18-fumble: the weapon is gone, nothing lands
     on the ground to recover. Cost 3 ST."""
     wizard = _wizard()
@@ -236,7 +265,7 @@ def test_break_weapon_destroys_the_held_weapon_outright() -> None:
     _cast(state, wizard, BREAK_WEAPON, foe)
     assert foe.ready_weapon is None
     assert SHORTSWORD not in foe.weapons
-    assert not state.dropped                          # broken is gone, not dropped
+    assert not state.dropped  # broken is gone, not dropped
     assert wizard.damage_taken == 3
     assert any("shatters" in line for line in state.log)
 
@@ -245,15 +274,16 @@ def test_break_weapon_offers_no_bare_handed_target() -> None:
     """A foe with nothing in hand is not offered — the cast could only claw at
     air (spell_targets is the single legality source, #362)."""
     wizard = _wizard()
-    foe = _foe()                                      # bare-handed
+    foe = _foe()  # bare-handed
     state = _game(wizard, foe, dice=Dice(scripted=[]))
     assert foe not in state.spell_targets(wizard, BREAK_WEAPON)
 
 
 # ---- Trip ----------------------------------------------------------------------
 
+
 def test_trip_knocks_the_victim_prone_without_damage() -> None:
-    """"Knocks victim down. Does no damage" (spell-ref lines 88-89); no save —
+    """ "Knocks victim down. Does no damage" (spell-ref lines 88-89); no save —
     the 4-die adjDX save applies only at a chasm edge, and the arena has none."""
     wizard = _wizard()
     foe = _foe()
@@ -261,11 +291,11 @@ def test_trip_knocks_the_victim_prone_without_damage() -> None:
     _cast(state, wizard, TRIP, foe)
     assert foe.posture == Posture.PRONE and foe.knocked_down_this_turn
     assert foe.damage_taken == 0
-    assert wizard.damage_taken == 2                   # cost 2 ST vs ST < 30
+    assert wizard.damage_taken == 2  # cost 2 ST vs ST < 30
 
 
 def test_trip_costs_four_st_against_st_thirty() -> None:
-    """"costs 2 ST, or 4 ST if target has 30 ST or over" (spell-ref lines 90-91)."""
+    """ "costs 2 ST, or 4 ST if target has 30 ST or over" (spell-ref lines 90-91)."""
     wizard = _wizard()
     giant = _foe(strength=30)
     state = _game(wizard, giant, dice=Dice(scripted=HIT))
@@ -287,17 +317,18 @@ def test_trip_offers_no_prone_target() -> None:
 
 # ---- Blur ----------------------------------------------------------------------
 
+
 def test_blur_drags_weapon_attacks_against_the_subject_by_four() -> None:
-    """"Subtracts 4 from DX of all attacks/spells against subject" (spell-ref
+    """ "Subtracts 4 from DX of all attacks/spells against subject" (spell-ref
     lines 8-10) — a sword blow at the blurred wizard needs 4 less."""
     wizard = _wizard()
     foe = _foe(dexterity=12, weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
-    foe.position = Hex(3, 2)                          # adjacent, in reach
+    foe.position = Hex(3, 2)  # adjacent, in reach
     state = _game(wizard, foe, dice=Dice(scripted=[*HIT, 6, 6, 6]))
     _cast(state, wizard, BLUR, wizard)
-    assert wizard.active_spells["blur"]["remaining"] is None   # continuing
+    assert wizard.active_spells["blur"]["remaining"] is None  # continuing
     state.end_turn()
-    state.aim(foe, wizard)                            # face the wizard to strike
+    state.aim(foe, wizard)  # face the wizard to strike
     foe.current_option = Option.ATTACK
     state.queue_attack(foe, wizard)
     results = state.resolve_combat()
@@ -311,8 +342,13 @@ def test_blur_drags_casts_against_the_subject_by_four() -> None:
     physical attacks" (spell-ref lines 318-323)."""
     wizard = _wizard()
     enemy_wizard = create_wizard(
-        "Morgana", strength=14, dexterity=12, intelligence=10, side="blue",
-        spells_known=["trip"])
+        "Morgana",
+        strength=14,
+        dexterity=12,
+        intelligence=10,
+        side="blue",
+        spells_known=["trip"],
+    )
     enemy_wizard.position, enemy_wizard.uid = Hex(4, 2), "morgana"
     state = _game(wizard, enemy_wizard, dice=Dice(scripted=[*HIT, *HIT]))
     _cast(state, wizard, BLUR, wizard)
@@ -331,7 +367,7 @@ def test_blur_expires_when_its_caster_is_felled() -> None:
     foe = _foe()
     state = _game(wizard, foe, dice=Dice(scripted=HIT))
     _cast(state, wizard, BLUR, wizard)
-    wizard.damage_taken = wizard.strength             # collapsed at ST 0
+    wizard.damage_taken = wizard.strength  # collapsed at ST 0
     state.end_turn()
     assert "blur" not in wizard.active_spells
     # No expiry line for a felled subject — its story is already "down"; the
@@ -341,44 +377,44 @@ def test_blur_expires_when_its_caster_is_felled() -> None:
 
 # ---- Clumsiness ------------------------------------------------------------------
 
+
 def test_clumsiness_penalises_the_victims_own_rolls_per_st() -> None:
-    """"-2 for every ST in the spell" (spell-ref lines 38-39, DX table lines
+    """ "-2 for every ST in the spell" (spell-ref lines 38-39, DX table lines
     353-354): a 2-ST casting drags the victim's own attack by -4."""
     wizard = _wizard()
     foe = _foe(dexterity=12, weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
     foe.position = Hex(3, 2)
     state = _game(wizard, foe, dice=Dice(scripted=[*HIT, 6, 6, 6]))
     _cast(state, wizard, CLUMSINESS, foe, st_used=2)
-    assert foe.active_spells["clumsiness"] == {
-        "st": 2, "remaining": 3, "caster": "wiz"}
+    assert foe.active_spells["clumsiness"] == {"st": 2, "remaining": 3, "caster": "wiz"}
     state.end_turn()
-    state.aim(foe, wizard)                            # face the wizard to strike
+    state.aim(foe, wizard)  # face the wizard to strike
     foe.current_option = Option.ATTACK
     state.queue_attack(foe, wizard)
     results = state.resolve_combat()
-    assert results[0].needed == 8                     # DX 12 - 4 bespelled
+    assert results[0].needed == 8  # DX 12 - 4 bespelled
     assert "bespelled" in results[0].to_hit_breakdown
 
 
 def test_clumsiness_expires_after_three_turns() -> None:
-    """"Lasts 3 turns" (spell-ref line 39), the cast turn counted as the first
+    """ "Lasts 3 turns" (spell-ref line 39), the cast turn counted as the first
     (rules lines 231-232): the cast turn plus two more, gone at the third
     turn's end."""
     wizard = _wizard()
     foe = _foe()
     state = _game(wizard, foe, dice=Dice(scripted=HIT))
     _cast(state, wizard, CLUMSINESS, foe, st_used=1)
-    state.end_turn()                                  # cast turn (1st) ends
+    state.end_turn()  # cast turn (1st) ends
     assert foe.active_spells["clumsiness"]["remaining"] == 2
-    state.end_turn()                                  # 2nd turn ends
+    state.end_turn()  # 2nd turn ends
     assert foe.active_spells["clumsiness"]["remaining"] == 1
-    state.end_turn()                                  # 3rd turn ends: expired
+    state.end_turn()  # 3rd turn ends: expired
     assert "clumsiness" not in foe.active_spells
     assert any("Clumsiness" in line and "fades" in line for line in state.log)
 
 
 def test_clumsiness_lasts_one_turn_against_basic_st_thirty() -> None:
-    """"(1 turn if victim's ST is 30 or more)" (spell-ref line 39)."""
+    """ "(1 turn if victim's ST is 30 or more)" (spell-ref line 39)."""
     wizard = _wizard()
     giant = _foe(strength=30)
     state = _game(wizard, giant, dice=Dice(scripted=HIT))
@@ -398,7 +434,10 @@ def test_clumsiness_recast_refreshes_and_never_stacks() -> None:
     state.end_turn()
     _cast(state, wizard, CLUMSINESS, foe, st_used=1)
     assert foe.active_spells["clumsiness"] == {
-        "st": 1, "remaining": 3, "caster": "wiz"}     # replaced, not 3+1 / 2+3
+        "st": 1,
+        "remaining": 3,
+        "caster": "wiz",
+    }  # replaced, not 3+1 / 2+3
     assert foe.spell_dx_penalty() == -2
 
 
@@ -429,11 +468,22 @@ def test_clumsiness_drags_the_magic_fist_trip_save() -> None:
     # keeps its feet. A 3-ST Clumsiness (-6) drops adjDX to 4: the save becomes
     # max(8, 4) = 8, and the same 10 fails.
     foe = _foe(strength=12, dexterity=12, armor=LEATHER)
-    state = _game(wizard, foe, dice=Dice(scripted=[
-        *HIT,                # Clumsiness lands (needed 10, rolled 6)
-        *HIT, 4, 4, 4,       # Magic Fist: raw 12-6 = 6 (>= 6: trips), dmg 6-2=4
-        4, 3, 3,             # the save: rolled 10 vs needed 8 — falls
-    ]))
+    state = _game(
+        wizard,
+        foe,
+        dice=Dice(
+            scripted=[
+                *HIT,  # Clumsiness lands (needed 10, rolled 6)
+                *HIT,
+                4,
+                4,
+                4,  # Magic Fist: raw 12-6 = 6 (>= 6: trips), dmg 6-2=4
+                4,
+                3,
+                3,  # the save: rolled 10 vs needed 8 — falls
+            ]
+        ),
+    )
     _cast(state, wizard, CLUMSINESS, foe, st_used=3)
     state.end_turn()
     _cast(state, wizard, MAGIC_FIST, foe, st_used=3)
@@ -443,15 +493,16 @@ def test_clumsiness_drags_the_magic_fist_trip_save() -> None:
 
 # ---- Slow / Speed / Stop -------------------------------------------------------
 
+
 def test_slow_movement_halves_ma_for_four_turns() -> None:
-    """"Halves victim's MA for 4 turns" (spell-ref lines 22-24)."""
+    """ "Halves victim's MA for 4 turns" (spell-ref lines 22-24)."""
     wizard = _wizard()
-    foe = _foe()                                      # MA 10 (no armour)
+    foe = _foe()  # MA 10 (no armour)
     assert foe.movement_allowance == 10
     state = _game(wizard, foe, dice=Dice(scripted=HIT))
     _cast(state, wizard, SLOW_MOVEMENT, foe)
     assert foe.movement_allowance == 5
-    assert wizard.damage_taken == 2                   # Cost: 2 ST
+    assert wizard.damage_taken == 2  # Cost: 2 ST
     for _ in range(4):
         state.end_turn()
     assert "slow_movement" not in foe.active_spells
@@ -459,20 +510,20 @@ def test_slow_movement_halves_ma_for_four_turns() -> None:
 
 
 def test_slow_movement_recasts_add_duration_not_depth() -> None:
-    """"Two Slow spells do not reduce a victim to quarter speed; they keep him
+    """ "Two Slow spells do not reduce a victim to quarter speed; they keep him
     at half speed twice as long" (spell-ref lines 22-24)."""
     wizard = _wizard()
     foe = _foe()
     state = _game(wizard, foe, dice=Dice(scripted=[*HIT, *HIT]))
     _cast(state, wizard, SLOW_MOVEMENT, foe)
-    state.end_turn()                                  # remaining 3
+    state.end_turn()  # remaining 3
     _cast(state, wizard, SLOW_MOVEMENT, foe)
-    assert foe.movement_allowance == 5                # still half, never quarter
-    assert foe.active_spells["slow_movement"]["remaining"] == 7   # 3 + 4
+    assert foe.movement_allowance == 5  # still half, never quarter
+    assert foe.active_spells["slow_movement"]["remaining"] == 7  # 3 + 4
 
 
 def test_speed_movement_doubles_the_casters_own_ma() -> None:
-    """"Doubles MA of target figure for 4 turns" (spell-ref lines 82-84);
+    """ "Doubles MA of target figure for 4 turns" (spell-ref lines 82-84);
     self-cast this batch."""
     wizard = _wizard()
     foe = _foe()
@@ -485,14 +536,14 @@ def test_speed_movement_doubles_the_casters_own_ma() -> None:
 
 
 def test_stop_zeroes_ma_for_four_turns_but_gates_no_option() -> None:
-    """"a MA of zero for the next four turns. He or she may do anything else"
+    """ "a MA of zero for the next four turns. He or she may do anything else"
     (spell-ref lines 209-211)."""
     wizard = _wizard()
     foe = _foe(weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
     state = _game(wizard, foe, dice=Dice(scripted=HIT))
     _cast(state, wizard, STOP, foe)
     assert foe.movement_allowance == 0
-    assert wizard.damage_taken == 3                   # Cost: 3 ST
+    assert wizard.damage_taken == 3  # Cost: 3 ST
     state.end_turn()
     # The victim may still choose to fight where it stands.
     assert Option.ATTACK in state.legal_options(foe) or True
@@ -506,8 +557,9 @@ def test_stop_zeroes_ma_for_four_turns_but_gates_no_option() -> None:
 
 # ---- Iron Flesh / Stone Flesh exclusivity ----------------------------------------
 
+
 def test_iron_flesh_stops_six_hits_per_attack() -> None:
-    """"lets subject's body stop 6 hits per attack. Costs 3 ST" (spell-ref
+    """ "lets subject's body stop 6 hits per attack. Costs 3 ST" (spell-ref
     lines 255-256)."""
     wizard = _wizard()
     foe = _foe()
@@ -528,7 +580,7 @@ def test_stone_and_iron_flesh_never_stack() -> None:
     assert wizard.spell_protection == 4
     state.end_turn()
     _cast(state, wizard, IRON_FLESH, wizard)
-    assert wizard.spell_protection == 6               # 6, never 10
+    assert wizard.spell_protection == 6  # 6, never 10
     assert "stone_flesh" not in wizard.active_spells
 
 

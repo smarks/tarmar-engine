@@ -81,9 +81,7 @@ class OptionCatalog:
         """The menu for a standing figure: context match plus ANY."""
         wanted = ENGAGED if engaged else DISENGAGED
         return [
-            key
-            for key, spec in self._specs.items()
-            if spec.context in (wanted, ANY)
+            key for key, spec in self._specs.items() if spec.context in (wanted, ANY)
         ]
 
 
@@ -143,8 +141,7 @@ def tarmar_catalog() -> OptionCatalog:
         for letter, name in actions.ENGAGED_OPTIONS.items()
     ]
     specs += [
-        _tarmar_spec(letter, name, HTH)
-        for letter, name in actions.HTH_OPTIONS.items()
+        _tarmar_spec(letter, name, HTH) for letter, name in actions.HTH_OPTIONS.items()
     ]
     return OptionCatalog(specs)
 

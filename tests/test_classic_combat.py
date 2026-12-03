@@ -3,6 +3,7 @@
 Ported verbatim from melee's ``engine/tests/test_combat.py`` (imports adapted
 to ``tarmar_engine.classic``; expectations untouched).
 """
+
 from __future__ import annotations
 
 from hexarena.dice import Dice
@@ -43,9 +44,16 @@ def test_roll_of_three_is_triple_damage_auto_hit() -> None:
 
 def test_roll_of_five_always_hits_even_over_dx() -> None:
     from tarmar_engine.classic.figure import Figure
+
     # adjDX 4 (clumsy); a total of 5 exceeds it but still auto-hits (p.10).
-    clumsy = Figure("A", strength=12, dexterity=4, side="a",
-                    weapons=[SHORTSWORD], ready_weapon=SHORTSWORD)
+    clumsy = Figure(
+        "A",
+        strength=12,
+        dexterity=4,
+        side="a",
+        weapons=[SHORTSWORD],
+        ready_weapon=SHORTSWORD,
+    )
     assert clumsy.base_adj_dx == 4
     dice = Dice(scripted=[1, 1, 3, 3, 3])  # to-hit total 5, damage 2d (3,3)
     result = RULES.resolve_attack(dice, clumsy, _target(), zone=FRONT)
@@ -100,6 +108,7 @@ def test_four_dice_against_dodging_target() -> None:
 def test_roll_damage_floors_at_zero_and_applies_the_multiplier() -> None:
     from tarmar_engine.classic.combat import roll_damage
     from tarmar_engine.classic.data import DamageDice
+
     # 1d-4 rolling a 1 -> max(0, -3) -> 0, even when doubled
     assert roll_damage(Dice(scripted=[1]), DamageDice(1, -4), 2) == 0
     # 2d-1 rolling 3,3 -> 5, doubled -> 10
@@ -109,5 +118,6 @@ def test_roll_damage_floors_at_zero_and_applies_the_multiplier() -> None:
 def test_roll_damage_extra_dice_are_inside_the_multiplier() -> None:
     from tarmar_engine.classic.combat import roll_damage
     from tarmar_engine.classic.data import DamageDice
+
     # 1d+0 (rolls 4) + one extra die (rolls 2) -> 6, doubled -> 12
     assert roll_damage(Dice(scripted=[4, 2]), DamageDice(1, 0), 2, extra_dice=1) == 12
