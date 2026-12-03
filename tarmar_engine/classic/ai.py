@@ -18,7 +18,7 @@ above all it **manoeuvres** rather than standing and holding (melee #210):
       - *Loaded* — **move-and-fire**: it steps up to one hex toward the target
         while it shoots (a missile attack allows a 1-hex step, p.16).
       - *Reloading / no shot* — it **advances at a full run** toward the
-        target. Only a boxed-in figure holds, turned to face the foe.
+        target. Only a boxed-in figure holds.
   * **Melee weapon:** charge into contact when it can reach an enemy this
     turn, else close the distance at a full run.
   * **Targeting** — focus-fire: it manoeuvres toward, and attacks, the enemy
@@ -84,9 +84,8 @@ class Plan:
     A plan is exactly the arguments :meth:`GameState.move` would have been
     called with, plus the foe the manoeuvre is *about* (``target_uid``), which
     the decision layer needs to name the candidate it shows a player.
-    ``Option.DO_NOTHING`` is the held no-op, :meth:`GameState.set_do_nothing`'s
-    move; with a ``facing`` it is the boxed-in figure's turn to face its foe
-    (:func:`_advance_or_hold`, tarmar-engine #73).
+    ``Option.DO_NOTHING`` is the held no-op and goes through
+    :meth:`GameState.set_do_nothing` instead, so a hold never turns.
     """
 
     option: Option
@@ -102,9 +101,13 @@ def apply(state: GameState, figure: Figure, plan: Plan) -> None:
     Raises whatever the verbs raise: a plan is built from the engine's own
     legality (:meth:`GameState.legal_options` / :meth:`GameState.reach_for`),
     so a rejection here is a bug worth surfacing rather than swallowing.
-    A DO NOTHING is the same call (:meth:`GameState.set_do_nothing` is
-    ``move`` with nothing else), so a hold's ``facing`` is applied too.
+    A DO NOTHING is :meth:`GameState.set_do_nothing`, whatever facing the plan
+    carries: a hold keeps the figure's facing, whoever chose it
+    (tarmar-engine #73).
     """
+    if plan.option == Option.DO_NOTHING:
+        state.set_do_nothing(figure)
+        return
     state.move(
         figure,
         plan.option,
@@ -316,31 +319,28 @@ def _closing_move(state: GameState, figure: Figure, target: Figure, option: Opti
     return dest, reach.path_to(dest)
 
 
-def _advance_or_hold(
-    state: GameState, figure: Figure, target: Figure, facing: int | None
-) -> Plan:
-    """MOVE toward ``target`` when a move closes on it, else hold facing it.
+def _advance_or_hold(state: GameState, figure: Figure, target: Figure) -> Plan:
+    """MOVE toward ``target`` when a move closes on it, else hold.
 
     The one fallback for a free figure with nothing better to do than close:
     the reachable hex that most reduces the distance (:func:`_closing_move`),
-    or, boxed in or already as near as a move gets it, DO NOTHING turned to
-    ``facing``. Never a MOVE that stands still: the menu leaves that row out
-    (tarmar-engine #73), so the AI's pick stays one the menu offers, and the
-    turn to face the foe is kept.
+    or, boxed in or already as near as a move gets it, DO NOTHING. Never a
+    MOVE that stands still: the menu leaves that row out (tarmar-engine #73),
+    so the AI's pick stays one the menu offers. The hold does not turn the
+    figure: a hold enacted from the menu is the same row whoever picked it,
+    and a person's hold keeps its facing.
 
     Args:
         state: The game.
         figure: The free figure choosing.
         target: The foe it manoeuvres toward.
-        facing: Its turn-in-place facing toward ``target``
-            (:func:`_turn_in_place_facing`), ``None`` when it cannot turn.
 
     Returns:
-        The MOVE along the closing path, or the held turn to face.
+        The MOVE along the closing path, or the hold.
     """
     advance = _closing_move(state, figure, target, Option.MOVE)
     if advance is None:
-        return Plan(Option.DO_NOTHING, facing=facing, target_uid=target.uid)
+        return Plan(Option.DO_NOTHING, target_uid=target.uid)
     destination, path = advance
     return Plan(
         Option.MOVE,
@@ -410,7 +410,7 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
         return Plan(Option.READY_WEAPON, facing=facing,
                     ready=max(figure.weapons, key=_weapon_power).name,
                     target_uid=target.uid)
-    return _advance_or_hold(state, figure, target, facing)
+    return _advance_or_hold(state, figure, target)
 
 
 def _fight_without_missiles(state: GameState, figure: Figure, target: Figure) -> Plan:
@@ -433,7 +433,7 @@ def _fight_without_missiles(state: GameState, figure: Figure, target: Figure) ->
         return Plan(option, facing=facing, ready=melee.name, target_uid=target.uid)
     if state.engaged(figure):
         return Plan(Option.DO_NOTHING, target_uid=target.uid)
-    return _advance_or_hold(state, figure, target, facing)
+    return _advance_or_hold(state, figure, target)
 
 
 def plan(state: GameState, figure: Figure) -> Plan | None:
@@ -543,8 +543,8 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
                         target_uid=target.uid)
         # Reloading (a crossbow) or no shot worth taking: ADVANCE at a full run
         # toward the target instead of holding — the weapon reloads on its own
-        # while it moves (p.16). Only a boxed-in figure holds, facing the foe.
-        return _advance_or_hold(state, figure, target, turn_facing)
+        # while it moves (p.16). Only a boxed-in figure holds.
+        return _advance_or_hold(state, figure, target)
 
     # Melee: charge into contact if reachable this turn, else close distance.
     charge = state.reach_for(figure, Option.CHARGE_ATTACK)
@@ -558,7 +558,7 @@ def plan(state: GameState, figure: Figure) -> Plan | None:
                     target_uid=target.uid,
                     facing=_travel_facing(layout, figure, dest, target))
 
-    return _advance_or_hold(state, figure, target, turn_facing)
+    return _advance_or_hold(state, figure, target)
 
 
 def take_action(state: GameState, figure: Figure) -> None:

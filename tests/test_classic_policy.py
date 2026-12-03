@@ -462,24 +462,34 @@ class TestMoveRows:
         assert Option.MOVE.value not in letters
         assert Option.HALF_MOVE.value not in letters
 
-    def test_the_caged_ai_holds_facing_its_foe_from_the_menu(self) -> None:
+    def test_the_caged_ai_holds_from_the_menu(self) -> None:
         # The AI's own fallback was a MOVE that stood still; it is now the
-        # hold the menu offers, still turned to face the foe.
-        game, red, blue = _caged_duel()
+        # hold the menu offers, on the menu once, and enacting it is the same
+        # as the AI's own take_action.
+        game, red, _blue = _caged_duel()
         decision = policy.choose_option(game, red)
         assert decision.chosen.letter == Option.DO_NOTHING.value
         assert [candidate.letter for candidate in decision.candidates].count(
             Option.DO_NOTHING.value) == 1
-        position = red.position
+        driven, driven_red, _ = _caged_duel()
+        ai.take_action(driven, driven_red)
         policy.enact(game, red, decision.chosen)
-        assert red.position == position
-        assert red.facing == 3                      # turned toward Blue
+        assert red.current_option == driven_red.current_option == Option.DO_NOTHING
+        assert (red.position, red.facing) == (driven_red.position, driven_red.facing)
 
-    def test_a_hold_a_person_picks_keeps_its_facing(self) -> None:
-        # Only the AI's own hold turns; a person's hold is as it always was.
-        game, red, _blue = _duel(gap=4)
-        red.facing = 0
-        hold = _offered(game, red)[Option.DO_NOTHING.value]
-        assert policy.choose_option(game, red).chosen.letter != hold.letter
+    @pytest.mark.parametrize(
+        ("board", "ai_holds"), [(_caged_duel, True), (lambda: _duel(gap=4), False)]
+    )
+    def test_a_hold_a_person_picks_keeps_its_facing(self, board, ai_holds) -> None:
+        # Whether or not the AI would hold here, a person's DO NOTHING never
+        # turns the figure: it may not hinge on the AI's hidden plan (#73).
+        game, red, _blue = board()
+        red.facing = 0                              # its back to Blue
+        decision = policy.choose_option(game, red)
+        assert (decision.chosen.letter == Option.DO_NOTHING.value) is ai_holds
+        # The row as the person is shown it: the AI's own entry when it holds.
+        hold = next(candidate for candidate in decision.candidates
+                    if candidate.letter == Option.DO_NOTHING.value)
+        position = red.position
         policy.enact(game, red, hold)
-        assert red.facing == 0
+        assert (red.position, red.facing) == (position, 0)

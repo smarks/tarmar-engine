@@ -284,10 +284,6 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
                 game.arena.layout, figure, destination, target)
             return ai.Plan(option, path=list(path or []), target_uid=target.uid,
                            facing=travel_facing)
-    if option == Option.DO_NOTHING:
-        # A hold a person picks keeps its facing; only the AI's own hold turns
-        # to face the foe, re-derived above (ai._advance_or_hold, #73).
-        return ai.Plan(option, target_uid=target.uid)
     return ai.Plan(option, facing=facing, target_uid=target.uid)
 
 
