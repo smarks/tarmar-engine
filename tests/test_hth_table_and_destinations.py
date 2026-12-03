@@ -745,8 +745,8 @@ class HthBreakAwayTest(TestCase):
         )
         self.assertIn(
             "so the rate stands: 0.220. But the fight in close would last "
-            "126.582 turns, past 40, and Figure has a weapon worth 2 of its "
-            "strikes or more a turn, so breaking away is put just above its "
+            "126.582 turns, past 40, and Figure has a weapon worth twice its "
+            "strike or more a turn, so breaking away is put just above its "
             "strike: 0.316 + 0.050 = 0.366",
             decision.chosen.rationale,
         )
@@ -1154,17 +1154,39 @@ class HthBreakAwayTest(TestCase):
 
     def test_the_win_margin_is_named_in_words(self):
         """The share of the turns a figure stands that it must fell its
-        partner in, as the rationale says it: half, a third, a quarter, and a
-        percentage for a margin with no word."""
+        partner in, as the rationale says it: all, half, a third, a quarter,
+        and a percentage to three figures for a margin with no word."""
         whole = "the turns it stands"
         for divisor, said in (
+            (1.0, "all the turns it stands"),
             (2.0, "half the turns it stands"),
             (3.0, "a third of the turns it stands"),
             (4.0, "a quarter of the turns it stands"),
             (2.5, "40% of the turns it stands"),
+            (6.0, "16.7% of the turns it stands"),
+            (8.0, "12.5% of the turns it stands"),
         ):
             with self.subTest(divisor=divisor):
                 self.assertEqual(policy._share_text(divisor, whole), said)
+
+    def test_a_win_margin_of_no_share_is_refused_by_name(self):
+        for divisor in (0.0, -2.0):
+            with self.subTest(divisor=divisor):
+                with self.assertRaisesRegex(ValueError, "BREAK_AWAY_WIN_MARGIN"):
+                    policy._share_text(divisor, "the turns it stands")
+
+    def test_the_better_weapon_factor_is_named_in_words(self):
+        """How many times its strike in close a weapon must be worth, as the
+        stall rationale says it: twice, three times, and the number for a
+        factor with no word."""
+        for factor, said in (
+            (1.0, "as much as its strike"),
+            (2.0, "twice its strike"),
+            (3.0, "three times its strike"),
+            (2.5, "2.5 times its strike"),
+        ):
+            with self.subTest(factor=factor):
+                self.assertEqual(policy._multiple_text(factor, "its strike"), said)
 
     def test_a_partners_plays_name_the_partner(self):
         """Once free, a partner's plays are its own, said as "Archer plays",

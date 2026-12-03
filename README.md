@@ -1389,7 +1389,14 @@ no choice and no event.
 - **The win margin in words.** A figure held to the fight in close "does not
   fell Archer within half the turns it stands", where it said "within 1 / 2
   of the turns it stands". The share is named from `BREAK_AWAY_WIN_MARGIN`:
-  half, a third or a quarter, and a percentage for any other margin.
+  half, a third or a quarter, all for a margin of 1, and a percentage to
+  three figures for any other ("12.5%"); a margin of 0 or less is refused
+  with a ValueError naming the constant.
+- **The better weapon in words.** A fight in close that stalls is left by a
+  figure that "has a weapon worth twice its strike or more a turn", where it
+  said "worth 2 of its strikes", which read as a count of strikes. The
+  multiple is named from `BREAK_AWAY_BETTER_WEAPON_FACTOR`: twice, three
+  times, or the number for any other factor ("2.5 times its strike").
 
 ## What it sits on
 

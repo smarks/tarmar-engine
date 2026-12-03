@@ -1607,15 +1607,41 @@ def _amount_text(damage: float) -> str:
 
 #: A share of a whole, as a rationale names it in words: one over the key.
 #: A divisor with no entry is printed as a percentage (:func:`_share_text`).
-SHARE_WORDS: dict[float, str] = {2: "half", 3: "a third of", 4: "a quarter of"}
+SHARE_WORDS: dict[float, str] = {
+    1: "all",
+    2: "half",
+    3: "a third of",
+    4: "a quarter of",
+}
+#: A multiple of a thing, as a rationale names it in words: the key times it.
+#: A factor with no entry is printed as a number (:func:`_multiple_text`).
+MULTIPLE_WORDS: dict[float, str] = {1: "as much as", 2: "twice", 3: "three times"}
 
 
 def _share_text(divisor: float, whole: str) -> str:
-    """One ``divisor``-th of ``whole`` in words: "half the turns it stands"
-    for 2, "a third of the turns it stands" for 3, or "40% of the turns it
-    stands" for a divisor :data:`SHARE_WORDS` does not name."""
-    words = SHARE_WORDS.get(divisor, f"{1 / divisor:.0%} of")
+    """The share :data:`BREAK_AWAY_WIN_MARGIN` names, one ``divisor``-th of
+    ``whole``, in words: "all the turns it stands" for 1, "half the turns
+    it stands" for 2, "a third of the turns it stands" for 3, or "12.5% of
+    the turns it stands" for a divisor :data:`SHARE_WORDS` does not name.
+
+    Raises:
+        ValueError: for a divisor of 0 or less, which names no share.
+    """
+    if divisor <= 0:
+        raise ValueError(
+            f"BREAK_AWAY_WIN_MARGIN must be above 0 to name a share of the "
+            f"turns a figure stands, not {divisor:g}"
+        )
+    words = SHARE_WORDS.get(divisor, f"{100 / divisor:.3g}% of")
     return f"{words} {whole}"
+
+
+def _multiple_text(factor: float, thing: str) -> str:
+    """``factor`` times ``thing`` in words: "twice its strike" for 2, "three
+    times its strike" for 3, or "2.5 times its strike" for a factor
+    :data:`MULTIPLE_WORDS` does not name."""
+    words = MULTIPLE_WORDS.get(factor, f"{factor:g} times")
+    return f"{words} {thing}"
 
 
 def _falls_text(name: str, fatigue: int, turns: float) -> str:
@@ -2243,8 +2269,8 @@ class _BreakAwayForecast:
         return (
             f"{text}. But the fight in close {lasts}, past "
             f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a weapon worth "
-            f"{BREAK_AWAY_BETTER_WEAPON_FACTOR:g} of its strikes or more a turn, "
-            f"so breaking away is put just above its strike: "
+            f"{_multiple_text(BREAK_AWAY_BETTER_WEAPON_FACTOR, 'its strike')} or more "
+            "a turn, so breaking away is put just above its strike: "
             f"{score_text(self.strike_in_close)} + "
             f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
         )
