@@ -2216,8 +2216,8 @@ class _BreakAwayForecast:
         return (
             f"{text}. But the fight in close {lasts}, past "
             f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a weapon worth "
-            f"{BREAK_AWAY_BETTER_WEAPON_FACTOR:g} strikes or more a blow, so "
-            f"breaking away is put just above its strike: "
+            f"{BREAK_AWAY_BETTER_WEAPON_FACTOR:g} of its strikes or more a turn, "
+            f"so breaking away is put just above its strike: "
             f"{score_text(self.strike_in_close)} + "
             f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
         )
@@ -2405,10 +2405,10 @@ def _hth_disengage_candidate(
 
     And whatever the forecast makes of it, a fight in close that would last
     past :data:`BREAK_AWAY_STALL_TURNS` is left by a figure that has a weapon
-    worth getting free for (:func:`_has_a_better_weapon_to_free`: one blow
-    or shot of it forecasts :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` strikes
-    in close or more) and lives to get free: breaking away then scores no
-    less than
+    worth getting free for (:func:`_has_a_better_weapon_to_free`: its blows
+    forecast, a turn, :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` strikes in
+    close or more, a missile weapon's shots at the rate it keeps them up)
+    and lives to get free: breaking away then scores no less than
     :data:`BREAK_AWAY_STALL_EDGE` above its strike. An armed figure punching
     for dozens of turns is the defect #64 names, and where a safe win by it
     and a fight worth watching disagree, the fight worth watching governs.

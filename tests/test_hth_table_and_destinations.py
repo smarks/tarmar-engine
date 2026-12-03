@@ -745,9 +745,9 @@ class HthBreakAwayTest(TestCase):
         )
         self.assertIn(
             "so the rate stands: 0.220. But the fight in close would last "
-            "126.582 turns, past 40, and Figure has a weapon worth 2 strikes or "
-            "more a blow, so breaking away is put just above its strike: 0.316 "
-            "+ 0.050 = 0.366",
+            "126.582 turns, past 40, and Figure has a weapon worth 2 of its "
+            "strikes or more a turn, so breaking away is put just above its "
+            "strike: 0.316 + 0.050 = 0.366",
             decision.chosen.rationale,
         )
         longest_run, most_turns = armed_strike_runs(
