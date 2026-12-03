@@ -17,6 +17,11 @@ from .test_engine import SeededStubRoller
 #: The ground covered, added to every movement line after the fixtures were
 #: recorded (tarmar-engine #37): ", ending 3 hex(es) from its start".
 NET_DISTANCE_SUFFIX = re.compile(r", ending \d+ hex\(es\) from its start$")
+#: The bleeding status named the human who runs the game "GM" until #198
+#: renamed it "Game Master"; the fixtures keep the wording they were recorded
+#: with, and the old wording reads as the new.
+BLEEDING_WORDING_BEFORE_198 = "GM-adjudicated"
+BLEEDING_WORDING = "for the Game Master to adjudicate"
 
 
 def _comparable(event: dict) -> dict:
@@ -31,7 +36,15 @@ def _comparable(event: dict) -> dict:
     A movement line gained the ground it covered (#37), in its message and
     as the payload's ``net_hexes``. Both are additive and are set aside; the
     steps taken and the hexes moved from and to must not move.
+
+    A bleeding status recorded before #198 says "GM-adjudicated"; it is read
+    as the "Game Master" wording the engine now logs.
     """
+    if event["event_type"] == "status":
+        message = event["message"].replace(
+            BLEEDING_WORDING_BEFORE_198, BLEEDING_WORDING
+        )
+        return event | {"message": message}
     if event["event_type"] == "movement":
         payload = {
             key: value for key, value in event["payload"].items() if key != "net_hexes"
@@ -122,6 +135,36 @@ PREFIX_GUARDS: dict[tuple[str, int], tuple[int, str, str]] = {
     # blow the armour had stopped entirely.
     ("armoured", 7): (194, "#813", "armour stopping whole blows; pushes on damage"),
 }
+
+
+class ComparableTest(TestCase):
+    RECORDED_BEFORE_198 = (
+        "Aldo is bleeding (severe critical; GM-adjudicated, not ticked by the engine)"
+    )
+
+    def status(self, message: str) -> dict:
+        return {
+            "turn": 1,
+            "phase": 5,
+            "sequence": 9,
+            "event_type": "status",
+            "actor": "Aldo",
+            "payload": {"bleeding": True},
+            "message": message,
+        }
+
+    def test_the_bleeding_line_recorded_before_198_reads_as_the_new_one(self):
+        before = self.status(self.RECORDED_BEFORE_198)
+        after = self.status(
+            "Aldo is bleeding (severe critical; for the Game Master to adjudicate, "
+            "not ticked by the engine)"
+        )
+        self.assertEqual(_comparable(before), _comparable(after))
+
+    def test_a_different_status_line_still_differs(self):
+        bleeding = self.status(self.RECORDED_BEFORE_198)
+        prone = self.status("Aldo is prone")
+        self.assertNotEqual(_comparable(bleeding), _comparable(prone))
 
 
 class ReplayTest(TestCase):

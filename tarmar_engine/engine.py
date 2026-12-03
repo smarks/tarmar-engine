@@ -1654,7 +1654,7 @@ class TurnRunner:
             self.emit(
                 "status",
                 f"{defender.name} is bleeding (severe critical; "
-                "GM-adjudicated, not ticked by the engine)",
+                "for the Game Master to adjudicate, not ticked by the engine)",
                 actor=defender.name,
                 payload={"bleeding": True},
             )
