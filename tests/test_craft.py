@@ -1137,10 +1137,11 @@ class CraftsEndedResetTest(TestCase):
 
 
 class NoCraftNoChangeTest(TestCase):
-    """A battle in which nobody crafts logs what it logged on v0.9.21, event
-    for event. ``test_event_stream_regression`` holds every recorded battle
-    to that with no True Magic rules; this holds the armed ones to it with
-    True Magic rules injected that no figure has a level to use."""
+    """A battle in which nobody crafts logs what it logged when recorded
+    (:mod:`tests.event_stream_scenarios`), event for event.
+    ``test_event_stream_regression`` holds every recorded battle to that with
+    no True Magic rules; this holds the armed ones to it with True Magic
+    rules injected that no figure has a level to use."""
 
     @staticmethod
     def with_true_magic(battle: RecordedBattle) -> RecordedBattle:

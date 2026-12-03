@@ -1665,8 +1665,8 @@ def choose_option(
     may anchor is offered, and the AI always anchors its own
     (:func:`_anchor_candidates`). With Counterspell rules, a cast pressing a
     countered spell again is flagged and left to a player
-    (:func:`_mark_escalations`), and a counter against each enemy mage is
-    offered, for a player (:func:`_counter_candidates`);
+    (:func:`_mark_escalations`), and a counter against each enemy that
+    could cast this turn is offered, for a player (:func:`_counter_candidates`);
     the AI neither counters nor escalates. With True Magic rules, a figure
     with a level in the True skill is offered a True cast of each spell it
     may True cast, for a player, and the workings it may begin to craft,
@@ -1777,18 +1777,54 @@ def _has_castings(actor: CombatantState, magic: MagicRules | None) -> bool:
     return magic is not None and magic.true_level(actor) > 0
 
 
-def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
-    """May a counter name this figure as the caster it opposes?
-
-    Any mage may be named (:func:`_is_mage`: a spell known, a spell skill
-    recorded, or a level in the True skill), as it always could, but for one
-    figure: a figure with no level in the True skill whose known spells are
-    all generic counters, which casts nothing to oppose. A figure with a
-    spell skill recorded and no spell known is named still.
+def _may_cast(
+    actor: CombatantState, magic: MagicRules | None, beyond_purse: bool
+) -> bool:
+    """May the actor's menu offer a cast at all: something to cast
+    (:func:`_has_castings`) and mana to begin it with, or, ``beyond_purse``,
+    the borrowing to begin it on? The gate the cast letters stand behind
+    (:func:`_score_options`); which casts they offer is the menu's to say.
     """
-    if not _is_mage(caster, magic):
+    return (actor.mana > 0 or beyond_purse) and _has_castings(actor, magic)
+
+
+# The options whose action a counter meets: a cast, or a craft, whose
+# working's completion is opposed as a cast is (tarmar-engine #79).
+_MET_BY_A_COUNTER: frozenset[str] = actions.CAST_OPTIONS | {actions.CRAFT_OPTION}
+
+
+def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
+    """May a counter name this figure as the caster it opposes: could a cast
+    of its meet the counter this turn (tarmar-engine #79)?
+
+    A counter meets a cast, or a working's completion, and lapses, its mana
+    spent, with neither, so it names only a figure with one still open to it
+    this turn. A figure that has chosen its action already is not named
+    unless the action is a cast or a craft. Beyond that a figure is named
+    while a craft stands on it, whose continuation it may choose, or when its
+    own menu could offer it a cast (:func:`_may_cast`: something to cast,
+    and mana to begin it, or, with Borrowing rules injected, the debt room
+    the cap still leaves). So no figure is named that knows only generic
+    counters, or only a spell skill with no spell, or has an empty purse and
+    nothing to borrow on.
+
+    Where it stands and what its spells cost are not asked (prone, its
+    hands in hand-to-hand, a spell's cost against its purse or its
+    Channel): those are its own menu's to say, and naming a caster builds no
+    menu of its and looks up no spell, so a key the catalog lacks is still
+    refused where its cast letter is built. A counter against such a figure
+    may still lapse.
+    """
+    if (
+        caster.chosen_letter
+        and actions.base_option(caster.chosen_letter) not in _MET_BY_A_COUNTER
+    ):
         return False
-    return not caster.spells or _has_castings(caster, magic)
+    if caster.crafting is not None:
+        return True
+    borrowing = magic.borrowing
+    beyond_purse = borrowing is not None and borrowing.leaves_room(caster.debt)
+    return _may_cast(caster, magic, beyond_purse)
 
 
 def _continues_craft(actor: CombatantState, candidate: Candidate) -> bool:
@@ -1850,9 +1886,9 @@ def _counter_candidates(
     Counterspell rules in ``magic``.
 
     A mage (:func:`_is_mage`) counters a named enemy caster, not a chosen
-    cast (house reading ``counter_names_a_caster``): for each enemy mage a
-    counter may name (:func:`_may_be_countered`; one whose only spells are
-    generic counters casts nothing to oppose), one candidate per
+    cast (house reading ``counter_names_a_caster``): for each enemy a
+    counter may name (:func:`_may_be_countered`: one that could cast this
+    turn, so the counter can meet a cast), one candidate per
     commitment the actor can afford
     (:meth:`.magic.CounterspellRules.commitments`), whether or not that
     caster has chosen its action yet, so a defender that chooses first
@@ -2320,7 +2356,7 @@ def _borrow_candidates(
     """
     if not _has_castings(actor, magic):
         return []
-    if borrowing.max_debt is not None and actor.debt >= borrowing.max_debt:
+    if not borrowing.leaves_room(actor.debt):
         return []
     menu = _score_options(
         state, actor, beyond_purse=True, every_target=every_target, magic=magic
@@ -2594,7 +2630,7 @@ def _score_options(
         engaged=engaged,
         prone=actor.prone,
         has_missile=weapons.can_shoot(actor),
-        has_spells=(actor.mana > 0 or beyond_purse) and _has_castings(actor, magic),
+        has_spells=_may_cast(actor, magic, beyond_purse),
         has_melee_target=enemy is not None and not actor.weapon.is_missile,
         can_grapple=can_grapple,
         can_run=actor.move_run > 0,

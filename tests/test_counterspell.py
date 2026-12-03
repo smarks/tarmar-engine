@@ -205,7 +205,8 @@ class CounterspellRulesValidationTest(TestCase):
 
 
 class CounterMenuTest(TestCase):
-    """A mage is offered a counter against each enemy mage, by name."""
+    """A mage is offered a counter against each enemy that could cast, by
+    name."""
 
     def test_each_affordable_commitment_is_offered(self):
         offered = counters(decide(counter_state(), 2))
@@ -298,18 +299,68 @@ class CounterMenuTest(TestCase):
         named = counters(decide(castable, 1))
         self.assertEqual({candidate.target_id for candidate in named}, {2})
 
-    def test_a_spell_skill_with_no_spell_known_is_still_a_caster_to_counter(self):
-        # A recorded spell skill makes a mage, who may counter (above) and
-        # whom a counter may name, as it always could, with no spell known.
+    def test_a_spell_skill_with_no_spell_known_is_no_caster_to_counter(self):
+        # A recorded spell skill makes a mage, who may counter (above), but
+        # with no spell known it has nothing to cast, so no counter names it
+        # (tarmar-engine #79): one would only lapse.
         state = counter_state()
         caster = state.by_id(1)
+        caster.chosen_letter = ""
         caster.spells = []
         caster.spell_skill_levels = {"fire_missile": 3}
+        self.assertEqual(counters(decide(state, 2)), [])
+        by_it = counters(decide(state, 1))
+        self.assertEqual({candidate.target_id for candidate in by_it}, {2})
+        # The same figure with the spell known is named.
+        caster.spells = ["fire_missile"]
         against = counters(decide(state, 2))
         self.assertEqual({candidate.target_id for candidate in against}, {1})
         self.assertEqual(len(against), 4)
-        by_it = counters(decide(state, 1))
-        self.assertEqual({candidate.target_id for candidate in by_it}, {2})
+
+    def test_a_counter_names_only_a_figure_that_could_cast_this_turn(self):
+        # tarmar-engine #79: the gate the caster's own cast letters stand
+        # behind decides it, and a choice already made that is no cast.
+        def named(state, magic=None) -> set[int | str | None]:
+            return {
+                candidate.target_id for candidate in counters(decide(state, 2, magic))
+            }
+
+        empty_purse = counter_state()
+        empty_purse.by_id(1).chosen_letter = ""
+        empty_purse.by_id(1).mana = 0
+        self.assertEqual(named(empty_purse), set())
+        # With Borrowing rules it may begin a cast on debt, until the cap.
+        borrowing = replace(
+            counterspell_magic_rules(), borrowing=borrowing_magic_rules().borrowing
+        )
+        self.assertEqual(named(empty_purse, borrowing), {1})
+        empty_purse.by_id(1).debt = 4
+        self.assertEqual(named(empty_purse, borrowing), set())
+        # A craft standing is completed by its continuation, whatever the
+        # purse holds.
+        empty_purse.by_id(1).crafting = CraftState(
+            spell_key=WORKING_KEY_SEPARATOR.join((WORKING_KEY_PREFIX, "scorch", "2")),
+            push_mana=0,
+            borrow=False,
+            turns_done=1,
+            borrowed=0,
+            target_id=2,
+        )
+        self.assertEqual(named(empty_purse, borrowing), {1})
+        # A figure that has already chosen something other than a cast or a
+        # craft casts nothing this turn; one that chose a cast is named.
+        for chosen_letter, expected in (
+            ("c", set()),
+            ("c" + actions.YIELD_SUFFIX, set()),
+            (actions.COUNTER_OPTION, set()),
+            ("h", {1}),
+            ("h" + actions.YIELD_SUFFIX, {1}),
+            (actions.CRAFT_OPTION, {1}),
+        ):
+            with self.subTest(chosen_letter=chosen_letter):
+                chosen = counter_state()
+                chosen.by_id(1).chosen_letter = chosen_letter
+                self.assertEqual(named(chosen), expected)
 
     def test_a_spell_the_catalog_lacks_is_looked_up_no_sooner_than_it_was(self):
         # A figure that knows a key the catalog does not hold is refused

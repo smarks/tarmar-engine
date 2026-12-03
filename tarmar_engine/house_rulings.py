@@ -721,20 +721,28 @@ HOUSE_RULINGS += (
         "counter_names_a_caster",
         "The page has a faster defender commit before it sees the cast, so a "
         "counter names a caster, not a cast: any mage (a spell known or a "
-        "spell skill recorded) may counter any enemy mage, whether or not "
-        "that caster has chosen its action yet, and the counter opposes that "
-        "caster's cast this turn whatever its target. The page does not say "
-        "who may counter; whether only the spell's target may is left to the "
-        "canon's own rulings. A counter is a whole action, standing still. "
-        "With True Magic injected a level in the True skill makes a mage "
-        "too. One enemy mage is not named: a figure with no level in the "
-        "True skill whose known spells are all generic counters, which "
-        "casts nothing to oppose.",
-        "any mage against an enemy mage",
+        "spell skill recorded) may counter any enemy that could cast this "
+        "turn, whether or not that caster has chosen its action yet, and the "
+        "counter opposes that caster's cast this turn whatever its target. "
+        "The page does not say who may counter; whether only the spell's "
+        "target may is left to the canon's own rulings. A counter is a whole "
+        "action, standing still. With True Magic injected a level in the "
+        "True skill makes a mage too. An enemy could cast when it has "
+        "something to cast (a spell known that is no generic counter, or "
+        "with True Magic injected a level in the True skill) and the mana to "
+        "begin it, or with Borrowing injected the debt room the cap still "
+        "leaves; or a craft stands on it. One that has already chosen an "
+        "action this turn that is neither a cast nor a craft is not named. A "
+        "counter against any other figure could only lapse (tarmar-engine "
+        "#79): so a mage with a spell skill and no spell known, or only "
+        "generic counters, may counter and is not named.",
+        "any mage against an enemy that could cast",
         "tarmar_engine/policy.py _counter_candidates (choose_option), _is_mage "
-        "(_counter_candidates, _anchor_candidates, _may_be_countered), "
-        "_may_be_countered (_counter_candidates), _has_castings "
-        "(_score_options, _borrow_candidates, _may_be_countered)",
+        "(_counter_candidates, _anchor_candidates), _may_be_countered "
+        "(_counter_candidates), _may_cast (_score_options, "
+        "_may_be_countered), _has_castings (_may_cast, _borrow_candidates); "
+        "tarmar_engine/magic.py BorrowingRules.leaves_room "
+        "(_may_be_countered, _borrow_candidates)",
         RULING,
         "#825 (tarmar-engine #31)",
     ),
@@ -872,8 +880,8 @@ HOUSE_RULINGS += (
         "learned, never cast",
         "tarmar_engine/spells.py Spell.generic_counter; "
         "tarmar_engine/policy.py _cast_candidates (_score_options, _hth_casts, "
-        "_mastery_three_casts), _has_castings (_score_options, "
-        "_borrow_candidates, _may_be_countered), _is_generic_counter "
+        "_mastery_three_casts), _has_castings (_may_cast, "
+        "_borrow_candidates), _is_generic_counter "
         "(_has_castings); "
         "tarmar_engine/engine.py cast_spell",
         "Spencer's confirmation of 2026-11-17 that the Counter rungs are five "

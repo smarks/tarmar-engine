@@ -960,6 +960,11 @@ class BorrowingRules:
             raise ValueError("the debt cap must not be negative")
         validate_margin_bands(self.failure_bands)
 
+    def leaves_room(self, debt: int) -> bool:
+        """May a caster owing ``debt`` borrow more: is it short of the debt
+        cap, or is there none?"""
+        return self.max_debt is None or debt < self.max_debt
+
     def band_for_margin(self, margin: int) -> DebtBand:
         """The failure band a positive margin lands in."""
         return band_for_margin(self.failure_bands, margin)

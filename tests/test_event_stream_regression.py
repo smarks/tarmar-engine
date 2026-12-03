@@ -1,8 +1,9 @@
-"""Regression guard: battles recorded on v0.9.21 must log what they logged.
+"""Regression guard: recorded battles must log what they logged.
 
 The True Magic work (tarmar-engine #77) rebuilds a cast out of pieces a
 working shares. ``tests/event_stream_scenarios.py`` holds the battles and
-says how the fixture was recorded; each is run here on the current engine and
+says how the fixture was recorded (on v0.9.21, and again for #79's
+narrower counter menu); each is run here on the current engine and
 compared event for event, a decision's whole menu included, and by the state
 it ends in.
 """
@@ -16,7 +17,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 
 def first_divergence(recorded: dict, replayed: dict) -> str | None:
-    """``None`` when a battle logs what it logged on v0.9.21, else the first
+    """``None`` when a battle logs what it logged when recorded, else the first
     event that differs, or the difference in what it ended as."""
     before_events = recorded["events"]
     after_events = replayed["events"]
@@ -33,7 +34,7 @@ def first_divergence(recorded: dict, replayed: dict) -> str | None:
 
 
 class EventStreamRegressionTest(TestCase):
-    def test_every_recorded_battle_logs_what_it_did_on_v0_9_21(self):
+    def test_every_recorded_battle_logs_what_it_did_when_recorded(self):
         self.assertEqual(set(RECORDED), {battle.key for battle in BATTLES})
         for battle in BATTLES:
             with self.subTest(battle=battle.key):
