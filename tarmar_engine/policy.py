@@ -1299,6 +1299,15 @@ def _crafts_of(
     return candidates
 
 
+def _step_words(actor: CombatantState, step: hexes.Hex | None) -> str:
+    """Where a one-hex step away goes, as the forecast prints it: " to the
+    west" (:func:`hexes.step_text`), or nothing when there is no clear hex
+    to step to."""
+    if step is None:
+        return ""
+    return f" {hexes.step_text(actor.position, step)}"
+
+
 def _grappled_decision(
     state: BattleState,
     actor: CombatantState,
@@ -1321,7 +1330,7 @@ def _grappled_decision(
     # it out when the figure acts, so the candidate names no hex (#20).
     captor = movement.step_away_from(state, actor, "v")
     escape_to = None if captor is None else movement.step_away_hex(state, actor, captor)
-    where = f" toward {escape_to}" if escape_to is not None else ""
+    where = _step_words(actor, escape_to)
     candidates = [
         Candidate(
             "v",
@@ -2251,7 +2260,7 @@ class _BreakAwayForecast:
 
     def rationale(self, opening: str) -> str:
         """The forecast as the candidate prints it, after ``opening`` ("Break
-        away toward (-1, 0)"), ending in the score: the forecast's own
+        away to the west"), ending in the score: the forecast's own
         working, and for a fight that stalls in close the edge over the
         strike that replaces a lower figure."""
         text = self._forecast_text(opening)
@@ -2489,7 +2498,7 @@ def _hth_disengage_candidate(
     # The forecast names the step expected; the engine works it out when the
     # figure acts, so the candidate names no hex (#20).
     step = movement.step_away_hex(state, actor, partners[0])
-    where = f" toward {step}" if step is not None else ""
+    where = _step_words(actor, step)
     return Candidate(
         "v",
         actions.option_name("v"),
@@ -3828,7 +3837,7 @@ def _score_options(
                 if threat is not None
                 else None
             )
-            where = f" toward {step}" if step is not None else ""
+            where = _step_words(actor, step)
             candidates.append(
                 Candidate(
                     letter,

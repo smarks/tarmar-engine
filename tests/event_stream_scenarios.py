@@ -17,6 +17,15 @@ counter candidates and nothing else, the rest in the same order, and, in two
 of them, a choice the seeded draw then landed on differently. The other nine
 battles replay as v0.9.21 logged them.
 
+Re-recorded for tarmar-engine #92, which names a step away by compass point
+("Step away to the west") where it printed axial coordinates ("Step away
+toward (-1, 0)"), and the log's one-hex shift and hand-to-hand disengage
+the same way. 112 decisions changed, every one a decision whose menu holds
+a DISENGAGE, Break Away or Struggle Free with a step to name; none of these
+battles shifts or disengages from hand-to-hand, no other event and no final
+state changed. Run on the engine before and after, every battle's events
+and final state are equal but for those words.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
