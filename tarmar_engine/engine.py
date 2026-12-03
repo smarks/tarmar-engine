@@ -2481,7 +2481,7 @@ class TurnRunner:
                 none), a push or a borrowing the profile's rules do not
                 allow, a casting past the caster's Channel for the spell or a
                 push past the cap where neither is lifted for the caster, a
-                borrowing past the injected debt cap, or a True cast the
+                push below 0, a borrowing past the injected debt cap, or a True cast the
                 caster may not make (:meth:`_check_true_cast`).
         """
         magic = self.profile.magic
@@ -2597,10 +2597,18 @@ class TurnRunner:
         a cast and for a craft.
 
         Raises:
-            ValueError: for a push with no Push rules injected, of a spell
-                they give no push effect, or past Push's own cap where a
-                Game Master has not lifted it for the caster.
+            ValueError: for a push below 0, which no rule allows and no Game
+                Master's lifting reaches (a push of -1 would cast a 1-mana
+                spell for nothing, tarmar-engine #78); for a push with no
+                Push rules injected, of a spell they give no push effect, or
+                past Push's own cap where a Game Master has not lifted it for
+                the caster.
         """
+        if push_mana < 0:
+            raise ValueError(
+                f"{caster.name} cannot push {push_mana} mana into {spell.name}; "
+                "a push is never less than 0"
+            )
         if not push_mana:
             return
         magic = self.profile.magic
@@ -3308,9 +3316,6 @@ class TurnRunner:
             borrowed=0,
             target_id=caster.chosen_target,
         )
-        # A craft whose mana cannot be gathered (a push below 0) is refused
-        # here, before anything is changed.
-        true_magic.gathered(craft)
         if self._cast_blocked(caster, working):
             return None
         if caster.mana < mana_total and not borrow:
