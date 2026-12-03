@@ -555,7 +555,9 @@ class HandToHandAndDestinationRulingsTest(TestCase):
         for letter in ("j", "k", "n"):
             self.assertIsNone(by_letter[letter].destination)
         step = movement.step_away_hex(state, state.by_id(1), state.by_id(2))
-        self.assertIn(f"toward {step}", by_letter["n"].rationale)
+        assert step is not None
+        way = hexes.direction_name(state.by_id(1).position, step)
+        self.assertIn(f"Step away to the {way} ", by_letter["n"].rationale)
 
     def test_shift_keeps_engagement(self):
         from tarmar_engine import movement

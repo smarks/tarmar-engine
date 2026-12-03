@@ -1006,7 +1006,7 @@ class TurnRunner:
         self._face_chosen_target(combatant)
         self.emit(
             "movement",
-            f"{combatant.name} shifts one hex to {destination}",
+            f"{combatant.name} shifts one hex {hexes.step_text(start, destination)}",
             actor=combatant.name,
             payload={"from": list(start), "to": list(destination), "gait": "shift"},
         )
@@ -2263,7 +2263,7 @@ class TurnRunner:
             "movement" if destination is not None else "status",
             f"{combatant.name} disengages from hand-to-hand with {names}"
             + (
-                f" and stands in {destination}"
+                f" and steps {hexes.step_text(start, destination)}"
                 if destination is not None
                 else " but has nowhere to step to"
             ),

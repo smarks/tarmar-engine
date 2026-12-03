@@ -80,6 +80,19 @@ HTH_TO_HIT_BONUS = 4
 
 Hex = tuple[int, int]
 
+#: The six neighbour directions, indexed as :func:`add` steps them, by the
+#: compass point each faces on the board as it is drawn: pointy-top, north at
+#: the top, ``q`` running east and ``r`` running south-east. The words a
+#: player reads for a one-hex step (tarmar-engine #92).
+DIRECTION_NAMES: tuple[str, ...] = (
+    "east",
+    "north-east",
+    "north-west",
+    "west",
+    "south-west",
+    "south-east",
+)
+
 
 def _to_axial(position: Hex) -> AxialHex:
     return AxialHex(position[0], position[1])
@@ -120,6 +133,46 @@ def direction_towards(origin: Hex, target: Hex) -> int:
     For ``origin == target`` the answer is direction 0.
     """
     return axial_direction_to(_to_axial(origin), _to_axial(target))
+
+
+def direction_name(origin: Hex, target: Hex) -> str:
+    """The compass point a player reads for the neighbouring hex ``target``.
+
+    Only a neighbour lies exactly at one of the six points; a farther hex or
+    the same hex has no single word, so either is refused rather than
+    rounded.
+
+    Args:
+        origin: The hex the figure stands in.
+        target: A hex next to it.
+
+    Returns:
+        One of :data:`DIRECTION_NAMES`, e.g. ``"north-west"``.
+
+    Raises:
+        ValueError: ``target`` is not next to ``origin``.
+    """
+    if distance(origin, target) != 1:
+        raise ValueError(f"{target} is not next to {origin}")
+    return DIRECTION_NAMES[direction_towards(origin, target)]
+
+
+def step_text(origin: Hex, step: Hex) -> str:
+    """A one-hex step as a player reads it, e.g. ``"to the west"``: the one
+    phrasing for every forecast and log line that names such a step
+    (tarmar-engine #92).
+
+    Args:
+        origin: The hex the figure stands in.
+        step: The neighbouring hex it steps to.
+
+    Returns:
+        ``"to the "`` and the :func:`direction_name` of the step.
+
+    Raises:
+        ValueError: ``step`` is not next to ``origin``.
+    """
+    return f"to the {direction_name(origin, step)}"
 
 
 def ring(radius: int) -> list[Hex]:

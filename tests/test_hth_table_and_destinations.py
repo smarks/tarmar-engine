@@ -259,9 +259,10 @@ class HthDisengageTest(TestCase):
         self.assertEqual(figure.position, (-1, 0))  # straight back
         self.assertEqual(figure.hth_with, [])
         self.assertEqual(state.by_id(2).hth_with, [])
-        self.assertIn(
-            "disengages from hand-to-hand",
+        self.assertEqual(
             events_of_type(events, "movement")[0]["message"],
+            "Fighter 1 disengages from hand-to-hand with Fighter 2 and steps to "
+            "the west",
         )
 
     def test_the_forecast_rolls_against_the_penalised_dex(self):
@@ -298,7 +299,7 @@ class HthDisengageTest(TestCase):
         decision = policy.choose_option(state, state.by_id(1))
         disengage = next(c for c in decision.candidates if c.letter == "v")
         self.assertIsNone(disengage.destination)
-        self.assertIn("toward (-1, 0)", disengage.rationale)
+        self.assertIn("Break away to the west: ", disengage.rationale)
         self.assertEqual(disengage.score, break_away_forecast(state).score)
 
     def test_a_struggle_free_with_nowhere_to_step_leaves_hand_to_hand(self):
@@ -506,7 +507,7 @@ class HthBreakAwayTest(TestCase):
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(
             decision.chosen.rationale,
-            "Break away toward (-1, 0): 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
+            "Break away to the west: 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
             "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.136 a "
             "turn in close until then. Once free, Fighter's own menu plays "
             "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer plays "
@@ -1621,8 +1622,9 @@ class CandidateDestinationTest(TestCase):
             [state.by_id(1)], choosing("j", 2, (0, 1))
         )
         self.assertEqual(state.by_id(1).position, (0, 1))
-        self.assertIn(
-            "shifts one hex", events_of_type(events, "movement")[0]["message"]
+        self.assertEqual(
+            events_of_type(events, "movement")[0]["message"],
+            "Fighter 1 shifts one hex to the south-east",
         )
 
     def test_a_shift_may_not_leave_the_engagement(self):
@@ -1709,7 +1711,7 @@ class CandidateDestinationTest(TestCase):
         decision = policy.choose_option(state, figure)
         disengage = next(c for c in decision.candidates if c.letter == "n")
         self.assertIsNone(disengage.destination)  # the engine steps when it acts
-        self.assertIn("toward (-1, 0)", disengage.rationale)  # straight back
+        self.assertIn("Step away to the west ", disengage.rationale)  # straight back
         figure.chosen_letter, figure.chosen_destination = "n", (0, -1)
         runner_for(state).execute_action(figure)
         self.assertEqual(figure.position, (0, -1))
@@ -1766,8 +1768,62 @@ class CandidateDestinationTest(TestCase):
         decision = policy.choose_option(state, held)
         self.assertEqual(decision.chosen.letter, "v")
         self.assertIsNone(decision.chosen.destination)
-        self.assertIn("toward (-1, 0)", decision.chosen.rationale)
+        self.assertIn("escape to the west (", decision.chosen.rationale)
         self.assertEqual(movement.placement(state, held, "j"), "")
+
+
+class StepAwayNamesACompassPointTest(TestCase):
+    """tarmar-engine #92 — a step away is named by the compass point the
+    board shows, not by axial coordinates the board never prints."""
+
+    #: Each direction index with the word the pointy-top board, north at the
+    #: top, reads for it.
+    COMPASS = (
+        (0, "east"),
+        (1, "north-east"),
+        (2, "north-west"),
+        (3, "west"),
+        (4, "south-west"),
+        (5, "south-east"),
+    )
+
+    def test_each_neighbour_is_named_by_its_compass_point(self):
+        for direction, word in self.COMPASS:
+            with self.subTest(word):
+                neighbour = hexes.add((2, -1), direction)
+                self.assertEqual(hexes.direction_name((2, -1), neighbour), word)
+                self.assertEqual(hexes.step_text((2, -1), neighbour), f"to the {word}")
+
+    def test_only_a_neighbour_has_a_compass_point(self):
+        """A hex two away, or the same hex, lies at no one point; neither is
+        rounded to the nearest."""
+        for target in ((4, -1), (2, -3), (2, -1)):
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(ValueError, "is not next to"):
+                    hexes.direction_name((2, -1), target)
+                with self.assertRaisesRegex(ValueError, "is not next to"):
+                    hexes.step_text((2, -1), target)
+
+    def test_a_disengage_names_the_way_it_steps_in_each_direction(self):
+        for direction, word in self.COMPASS:
+            with self.subTest(word):
+                threat_at = hexes.add((0, 0), (direction + 3) % 6)
+                state = BattleState(
+                    arena_radius=6,
+                    combatants=[
+                        make_combatant(1, q=0, r=0, facing=(direction + 3) % 6),
+                        make_combatant(
+                            2, q=threat_at[0], r=threat_at[1], facing=direction
+                        ),
+                    ],
+                )
+                decision = policy.choose_option(state, state.by_id(1))
+                rationale = scores_rationale(decision, "n")
+                self.assertTrue(
+                    rationale.startswith(f"Step away to the {word} instead of "),
+                    rationale,
+                )
+                self.assertNotIn("(", rationale.split(" instead of ")[0])
 
 
 class EngagedCastStandsStillTest(TestCase):
@@ -1958,11 +2014,13 @@ class StepAwayFromTest(TestCase):
         assert threat is not None
         self.assertEqual(threat.combatant_id, 3)
         expected = movement.step_away_hex(state, figure, threat)
+        assert expected is not None
         decision = policy.choose_option(state, figure)
         disengage = next(
             candidate for candidate in decision.candidates if candidate.letter == "n"
         )
-        self.assertIn(f"toward {expected}", disengage.rationale)
+        way = hexes.direction_name(figure.position, expected)
+        self.assertIn(f"Step away to the {way} ", disengage.rationale)
         figure.chosen_letter = "n"
         events = []
         runner_for(state, [], events).execute_action(figure)
@@ -1985,11 +2043,13 @@ class StepAwayFromTest(TestCase):
         assert threat is not None
         self.assertEqual(threat.combatant_id, 4)
         expected = movement.step_away_hex(state, figure, threat)
+        assert expected is not None
         decision = policy.choose_option(state, figure)
         break_away = next(
             candidate for candidate in decision.candidates if candidate.letter == "v"
         )
-        self.assertIn(f"toward {expected}", break_away.rationale)
+        way = hexes.direction_name(figure.position, expected)
+        self.assertIn(f"Break away to the {way}: ", break_away.rationale)
         figure.chosen_letter = "v"
         events = []
         runner_for(state, [[2, 2, 2, 2]], events).execute_action(figure)
