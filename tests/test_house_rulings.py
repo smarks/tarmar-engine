@@ -715,7 +715,8 @@ class CounterspellRulingsTest(TestCase):
         from .test_counterspell import counter_state, counters, decide
 
         self.assertEqual(
-            ruling("counter_names_a_caster").value, "any mage against an enemy mage"
+            ruling("counter_names_a_caster").value,
+            "any mage against an enemy that could cast",
         )
         # Offered before the caster has chosen anything, and against a caster
         # aiming elsewhere: the counter names the caster.
@@ -745,6 +746,16 @@ class CounterspellRulingsTest(TestCase):
             {candidate.target_id for candidate in counters(decide(rungs_only, 1))},
             {2},
         )
+        # Nor is a mage with a spell skill and no spell known, or one that
+        # has chosen to do something other than cast (tarmar-engine #79).
+        skill_only = counter_state()
+        skill_only.by_id(1).chosen_letter = ""
+        skill_only.by_id(1).spells = []
+        skill_only.by_id(1).spell_skill_levels = {"fire_missile": 3}
+        self.assertEqual(counters(decide(skill_only, 2)), [])
+        dodging = counter_state()
+        dodging.by_id(1).chosen_letter = "c"
+        self.assertEqual(counters(decide(dodging, 2)), [])
 
     def test_ai_neither_counters_nor_escalates(self):
         from tarmar_engine.state import ContestState

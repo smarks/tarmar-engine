@@ -114,6 +114,10 @@ from .state import (
 #: The dice every casting roll throws, a catalog spell's and a working's
 #: alike (casting-spells.md: "3d6 ≤ INT or WIS").
 CASTING_DICE = "3d6"
+#: Who settles a severe critical's bleeding, as its status line says: the
+#: engine marks it and does not tick it (tarmar-studio #198 named the Game
+#: Master here, where the line said "GM-adjudicated").
+BLEEDING_ADJUDICATION = "for the Game Master to adjudicate, not ticked by the engine"
 #: Why a figure pays a drain, as the event that takes it says
 #: (:meth:`TurnRunner._take_drain`).
 DRAIN_REASON = "on the drain of their casting"
@@ -526,7 +530,7 @@ class TurnRunner:
                     self.profile.grapple.locks_movement(
                         caster.grappled_by, caster.grappling
                     )
-                    and caster.spell_mastery.get(key, 1) < 2
+                    and caster.spell_mastery.get(key, 1) < policy.HTH_NO_GESTURE_MASTERY
                 ):
                     # hand-to-hand-and-grappling.md: "A grappled caster can
                     # only renew a spell that needs no gestures (Spell
@@ -1654,7 +1658,7 @@ class TurnRunner:
             self.emit(
                 "status",
                 f"{defender.name} is bleeding (severe critical; "
-                "GM-adjudicated, not ticked by the engine)",
+                f"{BLEEDING_ADJUDICATION})",
                 actor=defender.name,
                 payload={"bleeding": True},
             )
@@ -2481,7 +2485,7 @@ class TurnRunner:
                 none), a push or a borrowing the profile's rules do not
                 allow, a casting past the caster's Channel for the spell or a
                 push past the cap where neither is lifted for the caster, a
-                borrowing past the injected debt cap, or a True cast the
+                push below 0, a borrowing past the injected debt cap, or a True cast the
                 caster may not make (:meth:`_check_true_cast`).
         """
         magic = self.profile.magic
@@ -2597,10 +2601,18 @@ class TurnRunner:
         a cast and for a craft.
 
         Raises:
-            ValueError: for a push with no Push rules injected, of a spell
-                they give no push effect, or past Push's own cap where a
-                Game Master has not lifted it for the caster.
+            ValueError: for a push below 0, which no rule allows and no Game
+                Master's lifting reaches (a push of -1 would cast a 1-mana
+                spell for nothing, tarmar-engine #78); for a push with no
+                Push rules injected, of a spell they give no push effect, or
+                past Push's own cap where a Game Master has not lifted it for
+                the caster.
         """
+        if push_mana < 0:
+            raise ValueError(
+                f"{caster.name} cannot push {push_mana} mana into {spell.name}; "
+                "a push is never less than 0"
+            )
         if not push_mana:
             return
         magic = self.profile.magic
@@ -2765,7 +2777,7 @@ class TurnRunner:
         """
         if (
             self.profile.grapple.locks_movement(caster.grappled_by, caster.grappling)
-            and caster.spell_mastery.get(spell.key, 1) < 3
+            and not policy.grapple_allows_casting(caster, spell.key)
         ):
             # hand-to-hand-and-grappling.md: in a grapple, "Spellcasting is
             # limited to a spell you can cast with no hand gestures and no
@@ -3308,9 +3320,6 @@ class TurnRunner:
             borrowed=0,
             target_id=caster.chosen_target,
         )
-        # A craft whose mana cannot be gathered (a push below 0) is refused
-        # here, before anything is changed.
-        true_magic.gathered(craft)
         if self._cast_blocked(caster, working):
             return None
         if caster.mana < mana_total and not borrow:

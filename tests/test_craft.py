@@ -24,7 +24,13 @@ from dataclasses import replace
 from unittest import TestCase
 
 from tarmar_engine import actions, engine, policy
-from tarmar_engine.magic import CHANNEL, CastingEnding, MagicRules, TrueMagicRules
+from tarmar_engine.magic import (
+    CHANNEL,
+    PUSH_CAP,
+    CastingEnding,
+    MagicRules,
+    TrueMagicRules,
+)
 from tarmar_engine.profile import TARMAR, TarmarProfile
 from tarmar_engine.state import (
     BODY_POOL,
@@ -492,6 +498,13 @@ class CraftRefusedTest(TestCase):
                 state = crafter()
                 choose_craft(state, effect, 1, push=push)
                 self.assert_refused(state, message, profile)
+
+    def test_a_negative_push_with_the_cap_lifted(self):
+        # tarmar-engine #78: the refusal is the shared push check's, which no
+        # Game Master's lifting reaches.
+        state = crafter(lifted_magic_bounds=[PUSH_CAP])
+        choose_craft(state, "scorch", 1, push=-1)
+        self.assert_refused(state, "cannot push -1 mana")
 
     def test_whole_mana_past_channel_by_the_true_kind(self):
         # "knotwork" 1 under five tiers a level: tier 5 is within the cap,
@@ -1137,10 +1150,11 @@ class CraftsEndedResetTest(TestCase):
 
 
 class NoCraftNoChangeTest(TestCase):
-    """A battle in which nobody crafts logs what it logged on v0.9.21, event
-    for event. ``test_event_stream_regression`` holds every recorded battle
-    to that with no True Magic rules; this holds the armed ones to it with
-    True Magic rules injected that no figure has a level to use."""
+    """A battle in which nobody crafts logs what it logged when recorded
+    (:mod:`tests.event_stream_scenarios`), event for event.
+    ``test_event_stream_regression`` holds every recorded battle to that with
+    no True Magic rules; this holds the armed ones to it with True Magic
+    rules injected that no figure has a level to use."""
 
     @staticmethod
     def with_true_magic(battle: RecordedBattle) -> RecordedBattle:

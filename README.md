@@ -477,9 +477,20 @@ changes.
 - **The counter.** `choose_option(..., magic=rules)` offers `counter`
   (`actions.COUNTER_OPTION`, keyed outside the lettered tables;
   `Candidate.counter_mana`, `"counter_mana"` in its payload, `target_id` the
-  caster) to any mage against each enemy mage (since v0.9.22 a level in the
-  True skill makes a mage too; see "True Magic" below), once per commitment
-  it can afford, at a score of 0: the AI never counters. A counter names a
+  caster) to any mage against each enemy that could cast this turn (since
+  v0.9.22 a level in the True skill makes a mage too; see "True Magic"
+  below), once per commitment it can afford, at a score of 0: the AI never
+  counters. An enemy could cast when it has something to cast (a spell known
+  that is no generic counter, or a level in the True skill) and mana to begin
+  it, or with Borrowing rules the debt room the cap still leaves, or when a
+  craft stands on it; one that has already chosen an action that is neither
+  a cast nor a craft is not named (tarmar-engine #79: a counter against any
+  other figure could only lapse). Nor, with no craft standing, is a figure
+  in a grapple (either side) that knows no spell to cast at Spell Mastery 3
+  (`policy.GRAPPLE_CAST_MASTERY`), or a prone figure in neither a grapple
+  nor hand-to-hand, whose menu is STAND UP. Hand-to-hand itself is not
+  asked: a partner may disengage between the counter's choice and the
+  caster's. A counter names a
   caster, not a cast: it is offered whether or not the caster has chosen its action
   yet, so a defender that chooses first counters blind, and it opposes that
   caster's cast this turn whatever its target. The choice is
@@ -870,7 +881,8 @@ menu (below).**
   v0.9.19 broke away after 3.0: the break-away is priced over two turns
   although a figure once free stays free, so it is under-priced whenever
   the weapon outclasses bare hands (tarmar-engine #64; at DEX 10 the pair
-  already stayed in on v0.9.19).
+  already stayed in on v0.9.19). v0.9.25 prices it over the whole fight it
+  opens instead (see "Every offered option plays" below).
 
 An unhurt figure that owes no off-balance reads as before, and scores as
 before except for these: a strike in close's expected damage, the
@@ -1285,6 +1297,86 @@ injected.
   mana", as before. The menu's withheld line ("it costs N mana, past …
   Channel") is only ever said of a kind that counts the cost: for one that
   leaves it out, an unpushed cast always fits.
+
+## Every offered option plays (v0.9.25)
+
+A pre-release pass on the menus: an option the engine offers must do what it
+says when it is played, by a player or the AI, and a rule the engine holds on
+one path holds on every path. The release also carries Spencer's role names of
+2026-12-02 and a fix to how the AI values getting out of hand-to-hand.
+
+- **Classic weapon switches play (#68, #69).** An engaged archer was offered
+  CHANGE WEAPONS, and playing it raised "cannot ready a missile weapon while
+  engaged"; a figure whose only weapon was already ready was offered CHANGE
+  WEAPONS and READY WEAPON, which changed nothing. The menu now offers only
+  switches that play, and never the weapon already in hand. A figure with
+  nothing else to ready may still re-sling to bare hands (the decision
+  recorded on #69): `plan_for(...).ready` is then `BARE_HANDS_CHOICE`, which a
+  consuming game words. One method, `GameState.switch_choices`, answers what
+  an option may ready, and the refusal it filters by is the one the verb
+  raises. Neither profile offers trading a weapon for an identical spare.
+- **Picking up follows the same rule (#72).** An engaged fighter could pick
+  up a bow at its feet and end the turn with it ready, which CHANGE WEAPONS
+  refused. One function, `classic.state.readying_refusal`, now says whether a
+  figure may take a weapon into its hand, for READY, CHANGE WEAPONS, PICK UP
+  and the weapon taken up after a throw. A refused PICK UP leaves the board as
+  it was: the figure no longer turns or commits the option first. A greyed
+  PICK UP row names the real refusal.
+- **No move that goes nowhere (#73).** A classic MOVE, HALF MOVE or CRAWL that
+  could not get nearer the foe played as standing still, so a downed figure
+  beside its foe was offered CRAWL and did nothing. Spencer's ruling of
+  2026-12-02: such a move is not offered. A caller that names its own path may
+  still make it. The AI's boxed-in fallback is now a plain DO NOTHING, and a
+  hold never turns the figure, whoever picks it, so a boxed-in AI figure no
+  longer turns to face its foe.
+- **No negative push (#78).** With Push rules injected, a cast given a push
+  below 0 was accepted, and a 1-mana spell cast for nothing. A craft was
+  already refused, but only as a side effect of a throwaway `gathered()` call.
+  A cast and a craft now go through the same push check, which refuses a push
+  below 0 first, whatever the rules and whatever a Game Master has lifted. A
+  push of 0 is unchanged.
+- **Counters only against a figure that could cast (#79).** The menu offered
+  a counter against an enemy that knew no spell, had already chosen another
+  action, had no mana and no debt room, was prone and could only stand, or
+  was in a grapple without a spell known at Spell Mastery 3. Each such
+  counter could only lapse with its mana spent; none is offered now. The
+  grapple's Spell Mastery thresholds are each read from one place.
+- **Breaking away from hand-to-hand (#64).** A figure held in hand-to-hand
+  with a sword in hand would punch turn after turn rather than roll to get
+  free: the AI priced breaking away over this turn and the next, halved,
+  though a figure that gets free stays free. On the #38 board a swordsman held
+  by an archer struck bare-handed 1,275 times over 100 seeded fights at DEX
+  10, and 1,259 at DEX 11, as #64 measured them. The AI now prices the roll
+  over the whole fight it opens: the turns it expects to spend rolling, taking
+  every partner's blow meanwhile, then what each side's own menu would play
+  once free, until one side falls. A weapon is credited only with what its
+  holder would do with it, a partner the rules let close again is taken to
+  come back, and a figure that would trade worse blows free than in close no
+  longer leaves a fight it is winning for one it would only narrowly win free:
+  it must fell its partner in half the turns it would stand
+  (`BREAK_AWAY_WIN_MARGIN`). A fight in close forecast to drag on past
+  `BREAK_AWAY_STALL_TURNS` (40) turns is left by a figure with a weapon worth
+  twice its strike in close or more a turn
+  (`BREAK_AWAY_BETTER_WEAPON_FACTOR`): a missile weapon is weighed at the rate
+  it keeps up its shots, so a crossbow loaded every third turn counts a third
+  of its shot, and a weapon slung or lying in reach counts only when the hand
+  is empty or holds a missile weapon (a bow, sling or crossbow), the hands the
+  AI rearms once free. A figure that would fall before it is free stays and
+  strikes, and so does an archer held by a swordsman: its own menu would not
+  shoot at a swordsman closing again, and its bow is not twice its fists. A
+  partner close to falling is still struck rather than escaped. On that board
+  the swordsman now rolls to break away at DEX 10 to 12, and over 100 seeded
+  fights at DEX 10 and 11 never strikes bare-handed. Over 384 matchups with
+  the AI on both sides, armed bare-handed strikes fell from 254,095 to 166,161
+  and fights with a run of a dozen bare-handed strikes by an armed figure from
+  4,253 to 3,137.
+- **Role names.** The vendored `spec/combat/action-options/attack-rolls.md`
+  and `spec/magic/casting-spells.md` now say "Game Master" where they said
+  "GM" for the human who runs the game, under Spencer's names of 2026-12-02:
+  the DM or Game Master for the human, the AI-DM or AI-Game Master for the AI.
+  tarmar-studio's live rules change in step. The battle log's bleeding status
+  after a severe critical now reads "for the Game Master to adjudicate" where
+  it said "GM-adjudicated" (tarmar-studio #198).
 
 ## What it sits on
 

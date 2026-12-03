@@ -5,6 +5,7 @@ tarmar-studio's ``reference/content/``; the ones vendored under
 ``tarmar_engine/spec/`` are asserted verbatim where a table allows it.
 """
 
+from dataclasses import replace
 from pathlib import Path
 from unittest import TestCase
 
@@ -301,6 +302,52 @@ class DroppedWeaponTest(TestCase):
         restored = BattleState.from_dict(state.to_dict())
         self.assertEqual(restored.ground_weapons[0].weapon, DAGGER)
         self.assertEqual(restored.by_id(1).spare_weapons, [DAGGER])
+
+
+class NoTwinSwapTest(TestCase):
+    """tarmar-engine #69: e, m and q never trade the weapon in hand for its
+    twin, which changes nothing; a twin that differs is a real change."""
+
+    def far_apart(self, **fighter) -> BattleState:
+        return BattleState(
+            arena_radius=8,
+            combatants=[
+                make_combatant(1, q=-5, r=0, **fighter),
+                make_combatant(2, q=5, r=0),
+            ],
+        )
+
+    def test_a_twin_spare_is_no_ready_weapon(self):
+        state = self.far_apart(spare_weapons=[replace(BROADSWORD)])
+        self.assertNotIn("e", letters(state, 1))
+        events: list = []
+        runner_for(state, events=events).ready_weapon(state.by_id(1))
+        self.assertEqual(state.by_id(1).spare_weapons, [BROADSWORD])
+        self.assertEqual(events_of_type(events, "action"), [])
+
+    def test_the_pick_skips_the_twin_for_the_other_spare(self):
+        state = self.far_apart(spare_weapons=[replace(BROADSWORD), DAGGER])
+        self.assertIn("e", letters(state, 1))
+        runner_for(state).ready_weapon(state.by_id(1))
+        self.assertEqual(state.by_id(1).weapon.item_id, "dagger")
+
+    def test_a_twin_in_reach_is_no_pick_up(self):
+        state = self.far_apart()
+        state.ground_weapons.append(GroundWeapon(q=-5, r=0, weapon=replace(BROADSWORD)))
+        self.assertNotIn("q", letters(state, 1))
+
+    def test_a_twin_that_differs_is_a_real_change(self):
+        # A stressed blade in hand, a sound one on the ground: worth the trade.
+        state = self.far_apart(weapon=replace(BROADSWORD, stressed=True))
+        state.ground_weapons.append(GroundWeapon(q=-5, r=0, weapon=replace(BROADSWORD)))
+        self.assertIn("q", letters(state, 1))
+        runner_for(state).pick_up_weapon(state.by_id(1))
+        self.assertFalse(state.by_id(1).weapon.stressed)
+
+    def test_a_twin_spare_is_no_change_weapon_while_engaged(self):
+        state = duel_state()
+        state.by_id(1).spare_weapons = [replace(BROADSWORD)]
+        self.assertNotIn("m", letters(state, 1))
 
 
 class RateOfFireTest(TestCase):

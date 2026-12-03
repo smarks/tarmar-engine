@@ -49,7 +49,7 @@ from __future__ import annotations
 from ..policy import Candidate, Decision
 from . import ai
 from .figure import Figure
-from .options import Option, spec
+from .options import MOVEMENT_ONLY_OPTIONS, WEAPON_SWITCH_OPTIONS, Option, spec
 from .state import GameState
 
 #: Rationale for a legal option the classic heuristics did not take. They are
@@ -89,24 +89,50 @@ def _label(option: Option) -> str:
     return spec(option).name
 
 
-def _target_uid(game: GameState, figure: Figure) -> str:
-    """The foe this figure's turn is about, or ``""`` when it has no enemy left."""
-    target = ai._pick_target(game, figure)
-    return target.uid if target is not None else ""
+def _moves_nowhere(
+    game: GameState, figure: Figure, option: Option, target: Figure | None
+) -> bool:
+    """Whether ``option``, a move and nothing else, would leave ``figure`` standing.
+
+    A candidate names no destination, so :func:`plan_for` walks the hex that
+    closes on ``target`` (:func:`ai._closing_move`). With no foe, or none of
+    ``option``'s reachable hexes nearer it (boxed in, or already as near as
+    the move gets), the option would stand still: a MOVE, HALF MOVE or CRAWL
+    that is no move (tarmar-engine #73).
+
+    Args:
+        game: The game.
+        figure: The figure choosing.
+        option: One of :data:`MOVEMENT_ONLY_OPTIONS`.
+        target: The foe the menu's candidates are about, ``None`` when none.
+
+    Returns:
+        ``True`` when no hex the option reaches is nearer ``target``.
+    """
+    return target is None or ai._closing_move(game, figure, target, option) is None
 
 
 def menu(game: GameState, figure: Figure) -> list[Candidate]:
-    """Every option ``figure`` may legally take now, unscored.
+    """Every option ``figure`` may legally take now and that does something, unscored.
 
-    Read straight off :meth:`GameState.option_availability` — the options it
-    leaves untagged — so the menu and the engine's legality cannot drift. The
-    order is the catalog's, which is stable, so a replayed menu matches the one
-    a player was shown.
+    Read off :meth:`GameState.option_availability` — the options it leaves
+    untagged — so the menu offers nothing the engine refuses. One kind of legal
+    option is left out: a MOVE, HALF MOVE or CRAWL that cannot get nearer the
+    foe (:func:`_moves_nowhere`), which :func:`plan_for` would play as standing
+    still (Spencer's ruling on tarmar-engine #73). The engine's legality is
+    untouched; ``move()`` still takes such an option with a path of the
+    caller's own. The order is the catalog's, which is stable, so a replayed
+    menu matches the one a player was shown.
     """
-    target_uid = _target_uid(game, figure)
+    target = ai._pick_target(game, figure)
+    target_uid = target.uid if target is not None else ""
     candidates: list[Candidate] = []
     for option, reason in game.option_availability(figure):
         if reason is not None:
+            continue
+        if option in MOVEMENT_ONLY_OPTIONS and _moves_nowhere(
+            game, figure, option, target
+        ):
             continue
         if option == Option.CAST:
             candidates.extend(cast_candidates(game, figure))
@@ -242,12 +268,9 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
 
     facing = ai._turn_in_place_facing(game, figure, target)
     option_spec = spec(option)
-    if option in (Option.READY_WEAPON, Option.CHANGE_WEAPONS):
-        spares = [weapon for weapon in figure.weapons
-                  if weapon is not figure.ready_weapon]
-        best = max(spares or figure.weapons, key=ai._weapon_power, default=None)
+    if option in WEAPON_SWITCH_OPTIONS:
         return ai.Plan(option, facing=facing, target_uid=target.uid,
-                       ready=best.name if best is not None else "")
+                       ready=_switch_pick(game, figure, option))
     if option == Option.PICK_UP:
         dropped = game.dropped_in_reach(figure)
         best = max(dropped, key=ai._weapon_power, default=None)
@@ -262,6 +285,33 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
             return ai.Plan(option, path=list(path or []), target_uid=target.uid,
                            facing=travel_facing)
     return ai.Plan(option, facing=facing, target_uid=target.uid)
+
+
+def _switch_pick(game: GameState, figure: Figure, option: Option) -> str:
+    """What a READY WEAPON or CHANGE WEAPONS off the menu takes up.
+
+    The strongest carried weapon among :meth:`GameState.switch_choices` (by
+    :func:`ai._weapon_power`), else re-slinging to bare hands when that is the
+    one change left. Drawn only from the choices the switch rules accept and
+    never the weapon already in hand, so the row the menu offers plays and
+    changes the hand (tarmar-engine #68/#69): an engaged archer carrying
+    nothing else re-slings its bow rather than readying it, which option m
+    forbids (p.13).
+
+    Args:
+        game: The game the figure stands in.
+        figure: The figure taking the option.
+        option: READY WEAPON or CHANGE WEAPONS.
+
+    Returns:
+        The choice name for :meth:`GameState.move`'s ``ready``, or ``""``
+        when the option has nothing to take up (the menu does not offer it).
+    """
+    choices = game.switch_choices(figure, option)
+    carried = [weapon for weapon in figure.weapons if weapon.name in choices]
+    if carried:
+        return max(carried, key=ai._weapon_power).name
+    return choices[0] if choices else ""
 
 
 def enact(game: GameState, figure: Figure, candidate: Candidate) -> None:

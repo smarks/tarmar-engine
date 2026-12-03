@@ -21,7 +21,9 @@ __all__ = [
     "ANY",
     "DISENGAGED",
     "ENGAGED",
+    "MOVEMENT_ONLY_OPTIONS",
     "SPECIAL",
+    "WEAPON_SWITCH_OPTIONS",
     "Option",
     "OptionSpec",
     "options_for",
@@ -56,6 +58,25 @@ class Option(StrEnum):
     KNEEL = "kneel"                    # (f) drop to one knee
     DO_NOTHING = "do_nothing"          # hold: a real, legal no-op
     PASS = "pass"                      # defer: choose last
+
+
+#: The two options whose whole business is the weapon in hand (Section IV e/m):
+#: READY WEAPON while free, CHANGE WEAPONS while engaged. Each is offered only
+#: when it would change what the figure holds (tarmar-engine #68/#69; see
+#: :meth:`~tarmar_engine.classic.state.GameState.switch_choices`).
+WEAPON_SWITCH_OPTIONS: frozenset[Option] = frozenset(
+    {Option.READY_WEAPON, Option.CHANGE_WEAPONS}
+)
+
+#: The options whose whole business is the path (Section IV a, a', g): MOVE,
+#: HALF MOVE and CRAWL strike nothing, dodge nothing and ready nothing. A
+#: menu's candidate names no destination, so the engine walks the one that
+#: closes on the foe; where nothing closes, the option would stand still, and
+#: the menu leaves it out (tarmar-engine #73; see
+#: :func:`~tarmar_engine.classic.policy.menu`).
+MOVEMENT_ONLY_OPTIONS: frozenset[Option] = frozenset(
+    {Option.MOVE, Option.HALF_MOVE, Option.CRAWL}
+)
 
 
 def spec(option: Option) -> OptionSpec:

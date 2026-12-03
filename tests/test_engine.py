@@ -340,7 +340,11 @@ class AttackResolutionTest(TestCase):
             if event["payload"].get("bleeding")
         ]
         self.assertEqual(len(bleeding), 1)
-        self.assertIn("not ticked", bleeding[0]["message"])
+        self.assertEqual(
+            bleeding[0]["message"],
+            f"{defender.name} is bleeding (severe critical; "
+            f"{engine.BLEEDING_ADJUDICATION})",
+        )
 
     def test_fumble_drop_weapon_disarms(self):
         # Nat 1, fumble d6 = 4: drop weapon.

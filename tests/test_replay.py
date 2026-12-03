@@ -11,12 +11,20 @@ import json
 import re
 from unittest import TestCase
 
+from tarmar_engine import engine
+
 from .replay_scenarios import RECORDED, SEEDS, fixture_path, record
 from .test_engine import SeededStubRoller
 
 #: The ground covered, added to every movement line after the fixtures were
 #: recorded (tarmar-engine #37): ", ending 3 hex(es) from its start".
 NET_DISTANCE_SUFFIX = re.compile(r", ending \d+ hex\(es\) from its start$")
+#: How the bleeding status ended when the fixtures were recorded, before
+#: tarmar-studio #198 named the Game Master in it.
+BLEEDING_ENDING_BEFORE_198 = (
+    "(severe critical; GM-adjudicated, not ticked by the engine)"
+)
+BLEEDING_ENDING = f"(severe critical; {engine.BLEEDING_ADJUDICATION})"
 
 
 def _comparable(event: dict) -> dict:
@@ -48,12 +56,34 @@ def _comparable(event: dict) -> dict:
     }
 
 
+def as_logged_now(recorded: dict) -> dict:
+    """A recorded event with its bleeding status in today's wording.
+
+    The fixtures keep the wording they were recorded with, so a bleeding line
+    recorded before tarmar-studio #198 is read in the Game Master wording.
+    Only the recorded side is rewritten: a replay that still logs
+    "GM-adjudicated" diverges.
+    """
+    message = recorded["message"]
+    if recorded["event_type"] != "status" or not message.endswith(
+        BLEEDING_ENDING_BEFORE_198
+    ):
+        return recorded
+    stem = message.removesuffix(BLEEDING_ENDING_BEFORE_198)
+    return recorded | {"message": stem + BLEEDING_ENDING}
+
+
+def same_event(recorded: dict, replayed: dict) -> bool:
+    """Whether a replayed event is the recorded one, as the guards compare."""
+    return _comparable(as_logged_now(recorded)) == _comparable(replayed)
+
+
 def first_divergence(scenario: str, seed: int) -> tuple[int, str] | None:
     """``None`` when the replay matches its fixture, else where and how not."""
     recorded = json.loads(fixture_path(scenario, seed).read_text())
     replayed = record(scenario, seed, SeededStubRoller)
     for index, (before, after) in enumerate(zip(recorded, replayed, strict=False)):
-        if _comparable(before) != _comparable(after):
+        if not same_event(before, after):
             return index, (
                 f"event {index}: {before['message']!r} became {after['message']!r}"
             )
@@ -122,6 +152,45 @@ PREFIX_GUARDS: dict[tuple[str, int], tuple[int, str, str]] = {
     # blow the armour had stopped entirely.
     ("armoured", 7): (194, "#813", "armour stopping whole blows; pushes on damage"),
 }
+
+
+class BleedingWordingTest(TestCase):
+    """The bleeding line recorded before tarmar-studio #198 matches today's
+    wording of the same line, and nothing else."""
+
+    def status(self, message: str) -> dict:
+        return {
+            "turn": 1,
+            "phase": 5,
+            "sequence": 9,
+            "event_type": "status",
+            "actor": "Aldo",
+            "payload": {"bleeding": True},
+            "message": message,
+        }
+
+    def recorded_line(self, name: str) -> dict:
+        return self.status(f"{name} is bleeding {BLEEDING_ENDING_BEFORE_198}")
+
+    def test_the_recorded_line_matches_todays_wording(self):
+        replayed = self.status(f"Aldo is bleeding {BLEEDING_ENDING}")
+        self.assertTrue(same_event(self.recorded_line("Aldo"), replayed))
+
+    def test_another_figure_bleeding_does_not_match(self):
+        replayed = self.status(f"Brin is bleeding {BLEEDING_ENDING}")
+        self.assertFalse(same_event(self.recorded_line("Aldo"), replayed))
+
+    def test_a_different_ending_does_not_match(self):
+        replayed = self.status(
+            "Aldo is bleeding (severe critical; for the Game Master to adjudicate, "
+            "ticked by the engine)"
+        )
+        self.assertFalse(same_event(self.recorded_line("Aldo"), replayed))
+
+    def test_a_replay_still_saying_gm_adjudicated_diverges(self):
+        self.assertFalse(
+            same_event(self.recorded_line("Aldo"), self.recorded_line("Aldo"))
+        )
 
 
 class ReplayTest(TestCase):

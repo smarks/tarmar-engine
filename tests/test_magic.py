@@ -18,15 +18,18 @@ from unittest import TestCase
 
 from tarmar_engine import combat_math, engine, policy
 from tarmar_engine.magic import (
+    PUSH_CAP,
     CastingFailureRules,
     CastingSuccessTier,
     ControlBand,
     MagicRules,
     PushRules,
     SpellEffectKind,
+    casting_mana,
     casting_success_ceiling,
 )
 from tarmar_engine.profile import TARMAR, TarmarProfile
+from tarmar_engine.spells import get_spell
 from tarmar_engine.state import BattleState
 
 from .test_engine import ScriptedRoller, events_of_type, roll_purposes
@@ -523,6 +526,40 @@ class PushTest(TestCase):
     def test_a_push_past_the_injected_cap_is_refused(self):
         with self.assertRaises(ValueError):
             cast(wizard_state(), [[3, 3, 3]], push=4)
+
+    def test_a_negative_push_is_refused_whatever_the_rules(self):
+        # tarmar-engine #78: a push of -1 cast a 1-mana spell for nothing. No
+        # rule allows it, an uncapped Push and a Game Master's lifted cap
+        # included, and nothing is rolled or spent.
+        situations = {
+            "the example cap": (wizard_state(), MAGIC_PROFILE),
+            "no cap": (wizard_state(), profile_with(max_push_mana=None)),
+            "the cap lifted": (wizard_state(), MAGIC_PROFILE),
+            "no Push rules": (wizard_state(), TARMAR),
+        }
+        situations["the cap lifted"][0].by_id(1).lifted_magic_bounds = [PUSH_CAP]
+        for situation, (state, profile) in situations.items():
+            with self.subTest(situation=situation):
+                caster = state.by_id(1)
+                caster.chosen_spell = "fire_missile"
+                caster.chosen_target = 2
+                caster.chosen_push_mana = -1
+                events: list[dict] = []
+                runner = engine.TurnRunner(
+                    state, ScriptedRoller([[3, 3, 3]]), events.append, profile=profile
+                )
+                with self.assertRaisesRegex(ValueError, "cannot push -1 mana"):
+                    runner.cast_spell(caster)
+                self.assertEqual(events, [])
+                self.assertEqual(caster.mana, 10)
+
+    def test_a_push_of_zero_is_an_ordinary_cast(self):
+        cost = casting_mana(get_spell("fire_missile"), 0)
+        for profile in (MAGIC_PROFILE, TARMAR):
+            with self.subTest(magic=profile.magic is not None):
+                state = wizard_state()
+                cast(state, [[2, 2, 2], [3, 3], [2, 2, 2], [5]], profile=profile)
+                self.assertEqual(state.by_id(1).mana, 10 - cost)
 
     def test_no_cap_lets_the_purse_decide(self):
         events = cast(
