@@ -1,4 +1,5 @@
-"""Every option a menu offers plays, and a weapon row changes the hand.
+"""Every option a menu offers plays; a weapon row changes the hand, a move row
+the hex.
 
 tarmar-engine #68/#69. The tarmar-studio #146 reviewer rehearsed every option
 the classic menu offered on a copy of the board, and found CHANGE WEAPONS
@@ -9,7 +10,8 @@ every offered option is played on a copy of the board, the turn is finished
 with the AI, and nothing may raise. A weapon row (READY, CHANGE, PICK UP) must
 also change what the figure holds, played the moment it is chosen; whether a
 pick-up still finds its weapon after other figures act first is the game's
-business, not the menu's.
+business, not the menu's. A classic MOVE, HALF MOVE or CRAWL must move the
+figure, and the AI's own pick must be a row the menu offers (tarmar-engine #73).
 """
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (classic figures are placed then used, as in the ported classic suites)
@@ -30,7 +32,11 @@ from tarmar_engine.classic.arena import Arena
 from tarmar_engine.classic.data import NO_ARMOR, STAFF, WEAPONS, WeaponKind
 from tarmar_engine.classic.experience import CombatType
 from tarmar_engine.classic.figure import Figure, Posture, create_human, create_wizard
-from tarmar_engine.classic.options import WEAPON_SWITCH_OPTIONS, Option
+from tarmar_engine.classic.options import (
+    MOVEMENT_ONLY_OPTIONS,
+    WEAPON_SWITCH_OPTIONS,
+    Option,
+)
 from tarmar_engine.classic.spells import SPELLS
 from tarmar_engine.classic.state import GameState
 from tarmar_engine.magic import MagicRules
@@ -57,6 +63,9 @@ TURNS_PER_BOARD = 3
 CLASSIC_WEAPON_ROWS = frozenset(
     option.value for option in (*WEAPON_SWITCH_OPTIONS, Option.PICK_UP)
 )
+
+#: The classic rows whose whole effect is the path: MOVE, HALF MOVE, CRAWL.
+CLASSIC_MOVE_ROWS = frozenset(option.value for option in MOVEMENT_ONLY_OPTIONS)
 
 #: The Tarmar weapon rows (READY, CHANGE, PICK UP) and the verb that plays each.
 TARMAR_WEAPON_VERBS = {
@@ -170,10 +179,23 @@ def _classic_hand_problems(
 def _rehearse_classic(game: GameState, figure: Figure, where: str) -> list[str]:
     """Play each of ``figure``'s offered options on a copy; what went wrong."""
     problems: list[str] = []
-    for candidate in classic_policy.choose_option(game, figure).candidates:
+    decision = classic_policy.choose_option(game, figure)
+    menu = classic_policy.menu(game, figure)
+    if menu and not any(
+        (entry.letter, entry.spell_key)
+        == (decision.chosen.letter, decision.chosen.spell_key)
+        for entry in menu
+    ):
+        # The AI's pick is one of the rows a person is offered (#73: it used to
+        # pick a MOVE that stood still, a row the menu leaves out).
+        problems.append(
+            f"{where}: the AI picked {decision.chosen.letter}, off the menu"
+        )
+    for candidate in decision.candidates:
         trial = deepcopy(game)
         actor = trial._figure_by_uid(figure.uid)
         before = _held_name(actor)
+        position = actor.position
         engaged = trial.engaged(actor)
         try:
             classic_policy.enact(trial, actor, candidate)
@@ -181,6 +203,10 @@ def _rehearse_classic(game: GameState, figure: Figure, where: str) -> list[str]:
                 problems += _classic_hand_problems(
                     actor, candidate.letter, before, engaged, where
                 )
+            if candidate.letter in CLASSIC_MOVE_ROWS and actor.position == position:
+                # A move row moves: one that would stand still is not offered
+                # (tarmar-engine #73).
+                problems.append(f"{where} {candidate.letter}: stood still")
             _finish_classic_turn(trial)
         except Exception as error:  # every failure is collected and asserted
             problems.append(f"{where} {candidate.letter}: {error!r}")

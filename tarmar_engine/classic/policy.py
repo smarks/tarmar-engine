@@ -49,7 +49,7 @@ from __future__ import annotations
 from ..policy import Candidate, Decision
 from . import ai
 from .figure import Figure
-from .options import WEAPON_SWITCH_OPTIONS, Option, spec
+from .options import MOVEMENT_ONLY_OPTIONS, WEAPON_SWITCH_OPTIONS, Option, spec
 from .state import GameState
 
 #: Rationale for a legal option the classic heuristics did not take. They are
@@ -89,24 +89,50 @@ def _label(option: Option) -> str:
     return spec(option).name
 
 
-def _target_uid(game: GameState, figure: Figure) -> str:
-    """The foe this figure's turn is about, or ``""`` when it has no enemy left."""
-    target = ai._pick_target(game, figure)
-    return target.uid if target is not None else ""
+def _moves_nowhere(
+    game: GameState, figure: Figure, option: Option, target: Figure | None
+) -> bool:
+    """Whether ``option``, a move and nothing else, would leave ``figure`` standing.
+
+    A candidate names no destination, so :func:`plan_for` walks the hex that
+    closes on ``target`` (:func:`ai._closing_move`). With no foe, or none of
+    ``option``'s reachable hexes nearer it (boxed in, or already as near as
+    the move gets), the option would stand still: a MOVE, HALF MOVE or CRAWL
+    that is no move (tarmar-engine #73).
+
+    Args:
+        game: The game.
+        figure: The figure choosing.
+        option: One of :data:`MOVEMENT_ONLY_OPTIONS`.
+        target: The foe the menu's candidates are about, ``None`` when none.
+
+    Returns:
+        ``True`` when no hex the option reaches is nearer ``target``.
+    """
+    return target is None or ai._closing_move(game, figure, target, option) is None
 
 
 def menu(game: GameState, figure: Figure) -> list[Candidate]:
-    """Every option ``figure`` may legally take now, unscored.
+    """Every option ``figure`` may legally take now and that does something, unscored.
 
-    Read straight off :meth:`GameState.option_availability` — the options it
-    leaves untagged — so the menu and the engine's legality cannot drift. The
-    order is the catalog's, which is stable, so a replayed menu matches the one
-    a player was shown.
+    Read off :meth:`GameState.option_availability` — the options it leaves
+    untagged — so the menu offers nothing the engine refuses. One kind of legal
+    option is left out: a MOVE, HALF MOVE or CRAWL that cannot get nearer the
+    foe (:func:`_moves_nowhere`), which :func:`plan_for` would play as standing
+    still (Spencer's ruling on tarmar-engine #73). The engine's legality is
+    untouched; ``move()`` still takes such an option with a path of the
+    caller's own. The order is the catalog's, which is stable, so a replayed
+    menu matches the one a player was shown.
     """
-    target_uid = _target_uid(game, figure)
+    target = ai._pick_target(game, figure)
+    target_uid = target.uid if target is not None else ""
     candidates: list[Candidate] = []
     for option, reason in game.option_availability(figure):
         if reason is not None:
+            continue
+        if option in MOVEMENT_ONLY_OPTIONS and _moves_nowhere(
+            game, figure, option, target
+        ):
             continue
         if option == Option.CAST:
             candidates.extend(cast_candidates(game, figure))
