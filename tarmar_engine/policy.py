@@ -1605,6 +1605,19 @@ def _amount_text(damage: float) -> str:
     return f"{round_score(damage):g}"
 
 
+#: A share of a whole, as a rationale names it in words: one over the key.
+#: A divisor with no entry is printed as a percentage (:func:`_share_text`).
+SHARE_WORDS: dict[float, str] = {2: "half", 3: "a third of", 4: "a quarter of"}
+
+
+def _share_text(divisor: float, whole: str) -> str:
+    """One ``divisor``-th of ``whole`` in words: "half the turns it stands"
+    for 2, "a third of the turns it stands" for 3, or "40% of the turns it
+    stands" for a divisor :data:`SHARE_WORDS` does not name."""
+    words = SHARE_WORDS.get(divisor, f"{1 / divisor:.0%} of")
+    return f"{words} {whole}"
+
+
 def _falls_text(name: str, fatigue: int, turns: float) -> str:
     """When a figure falls, as a rationale prints it: "Archer (40 Fatigue)
     falls in 31.211 turns", or "never falls"."""
@@ -2193,7 +2206,7 @@ class _BreakAwayForecast:
                 f"{score_text(self.steady_taken)} taken a turn"
             )
         theirs = "; ".join(
-            f"{name}'s plays {first.option} ({score_text(first.damage)}), then "
+            f"{name} plays {first.option} ({score_text(first.damage)}), then "
             f"{_kept_up_text(later)}"
             for name, first, later in zip(
                 self.partners,
@@ -2267,8 +2280,9 @@ class _BreakAwayForecast:
                 f"({score_text(self.steady_dealt)} for "
                 f"{score_text(self.steady_taken)} a turn) than in close "
                 f"({score_text(self.strike_in_close)} for {blows}), and does not "
-                f"fell {self.partner} within 1 / "
-                f"{BREAK_AWAY_WIN_MARGIN:g} of the turns it stands. So only the "
+                f"fell {self.partner} within "
+                f"{_share_text(BREAK_AWAY_WIN_MARGIN, 'the turns it stands')}. "
+                "So only the "
                 f"{_amount_text(self.counted_damage)} it deals in its first "
                 f"{score_text(self.counted_turns)} turns counts, against "
                 f"striking in close ({self._in_close_text()}): "

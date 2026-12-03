@@ -509,7 +509,7 @@ class HthBreakAwayTest(TestCase):
             "Break away toward (-1, 0): 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
             "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.136 a "
             "turn in close until then. Once free, Fighter's own menu plays "
-            "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer's plays "
+            "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer plays "
             "MOVE (0.000), then DEFEND (0.000 a turn). So Archer (40 Fatigue) "
             "falls in 31.211 turns and Fighter (40 Fatigue) never falls: 40 "
             "damage over 31.211 turns = 1.282 a turn. Striking in close deals "
@@ -1145,6 +1145,34 @@ class HthBreakAwayTest(TestCase):
             policy.round_score(forecast.counted_damage / forecast.fight_turns_in_close),
         )
         self.assertIn("trades worse blows", scores_rationale(decision, "v"))
+        # The margin is said in words, not as the sum 1 / 2.
+        self.assertIn(
+            f"does not fell {forecast.partner} within half the turns it stands. "
+            "So only the ",
+            scores_rationale(decision, "v"),
+        )
+
+    def test_the_win_margin_is_named_in_words(self):
+        """The share of the turns a figure stands that it must fell its
+        partner in, as the rationale says it: half, a third, a quarter, and a
+        percentage for a margin with no word."""
+        whole = "the turns it stands"
+        for divisor, said in (
+            (2.0, "half the turns it stands"),
+            (3.0, "a third of the turns it stands"),
+            (4.0, "a quarter of the turns it stands"),
+            (2.5, "40% of the turns it stands"),
+        ):
+            with self.subTest(divisor=divisor):
+                self.assertEqual(policy._share_text(divisor, whole), said)
+
+    def test_a_partners_plays_name_the_partner(self):
+        """Once free, a partner's plays are its own, said as "Archer plays",
+        not with a possessive that names nothing."""
+        state = fighter_and_archer(fighter_dexterity=10)
+        rationale = scores_rationale(policy.choose_option(state, state.by_id(1)), "v")
+        self.assertIn("; Archer plays MOVE (", rationale)
+        self.assertNotIn("'s plays", rationale)
 
     def test_a_doomed_figure_no_worse_off_free_is_scaled_by_its_share(self):
         """Evenly armed, a fresh figure with half its partner's Fatigue falls
