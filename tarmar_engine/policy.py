@@ -127,19 +127,28 @@ GRAPPLE_TACTICS_RATIONALE = "grapple tactics out of scope"
 # about as often as not.
 BREAK_AWAY_WIN_MARGIN = 2.0
 # How long a fight in close may be forecast to last before a figure with a
-# hand weapon better than its bare hands breaks away whatever the forecast
-# makes of the fight free (tarmar-engine #64). An armed figure trading
-# bare-handed blows for dozens of turns is the defect that issue names, and
-# the forecast of the fight free is the cautious half of the choice: it
-# credits a figure only with what the menu's flat scores would have it play,
-# so it can read a sword as worthless and leave its holder punching plate.
-# Past this many turns the fight in close is not one to stay for. A round
-# number, set once against whole seeded fights on a grid of 384 matchups with
-# the AI on both sides: at 30, 40 and 50 the armed bare-handed strikes, the
-# runs of a dozen and the unfinished fights are all under what they were
-# before #64, and 40 is the lowest of the three at which no matchup of the
-# review's table but the one this bound is for wins less often than it did.
+# weapon worth getting free for breaks away whatever the forecast makes of
+# the fight free (tarmar-engine #64). An armed figure trading bare-handed
+# blows for dozens of turns is the defect that issue names, and the forecast
+# of the fight free is the cautious half of the choice: it credits a figure
+# only with what the menu's flat scores would have it play, so it can read a
+# sword as worthless and leave its holder punching plate. Past this many
+# turns the fight in close is not one to stay for. A round number, set once
+# against whole seeded fights on a grid of 384 matchups with the AI on both
+# sides: at 30, 40 and 50 the armed bare-handed strikes, the runs of a dozen
+# and the unfinished fights are all under what they were before #64.
 BREAK_AWAY_STALL_TURNS = 40
+# How many times the figure's strike in close a weapon's blows must forecast
+# a turn, at the partner it is held by, for the weapon to be worth leaving
+# such a fight for: a swing, or a missile weapon's shots at the rate it keeps
+# them up. A sword is several times a fist, and so is a crossbow against
+# plate that fists scarcely touch; a bow scarcely better than a fist is not,
+# nor a crossbow whose one shot in three turns is no more than its holder's
+# fists do in that time, and their holders are left to the forecast, which
+# has the shots of an archer an armed partner closes on right (archers sent
+# rolling by the bound lost 16 fights in 100 more). The factor draws that
+# line by what the weapon does, not by its kind.
+BREAK_AWAY_BETTER_WEAPON_FACTOR = 2.0
 # What a break away from a fight in close past that bound scores above the
 # figure's strike there: enough to be chosen over it, and no claim that the
 # roll is worth more than that.
@@ -1464,14 +1473,9 @@ def choose_retreat(
     )
 
 
-def _mean_roll(expression: str) -> float:
-    """The mean of a dice expression's roll: 5.0 for "2d6-2"."""
-    count, sides, modifier = parse_dice_expression(expression)
-    return count * (sides + 1) / 2 + modifier
-
-
 def _mean_damage(weapon: WeaponState) -> float:
-    return _mean_roll(weapon.damage)
+    count, sides, modifier = parse_dice_expression(weapon.damage)
+    return count * (sides + 1) / 2 + modifier
 
 
 def best_weapon(
@@ -1665,6 +1669,20 @@ def _kept_up_text(play: _Play) -> str:
     )
 
 
+def _missile_damage(
+    weapon: WeaponState, dexterity: int, one_shot: float
+) -> tuple[float, float]:
+    """What a missile weapon's shots deal, from the forecast of one: the
+    damage of a turn's loosing (:func:`.weapons.shots_per_turn` shots), and
+    the damage a turn it keeps up, loosing every
+    :func:`.weapons.reload_cycle` turns; a thrown missile leaves the hand
+    with its one throw and keeps up none."""
+    volley = round_score(one_shot * weapons.shots_per_turn(weapon, dexterity))
+    if weapon.is_thrown:
+        return volley, 0.0
+    return volley, round_score(volley / weapons.reload_cycle(weapon, dexterity))
+
+
 def _menu_play(
     board: BattleState,
     figure: CombatantState,
@@ -1690,13 +1708,7 @@ def _menu_play(
     if option == "l":
         rate = 0.0
     elif option == "f":
-        weapon = figure.weapon
-        damage = round_score(damage * weapons.shots_per_turn(weapon, figure.dexterity))
-        rate = (
-            0.0
-            if weapon.is_thrown
-            else round_score(damage / weapons.reload_cycle(weapon, figure.dexterity))
-        )
+        damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
     return _Play(
         option=chosen.name,
         damage=damage,
@@ -1714,33 +1726,53 @@ def _menu_play(
     )
 
 
-def _has_a_better_weapon_to_free(state: BattleState, actor: CombatantState) -> bool:
-    """Has the figure a hand weapon better than its bare hands that it cannot
-    use in hand-to-hand: one in hand, carried, or lying in reach
-    (:func:`weapons_in_reach`), that is no dagger and no missile weapon, and
-    whose damage dice average more than its Bare-Handed Damage
-    (:func:`.combat_math.bare_handed_expression`)?
+def _has_a_better_weapon_to_free(
+    state: BattleState,
+    actor: CombatantState,
+    partner: CombatantState,
+    strike_in_close: float,
+) -> bool:
+    """Has the figure a weapon worth getting out of hand-to-hand for: one
+    whose blows at ``partner`` forecast, a turn, at least
+    :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` times ``strike_in_close``, and
+    something at all? A hand weapon swings every turn; a missile weapon is
+    taken at the rate it keeps up (:func:`_missile_damage`), so a crossbow
+    loaded every third turn counts a third of its shot.
 
-    A bare-handed figure with nothing to rearm fights no better free, nor
-    does one whose weapon is the dagger it strikes with in close, or one
-    that hits no harder than its fists. A bow or a crossbow does not count
-    either: its holder is engaged again as soon as an armed partner closes,
-    the forecast already credits it with the shots its menu would loose, and
-    whole seeded fights bear the forecast out (archers sent rolling by the
-    bound lost 16 fights in 100 more than archers left to it).
+    The weapon in hand counts unless it is the dagger the figure strikes
+    with in close. One carried, or lying in reach (:func:`weapons_in_reach`),
+    counts only for a hand that is empty or holds a missile weapon: those
+    are the hands the menu rearms once free, and a figure with a dagger in
+    hand keeps it, so a sword slung behind it is no reason to roll. A weapon
+    not in hand is forecast at the skill the figure has with it
+    (``CombatantState.weapon_skills``), as the engine sets it when the
+    weapon is taken up.
     """
-    bare_handed = _mean_roll(combat_math.bare_handed_expression(actor))
-    return any(
-        weapon.item_id
-        and not weapon.hth_usable
-        and not weapon.is_missile
-        and _mean_damage(weapon) > bare_handed
-        for weapon in (
-            actor.weapon,
-            *actor.spare_weapons,
-            *weapons_in_reach(state, actor),
-        )
+    in_hand = actor.weapon
+    rearms = in_hand.item_id == "" or in_hand.is_missile
+    within_grasp = (
+        (*actor.spare_weapons, *weapons_in_reach(state, actor)) if rearms else ()
     )
+    for weapon in (in_hand, *within_grasp):
+        if not weapon.item_id or weapon.hth_usable:
+            continue
+        holder = (
+            actor
+            if weapon is in_hand
+            else replace(
+                actor,
+                weapon=weapon,
+                weapon_skill_level=actor.weapon_skills.get(weapon.item_id, 0),
+            )
+        )
+        blow = _attack_forecast(
+            holder, partner, ranged=weapon.is_missile, next_turn=True
+        )[0].score
+        if weapon.is_missile:
+            _volley, blow = _missile_damage(weapon, actor.dexterity, blow)
+        if blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * strike_in_close:
+            return True
+    return False
 
 
 def _board_once_parted(
@@ -1850,8 +1882,8 @@ class _BreakAwayForecast:
     play_before_resuming: float
     free_turns_before_resuming: int
     partner_resuming_blows: tuple[float, ...]
-    #: Has the figure a hand weapon better than its bare hands that it cannot
-    #: use in close (:func:`_has_a_better_weapon_to_free`)?
+    #: Has the figure a weapon worth getting out of hand-to-hand for
+    #: (:func:`_has_a_better_weapon_to_free`)?
     better_weapon_to_free: bool
 
     @property
@@ -2074,8 +2106,8 @@ class _BreakAwayForecast:
     def stalls_in_close(self) -> bool:
         """Is the fight in close one to leave whatever the forecast makes of
         the fight free? It would last past :data:`BREAK_AWAY_STALL_TURNS`
-        (or for ever), the figure has a hand weapon better than the bare
-        hands it strikes with there, and it lives to get free."""
+        (or for ever), the figure has a weapon worth getting free for, and
+        it lives to get free."""
         return (
             self.better_weapon_to_free
             and self.lives_to_get_free
@@ -2183,9 +2215,9 @@ class _BreakAwayForecast:
         )
         return (
             f"{text}. But the fight in close {lasts}, past "
-            f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a better weapon "
-            f"than its bare hands, so breaking away is put just above its "
-            f"strike: "
+            f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a weapon worth "
+            f"{BREAK_AWAY_BETTER_WEAPON_FACTOR:g} strikes or more a blow, so "
+            f"breaking away is put just above its strike: "
             f"{score_text(self.strike_in_close)} + "
             f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
         )
@@ -2274,6 +2306,9 @@ def _forecast_break_away(
     injury, off_balance = action_roll_penalties(actor)
     escape_dexterity = actor.dexterity - injury - off_balance
     later_escape_dexterity = actor.dexterity - injury
+    strike_in_close = _hth_strike_forecast(state, actor, partner, next_turn=True)[
+        0
+    ].score
 
     board = _board_once_parted(state, actor, partners)
     figure = board.by_id(actor.combatant_id)
@@ -2306,9 +2341,7 @@ def _forecast_break_away(
         later_escape_dexterity=later_escape_dexterity,
         escape_chance=round_score(four_d6_at_most(escape_dexterity)),
         later_escape_chance=round_score(four_d6_at_most(later_escape_dexterity)),
-        strike_in_close=_hth_strike_forecast(state, actor, partner, next_turn=True)[
-            0
-        ].score,
+        strike_in_close=strike_in_close,
         partners=tuple(other.name for other in partners),
         partner_blows_in_close=tuple(
             _blow_in_close(state, other, actor) for other in partners
@@ -2330,7 +2363,9 @@ def _forecast_break_away(
             if resumes
             else ()
         ),
-        better_weapon_to_free=_has_a_better_weapon_to_free(state, actor),
+        better_weapon_to_free=_has_a_better_weapon_to_free(
+            state, actor, partner, strike_in_close
+        ),
     )
 
 
@@ -2369,10 +2404,11 @@ def _hth_disengage_candidate(
       close lasts, which never beats a strike that fells the partner.
 
     And whatever the forecast makes of it, a fight in close that would last
-    past :data:`BREAK_AWAY_STALL_TURNS` is left by a figure that has a hand
-    weapon better than its bare hands (:func:`_has_a_better_weapon_to_free`;
-    no bow or crossbow, whose shots the forecast has right) and lives to get
-    free: breaking away then scores no less than
+    past :data:`BREAK_AWAY_STALL_TURNS` is left by a figure that has a weapon
+    worth getting free for (:func:`_has_a_better_weapon_to_free`: one blow
+    or shot of it forecasts :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` strikes
+    in close or more) and lives to get free: breaking away then scores no
+    less than
     :data:`BREAK_AWAY_STALL_EDGE` above its strike. An armed figure punching
     for dozens of turns is the defect #64 names, and where a safe win by it
     and a fight worth watching disagree, the fight worth watching governs.
