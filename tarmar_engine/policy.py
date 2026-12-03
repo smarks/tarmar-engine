@@ -1,7 +1,9 @@
 """Utility-based AI: score the legal action options, pick the best, show work.
 
 The policy is deliberately shallow — no search, no learning, one turn of
-lookahead. For the actor's situation it enumerates the legal letters from
+lookahead (but for breaking away from hand-to-hand, forecast over the fight
+it opens: :func:`_hth_disengage_candidate`). For the actor's situation it
+enumerates the legal letters from
 ``action-options.md`` (via ``tarmar_engine.actions``), scores each with the
 same arithmetic the engine resolves attacks with
 (``tarmar_engine.combat_math`` + ``tarmar_rules.hit_probability``), and
@@ -58,6 +60,7 @@ none of it is on the menu.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field, replace
 from itertools import count
@@ -1544,55 +1547,283 @@ def _hth_casts(
     ]
 
 
+def _turns_text(turns: float) -> str:
+    """A count of turns as a rationale prints it: "never" when infinite."""
+    return "never" if math.isinf(turns) else score_text(turns)
+
+
+def _turns_to_deal(damage: float, per_turn: float) -> float:
+    """Turns ``per_turn`` expected damage takes to deal ``damage``, as
+    printed: infinite when it deals none."""
+    return round_score(damage / per_turn) if per_turn > 0 else math.inf
+
+
+def _damage_to_fell(combatant: CombatantState) -> int:
+    """The damage that fells the figure: a blow drains Fatigue first
+    (attack-rolls.md) and a pool at or below 0 fells it
+    (:meth:`.reactions.TarmarReactions.unconscious`), so its Fatigue left, at
+    least 1 for a figure still standing. Body falls only to a severe
+    critical, which the forecasts leave out."""
+    return max(1, combatant.fatigue)
+
+
+def _expected_turns_to_escape(first_chance: float, later_chance: float) -> float:
+    """Expected turns a figure rolling to break away each turn takes to get
+    free, the turn of the roll that frees it included: ``first_chance`` this
+    turn, ``later_chance`` on each turn after; infinite if it never can."""
+    held_after_first = 1 - first_chance
+    if held_after_first == 0:
+        return 1.0
+    if later_chance == 0:
+        return math.inf
+    return round_score(1 + held_after_first / later_chance)
+
+
+def _summed(values: list[float]) -> tuple[float, str]:
+    """The sum of ``values`` as printed, and how a rationale prints it:
+    "0.136", or "(0.136 + 0.200)" for more than one."""
+    total = round_score(sum(round_score(value) for value in values))
+    if len(values) == 1:
+        return total, score_text(total)
+    return total, f"({' + '.join(score_text(value) for value in values)})"
+
+
+def _blow_in_close(
+    state: BattleState, striker: CombatantState, struck: CombatantState
+) -> float:
+    """The expected damage a turn ``striker`` deals ``struck`` while the pair
+    is in hand-to-hand: its strike in close (t), or for a beast, which keeps
+    its own menu there (:func:`.movement.in_hand_to_hand`), its attack. Next
+    turn's, as the blows of a fight still to come."""
+    if striker.is_beast:
+        return _attack_forecast(striker, struck, ranged=False, next_turn=True)[0].score
+    return _hth_strike_forecast(state, striker, struck, next_turn=True)[0].score
+
+
+def _weapon_rate(
+    attacker: CombatantState, defender: CombatantState
+) -> tuple[float, str]:
+    """The expected damage a turn ``attacker``'s weapon in hand deals
+    ``defender`` once the pair is out of hand-to-hand, turn after turn, and
+    how a rationale names it (tarmar-engine #64).
+
+    A melee weapon, and a beast's natural ones, swing every turn: "the
+    Broadsword 1.605 a turn". A bow, sling or crossbow looses as often as its
+    hands allow (:func:`.weapons.shots_per_turn` shots every
+    :func:`.weapons.reload_cycle` turns): "the Light Crossbow 1.200 x 1 shot
+    / 3 turns = 0.400 a turn". A thrown missile leaves the hand with its one
+    throw, so it keeps up no rate, nor do empty hands.
+    """
+    weapon = attacker.weapon
+    if not weapons.is_armed(attacker):
+        return 0.0, f"no weapon in hand, {score_text(0.0)} a turn"
+    forecast, _rationale = _attack_forecast(
+        attacker, defender, ranged=weapon.is_missile, next_turn=True
+    )
+    named = f"the {weapon.name} {score_text(forecast.score)}"
+    if not weapon.is_missile:
+        return forecast.score, f"{named} a turn"
+    if weapon.is_thrown:
+        return 0.0, f"{named} for its one throw, {score_text(0.0)} a turn after"
+    shots = weapons.shots_per_turn(weapon, attacker.dexterity)
+    cycle = weapons.reload_cycle(weapon, attacker.dexterity)
+    if shots == 1 and cycle == 1:
+        return forecast.score, f"{named} a turn"
+    rate = round_score(forecast.score * shots / cycle)
+    shot_word = "shot" if shots == 1 else "shots"
+    turn_word = "turn" if cycle == 1 else "turns"
+    return rate, (
+        f"{named} x {shots} {shot_word} / {cycle} {turn_word} = "
+        f"{score_text(rate)} a turn"
+    )
+
+
 def _hth_disengage_candidate(
     state: BattleState,
     actor: CombatantState,
     partners: list[CombatantState],
 ) -> Candidate:
     """v DISENGAGE from hand-to-hand: "Roll 4d6 ≤ DEX → stand, move to
-    adjacent", scored by what breaking away buys (tarmar-engine #38).
+    adjacent", scored by what breaking away buys over the rest of the fight
+    (tarmar-engine #38, #64).
 
-    Over this turn and the next: this turn goes on the roll, and next turn
-    the figure fights its partner with the weapon in its hand if it got free
-    (P(escape)), and strikes in close as it could have this turn if not. The
-    two turns' expected damage, halved, is a per-turn figure the HTH strike's
-    own forecast (t) compares with directly. A figure whose weapon outclasses
-    what it strikes with in close breaks away when the chance of getting free
-    pays for the turn; one whose weapon is no better never does, since half
-    of two strikes' worth is never more than one.
+    Once free a figure stays free, so the roll is priced over the whole fight
+    it opens, not one turn of it. The figure rolls this turn and every turn
+    after until it is free (this turn's roll takes an owed off-balance, later
+    ones do not), dealing nothing meanwhile and taking every partner's blow in
+    close (:func:`_blow_in_close`). Free, it deals its weapon's rate and takes
+    every partner's (:func:`_weapon_rate`), until its first partner falls or
+    it does (:func:`_damage_to_fell`). The score is read off that fight:
+
+    * Its **rate**, the damage the figure deals over the turns the fight
+      lasts, the turns spent rolling among them. This is a figure per turn,
+      as the strike's own score (t) is: when both courses fell the partner,
+      breaking away scores above the strike exactly when it fells the
+      partner sooner.
+    * Times its **share**, when it deals less than striking in close would
+      have before that fight ended: the one over the other. A figure that
+      falls while it rolls deals nothing, and scores nothing.
+    * Unless parting **hands the partner the better of it**: the figure falls
+      first once free, and the blows it trades free (its weapon's rate for
+      the partners') are worse than those it trades in close (its strike for
+      theirs). Then what it lives to deal is spread over the turns the fight
+      in close lasts, which never beats a strike that fells the partner.
+
+    So a figure whose weapon outclasses what it strikes with in close breaks
+    away, at any chance of getting free that leaves the fight shorter. One
+    whose weapon is no better never does: its rate is its weapon's less the
+    turns spent rolling, below the strike. One that would be cut down on the
+    way out stays, and so does one, like an archer held by a swordsman, that
+    hand-to-hand shelters from the weapon parting would free; a partner
+    close to falling is struck rather than escaped. Of a pair, parting never
+    worsens the exchange for both, so where weapons make the shorter fight
+    one of the two rolls to end the one in close; an evenly matched pair
+    both do.
+
+    The fight is a forecast in expectations, not a search: the expected turns
+    to get free stand for the roll, the pools drain at the forecast rates
+    (a narrow win counts as a win), the partners are taken to stay out of
+    hand-to-hand once parted, and a forced retreat, which also parts a pair,
+    is left out.
     """
     partner = partners[0]
     injury, off_balance = action_roll_penalties(actor)
     effective_dex = actor.dexterity - injury - off_balance
-    probability = four_d6_at_most(effective_dex)
-    held = 1 - probability
+    later_dex = actor.dexterity - injury
+    first_chance = round_score(four_d6_at_most(effective_dex))
+    later_chance = round_score(four_d6_at_most(later_dex))
+    escape = _expected_turns_to_escape(first_chance, later_chance)
     strike = _hth_strike_forecast(state, actor, partner, next_turn=True)[0].score
-    if actor.weapon.item_id:
-        weapon_forecast, _rationale = _attack_forecast(
-            actor, partner, ranged=actor.weapon.is_missile, next_turn=True
-        )
-        free = weapon_forecast.score
-        once_free = f"the {actor.weapon.name} {score_text(free)}"
-    else:
-        free = 0.0
-        once_free = f"no weapon in hand, {score_text(free)}"
-    escaped = product_of(probability, free)
-    still_held = product_of(held, strike)
-    score = round_score((escaped + still_held) / 2)
+    struck, struck_text = _summed(
+        [_blow_in_close(state, other, actor) for other in partners]
+    )
+    free, once_free = _weapon_rate(actor, partner)
+    freed_rates = [_weapon_rate(other, actor) for other in partners]
+    freed, freed_text = _summed([rate for rate, _text in freed_rates])
+    freed_names = " and ".join(
+        f"{other.name} with {text}"
+        for other, (_rate, text) in zip(partners, freed_rates, strict=True)
+    )
+    partner_pool = _damage_to_fell(partner)
+    actor_pool = _damage_to_fell(actor)
     # The forecast names the step expected; the engine works it out when the
     # figure acts, so the candidate names no hex (#20).
     step = movement.step_away_hex(state, actor, partner)
     where = f" toward {step}" if step is not None else ""
+    working = (
+        f"Break away{where}: 4d6 ≤ DEX {effective_dex} — P(escape) "
+        f"{score_text(first_chance)}"
+    )
+    if later_chance != first_chance:
+        working += (
+            f", {score_text(later_chance)} on later turns at DEX {later_dex}, "
+            "the off-balance spent"
+        )
+    score = 0.0
+    taken = math.inf if math.isinf(escape) else product_of(struck, escape)
+    if first_chance == 1:
+        free_in = f", free in {score_text(escape)} turn"
+    else:
+        free_in = (
+            f", free in an expected 1 + (1 - {score_text(first_chance)}) / "
+            f"{score_text(later_chance)} = {_turns_text(escape)} turns"
+        )
+    if math.isinf(escape):
+        working += ", so never free"
+    elif taken >= actor_pool:
+        working += (
+            f"{free_in}, but {actor.name} ({actor_pool} Fatigue), struck "
+            f"{struck_text} a turn in close, falls before then"
+        )
+    elif free == 0:
+        working += f"{free_in}; once free, {once_free}"
+    else:
+        fells = round_score(escape + _turns_to_deal(partner_pool, free))
+        left = round_score(actor_pool - taken)
+        falls = escape + _turns_to_deal(left, freed)
+        if not math.isinf(falls):
+            falls = round_score(falls)
+        working += (
+            f"{free_in}. Once free, {once_free} fells {partner.name} "
+            f"({partner_pool} Fatigue) at turn {score_text(escape)} + "
+            f"{partner_pool} / {score_text(free)} = "
+            f"{score_text(fells)}; {actor.name} ({actor_pool} Fatigue), struck "
+            f"{struck_text} a turn in close and then by {freed_names}, stands "
+            f"to turn {score_text(escape)} + ({actor_pool} - {struck_text} x "
+            f"{score_text(escape)}) / {freed_text} = {_turns_text(falls)}. "
+        )
+        held_fells = _turns_to_deal(partner_pool, strike)
+        held_falls = _turns_to_deal(actor_pool, struck)
+        if strike == 0:
+            held_dealt = 0.0
+            held_text = f"nothing ({score_text(strike)} a turn)"
+        elif held_fells <= held_falls:
+            held_dealt = float(partner_pool)
+            held_text = (
+                f"{partner_pool} ({partner.name} falls in {partner_pool} / "
+                f"{score_text(strike)} = {score_text(held_fells)} turns)"
+            )
+        else:
+            held_dealt = product_of(strike, held_falls)
+            held_text = (
+                f"{score_text(strike)} x the {actor_pool} / {struck_text} = "
+                f"{score_text(held_falls)} turns {actor.name} stands = "
+                f"{score_text(held_dealt)}"
+            )
+        if fells <= falls:
+            dealt = float(partner_pool)
+            rate = round_score(dealt / fells)
+            working += (
+                f"So {partner.name} falls first: {partner_pool} damage over "
+                f"{score_text(fells)} turns = {score_text(rate)} a turn"
+            )
+        else:
+            dealt = product_of(free, round_score(falls - escape))
+            rate = round_score(dealt / falls)
+            working += (
+                f"So {actor.name} falls first, having dealt {score_text(free)} "
+                f"x ({score_text(falls)} - {score_text(escape)}) = "
+                f"{score_text(dealt)}"
+            )
+        if fells > falls and product_of(free, struck) < product_of(strike, freed):
+            # Parting hands the partner the better of the exchange, and the
+            # fight it opens is one the figure loses: what it lives to deal,
+            # over the turns the fight in close would have lasted.
+            if held_fells <= held_falls:
+                held_turns = held_fells
+                ends = f"{partner.name} falls in {partner_pool} / {score_text(strike)}"
+            else:
+                held_turns = held_falls
+                ends = f"{actor.name} falls in {actor_pool} / {struck_text}"
+            score = round_score(dealt / held_turns)
+            working += (
+                f", and the blows it trades are worse free ({score_text(free)} "
+                f"for {freed_text}) than in close ({score_text(strike)} for "
+                f"{struck_text}), so that counts over the "
+                f"{score_text(held_turns)} turns the fight in close lasts "
+                f"({ends}): {score_text(dealt)} / {score_text(held_turns)}"
+            )
+        else:
+            if fells > falls:
+                working += (
+                    f": over {score_text(falls)} turns, {score_text(rate)} a turn"
+                )
+            working += f"; striking in close deals {held_text} before that fight ends"
+            if dealt >= held_dealt:
+                score = rate
+                working += ", no more"
+            else:
+                share = round_score(dealt / held_dealt)
+                score = product_of(rate, share)
+                working += (
+                    f", so x {score_text(dealt)} / {score_text(held_dealt)} "
+                    f"({score_text(share)})"
+                )
     return Candidate(
         "v",
         actions.option_name("v"),
         score,
-        f"Break away{where}: 4d6 ≤ DEX {effective_dex} — P(escape) "
-        f"{score_text(probability)}; next turn against {partner.name}, "
-        f"{once_free} if free, {score_text(strike)} striking in close if "
-        f"not; this turn spent, so ({score_text(probability)} x "
-        f"{score_text(free)} + {score_text(held)} x {score_text(strike)}) / 2 "
-        f"= {score_text(score)}",
+        f"{working} = {score_text(score)}",
     )
 
 

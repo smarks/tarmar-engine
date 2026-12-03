@@ -236,13 +236,21 @@ class CastForecastTakesThePenaltiesTest(TestCase):
 
 
 class BreakingAwayForecastsNextTurnTest(TestCase):
+    def held_in_plate(self) -> BattleState:
+        """The hurt, off-balance figure in hand-to-hand, in armour that keeps
+        it standing while it rolls: one that falls before it is free is
+        forecast no blows at all (tarmar-engine #64)."""
+        state = in_hand_to_hand(duel_state())
+        figure = hurt_and_off_balance(state.by_id(1))
+        figure.armour_tier, figure.stops = "Heavy", 5
+        return state
+
     def test_next_turns_blows_owe_no_off_balance(self):
         # The break-away spends this turn's action, and the off-balance with
         # it; next turn's blows take the injury band alone. The strike the
         # figure could make this turn owes both.
-        state = in_hand_to_hand(duel_state())
-        figure = hurt_and_off_balance(state.by_id(1))
-        partner = state.by_id(2)
+        state = self.held_in_plate()
+        figure, partner = state.by_id(1), state.by_id(2)
         decision = policy.choose_option(state, figure)
         scores = {candidate.letter: candidate for candidate in decision.candidates}
         next_turn = policy._hth_strike_forecast(
@@ -253,17 +261,18 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         self.assertEqual(
             next_turn.bonus, this_turn.bonus + combat_math.OFF_BALANCE_PENALTY
         )
+        # The fight in close is counted at next turn's strike.
         self.assertIn(
-            f"{policy.score_text(next_turn.score)} striking in close if not",
+            f"{partner.name} falls in {partner.fatigue} / "
+            f"{policy.score_text(next_turn.score)}",
             scores["v"].rationale,
         )
 
     def test_once_free_the_weapon_owes_no_off_balance(self):
-        # "the Broadsword X if free" is next turn's swing: the injury band
+        # "the Broadsword X a turn" is next turn's swing: the injury band
         # stays, the off-balance this turn's break-away spends does not.
-        state = in_hand_to_hand(duel_state())
-        figure = hurt_and_off_balance(state.by_id(1))
-        partner = state.by_id(2)
+        state = self.held_in_plate()
+        figure, partner = state.by_id(1), state.by_id(2)
         break_away = option(state, "v")
         next_turn = policy._attack_forecast(
             figure, partner, ranged=False, next_turn=True
@@ -271,6 +280,7 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         this_turn = policy._attack_forecast(figure, partner, ranged=False)[0]
         self.assertGreater(next_turn.score, this_turn.score)
         self.assertIn(
-            f"the {figure.weapon.name} {policy.score_text(next_turn.score)} if free",
+            f"the {figure.weapon.name} {policy.score_text(next_turn.score)} a turn "
+            f"fells {partner.name}",
             break_away.rationale,
         )
