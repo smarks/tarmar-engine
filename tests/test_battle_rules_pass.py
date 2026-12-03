@@ -105,6 +105,43 @@ class OneLastShotTest(TestCase):
         archer.last_shot_spent = True
         self.assertNotIn("l", letters(state, 1))
 
+    #: Every weapon shape the last-shot test reads, with its reading: a
+    #: fired missile weapon loaded and unspent has the shot; spent, reloading,
+    #: thrown, melee or bare hands has none.
+    WEAPON_SHAPES = (
+        ("small bow, loaded, unspent", SMALL_BOW, False, True),
+        ("small bow, shot spent", SMALL_BOW, True, False),
+        ("small bow, reloading", replace(SMALL_BOW, reload_turns_left=1), False, False),
+        ("thrown rock", THROWN_ROCK, False, False),
+        ("thrown dagger", DAGGER, False, False),
+        ("broadsword", BROADSWORD, False, False),
+        ("bare hands", WeaponState(), False, False),
+    )
+
+    def test_has_last_shot_reads_weapon_reload_and_spent_shot(self):
+        """tarmar-engine #71: one public test of the shot."""
+        for label, weapon, spent, expected in self.WEAPON_SHAPES:
+            with self.subTest(label):
+                state, archer = self.engaged_archer()
+                archer.weapon = weapon
+                archer.last_shot_spent = spent
+                self.assertIs(weapons.has_last_shot(archer), expected)
+
+    def test_the_menu_and_the_engine_read_the_same_test(self):
+        """tarmar-engine #71: the menu offers l exactly when the engine would
+        turn an engaged MISSILE ATTACK into One Last Shot, on every shape."""
+        for label, weapon, spent, expected in self.WEAPON_SHAPES:
+            with self.subTest(label):
+                state, archer = self.engaged_archer()
+                archer.weapon = weapon
+                archer.last_shot_spent = spent
+                self.assertIs("l" in letters(state, 1), expected)
+                archer.chosen_letter = "f"
+                archer.chosen_target = 2
+                events = []
+                runner_for(state, [[15], [4]], events).missile_attack(archer)
+                self.assertIs(not archer.defending, expected)
+
     def test_a_turn_begun_disengaged_restores_the_shot(self):
         state, archer = self.engaged_archer()
         archer.last_shot_spent = True

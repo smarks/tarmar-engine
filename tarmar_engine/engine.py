@@ -1422,7 +1422,7 @@ class TurnRunner:
             return
         engaged = self.profile.engagement.is_engaged(self.state, combatant)
         if engaged and not last_shot:
-            if self._has_last_shot(combatant):
+            if weapons.has_last_shot(combatant):
                 self.emit(
                     "info",
                     f"{combatant.name} is engaged before loosing and takes "
@@ -1489,14 +1489,6 @@ class TurnRunner:
                     actor=combatant.name,
                     payload={"reload_turns": cycle},
                 )
-
-    def _has_last_shot(self, combatant: CombatantState) -> bool:
-        """A fired missile weapon, loaded, and this engagement's shot unspent."""
-        return (
-            weapons.is_fired_missile(combatant.weapon)
-            and combatant.weapon.reload_turns_left == 0
-            and not combatant.last_shot_spent
-        )
 
     def resolve_attack(
         self,
