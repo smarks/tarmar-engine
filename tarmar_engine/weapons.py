@@ -77,6 +77,28 @@ def is_fired_missile(weapon: WeaponState) -> bool:
     return weapon.is_missile and not weapon.is_thrown
 
 
+def has_last_shot(combatant: CombatantState) -> bool:
+    """Has the figure a One Last Shot to take, were it engaged?
+
+    action-options.md: "l | ONE LAST SHOT | Still | Fire missile (if ready
+    before engaged)". The one reading of it, for the menu that offers option
+    l and for the engine that turns a charged archer's MISSILE ATTACK into
+    it (tarmar-engine #71). Whether the figure is engaged is the caller's.
+
+    Args:
+        combatant: The figure whose weapon in hand is read.
+
+    Returns:
+        Whether it holds a fired missile weapon (:func:`is_fired_missile`),
+        loaded, with this engagement's shot not yet spent.
+    """
+    return (
+        is_fired_missile(combatant.weapon)
+        and combatant.weapon.reload_turns_left == 0
+        and not combatant.last_shot_spent
+    )
+
+
 def can_shoot(combatant: CombatantState) -> bool:
     """Holds a missile or throwable weapon that is ready to loose now."""
     weapon = combatant.weapon

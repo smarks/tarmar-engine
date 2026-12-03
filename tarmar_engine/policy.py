@@ -3569,10 +3569,7 @@ def _score_options(
         can_run=actor.move_run > 0,
         can_sprint=actor.move_sprint > 0,
         has_melee_weapon=melee_weapon,
-        has_last_shot=engaged
-        and weapons.is_fired_missile(actor.weapon)
-        and actor.weapon.reload_turns_left == 0
-        and not actor.last_shot_spent,
+        has_last_shot=engaged and weapons.has_last_shot(actor),
         can_strike_hth=bool(hth_targets)
         and (actor.weapon.item_id == "" or actor.weapon.hth_usable),
         can_pick_up=not actor.is_beast and rearm_choices["q"] is not None,
