@@ -9,6 +9,14 @@ logged on the v0.9.21 engine (commit e09b045), and
 ``test_event_stream_regression`` runs each on the current engine and compares
 event for event, and the state the battle ended in.
 
+Re-recorded for tarmar-engine #79, which offers a counter only against an
+enemy that could cast this turn. Thirteen of the 22 battles changed, all of
+them battles where figures draw from their menus. In each, the first event
+to differ from the v0.9.21 recording was a decision whose menu had lost
+counter candidates and nothing else, the rest in the same order, and, in two
+of them, a choice the seeded draw then landed on differently. The other nine
+battles replay as v0.9.21 logged them.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

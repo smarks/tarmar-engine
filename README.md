@@ -477,9 +477,20 @@ changes.
 - **The counter.** `choose_option(..., magic=rules)` offers `counter`
   (`actions.COUNTER_OPTION`, keyed outside the lettered tables;
   `Candidate.counter_mana`, `"counter_mana"` in its payload, `target_id` the
-  caster) to any mage against each enemy mage (since v0.9.22 a level in the
-  True skill makes a mage too; see "True Magic" below), once per commitment
-  it can afford, at a score of 0: the AI never counters. A counter names a
+  caster) to any mage against each enemy that could cast this turn (since
+  v0.9.22 a level in the True skill makes a mage too; see "True Magic"
+  below), once per commitment it can afford, at a score of 0: the AI never
+  counters. An enemy could cast when it has something to cast (a spell known
+  that is no generic counter, or a level in the True skill) and mana to begin
+  it, or with Borrowing rules the debt room the cap still leaves, or when a
+  craft stands on it; one that has already chosen an action that is neither
+  a cast nor a craft is not named (tarmar-engine #79: a counter against any
+  other figure could only lapse). Nor, with no craft standing, is a figure
+  in a grapple (either side) that knows no spell to cast at Spell Mastery 3
+  (`policy.GRAPPLE_CAST_MASTERY`), or a prone figure in neither a grapple
+  nor hand-to-hand, whose menu is STAND UP. Hand-to-hand itself is not
+  asked: a partner may disengage between the counter's choice and the
+  caster's. A counter names a
   caster, not a cast: it is offered whether or not the caster has chosen its action
   yet, so a defender that chooses first counters blind, and it opposes that
   caster's cast this turn whatever its target. The choice is
