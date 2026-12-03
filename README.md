@@ -1297,6 +1297,60 @@ injected.
   Channel") is only ever said of a kind that counts the cost: for one that
   leaves it out, an unpushed cast always fits.
 
+## Every offered option plays (v0.9.25)
+
+A pre-release pass on the menus: an option the engine offers must do what it
+says when it is played, by a player or the AI, and a rule the engine holds on
+one path holds on every path. The release also carries Spencer's role names of
+2026-12-02 and a fix to how the AI values getting out of hand-to-hand.
+
+- **Classic weapon switches play (#68, #69).** An engaged archer was offered
+  CHANGE WEAPONS, and playing it raised "cannot ready a missile weapon while
+  engaged"; a figure whose only weapon was already ready was offered CHANGE
+  WEAPONS and READY WEAPON, which changed nothing. The menu now offers only
+  switches that play, and never the weapon already in hand. A figure with
+  nothing else to ready may still re-sling to bare hands (the decision
+  recorded on #69): `plan_for(...).ready` is then `BARE_HANDS_CHOICE`, which a
+  consuming game words. One method, `GameState.switch_choices`, answers what
+  an option may ready, and the refusal it filters by is the one the verb
+  raises. Neither profile offers trading a weapon for an identical spare.
+- **Picking up follows the same rule (#72).** An engaged fighter could pick
+  up a bow at its feet and end the turn with it ready, which CHANGE WEAPONS
+  refused. One function, `classic.state.readying_refusal`, now says whether a
+  figure may take a weapon into its hand, for READY, CHANGE WEAPONS, PICK UP
+  and the weapon taken up after a throw. A refused PICK UP leaves the board as
+  it was: the figure no longer turns or commits the option first. A greyed
+  PICK UP row names the real refusal.
+- **No move that goes nowhere (#73).** A classic MOVE, HALF MOVE or CRAWL that
+  could not get nearer the foe played as standing still, so a downed figure
+  beside its foe was offered CRAWL and did nothing. Spencer's ruling of
+  2026-12-02: such a move is not offered. A caller that names its own path may
+  still make it. The AI's boxed-in fallback is now a plain DO NOTHING, and a
+  hold never turns the figure, whoever picks it, so a boxed-in AI figure no
+  longer turns to face its foe.
+- **No negative push (#78).** With Push rules injected, a cast or a craft
+  given a push below 0 was accepted, and a 1-mana spell cast for nothing. The
+  push check both share now refuses it first, whatever the rules and whatever
+  a Game Master has lifted. A push of 0 is unchanged.
+- **Counters only against a figure that could cast (#79).** The menu offered
+  a counter against an enemy that knew no spell, had already chosen another
+  action, had no mana and no debt room, was prone and could only stand, or
+  was in a grapple without a spell known at Spell Mastery 3. Each such
+  counter could only lapse with its mana spent; none is offered now. The
+  grapple's Spell Mastery thresholds are each read from one place.
+- **Breaking away from hand-to-hand (#64).** The AI valued breaking away over
+  two turns, so a hurt swordsman held bare-handed traded blows for a dozen
+  turns instead of getting free to use its sword. The roll is now valued over
+  the fight it opens: the turns it takes to get free, then the weapon against
+  the partners' weapons until one side falls. A figure that would fall while
+  it rolls, or that fights worse free than in close (an archer held by a
+  swordsman), stays; a partner close to falling is still struck.
+- **Role names.** The vendored `spec/combat/action-options/attack-rolls.md`
+  and `spec/magic/casting-spells.md` now say "Game Master" where they said
+  "GM" for the human who runs the game, under Spencer's names of 2026-12-02:
+  the DM or Game Master for the human, the AI-DM or AI-Game Master for the AI.
+  tarmar-studio's live rules change in step.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
