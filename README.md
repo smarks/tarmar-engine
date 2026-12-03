@@ -1302,7 +1302,7 @@ injected.
 A pre-release pass on the menus: an option the engine offers must do what it
 says when it is played, by a player or the AI, and a rule the engine holds on
 one path holds on every path. The release also carries Spencer's role names of
-2026-12-02 and a fix to how the AI values getting out of hand-to-hand.
+2026-12-02.
 
 - **Classic weapon switches play (#68, #69).** An engaged archer was offered
   CHANGE WEAPONS, and playing it raised "cannot ready a missile weapon while
@@ -1328,30 +1328,25 @@ one path holds on every path. The release also carries Spencer's role names of
   still make it. The AI's boxed-in fallback is now a plain DO NOTHING, and a
   hold never turns the figure, whoever picks it, so a boxed-in AI figure no
   longer turns to face its foe.
-- **No negative push (#78).** With Push rules injected, a cast or a craft
-  given a push below 0 was accepted, and a 1-mana spell cast for nothing. The
-  push check both share now refuses it first, whatever the rules and whatever
-  a Game Master has lifted. A push of 0 is unchanged.
+- **No negative push (#78).** With Push rules injected, a cast given a push
+  below 0 was accepted, and a 1-mana spell cast for nothing. A craft was
+  already refused, but only as a side effect of a throwaway `gathered()` call.
+  A cast and a craft now go through the same push check, which refuses a push
+  below 0 first, whatever the rules and whatever a Game Master has lifted. A
+  push of 0 is unchanged.
 - **Counters only against a figure that could cast (#79).** The menu offered
   a counter against an enemy that knew no spell, had already chosen another
   action, had no mana and no debt room, was prone and could only stand, or
   was in a grapple without a spell known at Spell Mastery 3. Each such
   counter could only lapse with its mana spent; none is offered now. The
   grapple's Spell Mastery thresholds are each read from one place.
-- **Breaking away from hand-to-hand (#64).** The AI valued breaking away over
-  two turns, so a hurt swordsman held bare-handed traded blows for a dozen
-  turns instead of getting free to use its sword. The roll is now valued over
-  the fight it opens: the turns it takes to get free, then the weapon against
-  the partners' weapons until one side falls. A figure that would fall while
-  it rolls, or that fights worse free than in close (an archer held by a
-  swordsman), stays; a partner close to falling is still struck.
 - **Role names.** The vendored `spec/combat/action-options/attack-rolls.md`
   and `spec/magic/casting-spells.md` now say "Game Master" where they said
   "GM" for the human who runs the game, under Spencer's names of 2026-12-02:
   the DM or Game Master for the human, the AI-DM or AI-Game Master for the AI.
   tarmar-studio's live rules change in step. The battle log's bleeding status
   after a severe critical now reads "for the Game Master to adjudicate" where
-  it said "GM-adjudicated" (#198).
+  it said "GM-adjudicated" (tarmar-studio #198).
 
 ## What it sits on
 

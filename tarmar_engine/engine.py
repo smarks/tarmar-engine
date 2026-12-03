@@ -114,6 +114,10 @@ from .state import (
 #: The dice every casting roll throws, a catalog spell's and a working's
 #: alike (casting-spells.md: "3d6 ≤ INT or WIS").
 CASTING_DICE = "3d6"
+#: Who settles a severe critical's bleeding, as its status line says: the
+#: engine marks it and does not tick it (tarmar-studio #198 named the Game
+#: Master here, where the line said "GM-adjudicated").
+BLEEDING_ADJUDICATION = "for the Game Master to adjudicate, not ticked by the engine"
 #: Why a figure pays a drain, as the event that takes it says
 #: (:meth:`TurnRunner._take_drain`).
 DRAIN_REASON = "on the drain of their casting"
@@ -1654,7 +1658,7 @@ class TurnRunner:
             self.emit(
                 "status",
                 f"{defender.name} is bleeding (severe critical; "
-                "for the Game Master to adjudicate, not ticked by the engine)",
+                f"{BLEEDING_ADJUDICATION})",
                 actor=defender.name,
                 payload={"bleeding": True},
             )
