@@ -1346,28 +1346,30 @@ one path holds on every path. The release also carries Spencer's role names of
   free: the AI priced breaking away over this turn and the next, halved,
   though a figure that gets free stays free. On the #38 board a swordsman held
   by an archer struck bare-handed 1,275 times over 100 seeded fights at DEX
-  10, and 1,259 at DEX 11. The AI now prices the roll over the whole fight it
-  opens: the turns it expects to spend rolling, taking every partner's blow
-  meanwhile, then what each side's own menu would play once free, until one
-  side falls. A weapon is credited only with what its holder would do with it,
-  a partner the rules let close again is taken to come back, and a figure that
-  would trade worse blows free than in close no longer leaves a fight it is
-  winning for one it would only narrowly win free: it must fell its partner in
-  half the turns it would stand (`BREAK_AWAY_WIN_MARGIN`). A fight in close
-  forecast to drag on past `BREAK_AWAY_STALL_TURNS` (40) turns is left by a
-  figure with a weapon worth twice its strike in close or more a turn
+  10, and 1,259 at DEX 11, as #64 measured them. The AI now prices the roll
+  over the whole fight it opens: the turns it expects to spend rolling, taking
+  every partner's blow meanwhile, then what each side's own menu would play
+  once free, until one side falls. A weapon is credited only with what its
+  holder would do with it, a partner the rules let close again is taken to
+  come back, and a figure that would trade worse blows free than in close no
+  longer leaves a fight it is winning for one it would only narrowly win free:
+  it must fell its partner in half the turns it would stand
+  (`BREAK_AWAY_WIN_MARGIN`). A fight in close forecast to drag on past
+  `BREAK_AWAY_STALL_TURNS` (40) turns is left by a figure with a weapon worth
+  twice its strike in close or more a turn
   (`BREAK_AWAY_BETTER_WEAPON_FACTOR`): a missile weapon is weighed at the rate
   it keeps up its shots, so a crossbow loaded every third turn counts a third
   of its shot, and a weapon slung or lying in reach counts only when the hand
-  is empty or holds a bow or crossbow, the hands the AI rearms once free. A
-  figure that would fall before it is free stays and strikes, and so does an
-  archer held by a swordsman: its own menu would not shoot at a swordsman
-  closing again, and its bow is not twice its fists. A partner close to
-  falling is still struck rather than escaped. On that board the swordsman now
-  rolls to break away at DEX 10 to 12, and over 100 seeded fights at DEX 10
-  and 11 never strikes bare-handed. Over 384 matchups with the AI on both
-  sides, armed bare-handed strikes fell from 254,095 to 166,161 and fights
-  with a run of a dozen from 4,253 to 3,137.
+  is empty or holds a missile weapon (a bow, sling or crossbow), the hands the
+  AI rearms once free. A figure that would fall before it is free stays and
+  strikes, and so does an archer held by a swordsman: its own menu would not
+  shoot at a swordsman closing again, and its bow is not twice its fists. A
+  partner close to falling is still struck rather than escaped. On that board
+  the swordsman now rolls to break away at DEX 10 to 12, and over 100 seeded
+  fights at DEX 10 and 11 never strikes bare-handed. Over 384 matchups with
+  the AI on both sides, armed bare-handed strikes fell from 254,095 to 166,161
+  and fights with a run of a dozen bare-handed strikes by an armed figure from
+  4,253 to 3,137.
 - **Role names.** The vendored `spec/combat/action-options/attack-rolls.md`
   and `spec/magic/casting-spells.md` now say "Game Master" where they said
   "GM" for the human who runs the game, under Spencer's names of 2026-12-02:
