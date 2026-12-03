@@ -122,6 +122,11 @@ REARM_SCORE = 1.5
 # The HTH table's "no-gesture spell" (tarmar-engine #19): the Spell Mastery
 # level at which a spell needs no gestures (spell-mastery.md).
 HTH_NO_GESTURE_MASTERY = 2
+# A grapple's casting (hand-to-hand-and-grappling.md, #821): "a spell you can
+# cast with no hand gestures and no verbal component -- Spell Mastery level 2
+# and 3 respectively"; both, so level 3 (coordinator's ruling, Spencer may
+# overrule).
+GRAPPLE_CAST_MASTERY = 3
 # Options offered for a player to choose that the AI does not take: Sprint's
 # Fatigue a turn (movement.SPRINT_FATIGUE_COST), going prone, drawing a
 # dagger mid-hold.
@@ -1354,8 +1359,16 @@ def _mastery_three_casts(
         for candidate in _cast_candidates(
             state, actor, "r", beyond_purse, casting_failure, every_target, magic=magic
         )
-        if actor.spell_mastery.get(candidate.spell_key, 1) >= 3
+        if _grapple_allows_casting(actor, candidate.spell_key)
     ]
+
+
+def _grapple_allows_casting(actor: CombatantState, spell_key: str) -> bool:
+    """May a figure on either side of a grapple cast this spell: is it known
+    at :data:`GRAPPLE_CAST_MASTERY`, with no gestures and no words? A
+    working, and a spell the actor never studied, have no mastery level and
+    read at level 1."""
+    return actor.spell_mastery.get(spell_key, 1) >= GRAPPLE_CAST_MASTERY
 
 
 def _grappler_decision(
@@ -1788,6 +1801,19 @@ def _may_cast(
     return (actor.mana > 0 or beyond_purse) and _has_castings(actor, magic)
 
 
+def _prone_without_a_cast(figure: CombatantState) -> bool:
+    """Is the figure down with no cast letter on its menu: prone, and in
+    neither a grapple nor hand-to-hand, which :func:`.actions.legal_actions`
+    asks first? Hand-to-hand is read off the figure's own record of its
+    partners, as it began the turn, so a partner who has stepped away since
+    leaves it named rather than dropped."""
+    return (
+        figure.prone
+        and not figure.hth_with
+        and not hexes.figure_locked_by_grapple(figure.grappled_by, figure.grappling)
+    )
+
+
 # The options whose action a counter meets: a cast, or a craft, whose
 # working's completion is opposed as a cast is (tarmar-engine #79).
 _MET_BY_A_COUNTER: frozenset[str] = actions.CAST_OPTIONS | {actions.CRAFT_OPTION}
@@ -1808,12 +1834,20 @@ def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
     counters, or only a spell skill with no spell, or has an empty purse and
     nothing to borrow on.
 
-    Where it stands and what its spells cost are not asked (prone, its
-    hands in hand-to-hand, a spell's cost against its purse or its
-    Channel): those are its own menu's to say, and naming a caster builds no
-    menu of its and looks up no spell, so a key the catalog lacks is still
-    refused where its cast letter is built. A counter against such a figure
-    may still lapse.
+    Two places it stands are read off its own fields, as its menu reads
+    them (:func:`.actions.legal_actions`). In a grapple, either side of it,
+    only a spell known at Spell Mastery 3 is cast
+    (:func:`_grapple_allows_casting`), so a figure that knows none is not
+    named. Prone, out of a grapple and out of hand-to-hand, it has no cast
+    letter, only STAND UP, so it is not named (:func:`_prone_without_a_cast`).
+
+    Hand-to-hand is not asked beyond that: its partner may disengage between
+    the counter's choice and the caster's, so a figure in it now may cast or
+    not by then. Nor are its hands in hand-to-hand, or a spell's cost against
+    its purse or its Channel: those are its own menu's to say, and naming a
+    caster builds no menu of its and looks up no spell, so a key the catalog
+    lacks is still refused where its cast letter is built. A counter against
+    such a figure may still lapse.
     """
     if (
         caster.chosen_letter
@@ -1821,7 +1855,17 @@ def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
     ):
         return False
     if caster.crafting is not None:
+        # A prone figure may continue its craft beside STAND UP; no craft
+        # stands in a grapple, which ends one.
         return True
+    if hexes.figure_locked_by_grapple(caster.grappled_by, caster.grappling):
+        if not any(
+            not _is_generic_counter(key) and _grapple_allows_casting(caster, key)
+            for key in caster.spells
+        ):
+            return False
+    if _prone_without_a_cast(caster):
+        return False
     borrowing = magic.borrowing
     beyond_purse = borrowing is not None and borrowing.leaves_room(caster.debt)
     return _may_cast(caster, magic, beyond_purse)

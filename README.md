@@ -485,7 +485,12 @@ changes.
   it, or with Borrowing rules the debt room the cap still leaves, or when a
   craft stands on it; one that has already chosen an action that is neither
   a cast nor a craft is not named (tarmar-engine #79: a counter against any
-  other figure could only lapse). A counter names a
+  other figure could only lapse). Nor, with no craft standing, is a figure
+  in a grapple (either side) that knows no spell to cast at Spell Mastery 3
+  (`policy.GRAPPLE_CAST_MASTERY`), or a prone figure in neither a grapple
+  nor hand-to-hand, whose menu is STAND UP. Hand-to-hand itself is not
+  asked: a partner may disengage between the counter's choice and the
+  caster's. A counter names a
   caster, not a cast: it is offered whether or not the caster has chosen its action
   yet, so a defender that chooses first counters blind, and it opposes that
   caster's cast this turn whatever its target. The choice is

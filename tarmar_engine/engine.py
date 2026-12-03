@@ -2765,7 +2765,7 @@ class TurnRunner:
         """
         if (
             self.profile.grapple.locks_movement(caster.grappled_by, caster.grappling)
-            and caster.spell_mastery.get(spell.key, 1) < 3
+            and caster.spell_mastery.get(spell.key, 1) < policy.GRAPPLE_CAST_MASTERY
         ):
             # hand-to-hand-and-grappling.md: in a grapple, "Spellcasting is
             # limited to a spell you can cast with no hand gestures and no
