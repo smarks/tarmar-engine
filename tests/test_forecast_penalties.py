@@ -62,9 +62,7 @@ def engine_rolls(
     actor.chosen_target = candidate.target_id
     actor.chosen_spell = candidate.spell_key
     events: list[dict] = []
-    engine.TurnRunner(state, ScriptedRoller(faces), events.append).execute_action(
-        actor
-    )
+    engine.TurnRunner(state, ScriptedRoller(faces), events.append).execute_action(actor)
     return {
         event["payload"]["purpose"]: event["payload"]
         for event in events_of_type(events, "roll")
@@ -253,9 +251,9 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         figure, partner = state.by_id(1), state.by_id(2)
         decision = policy.choose_option(state, figure)
         scores = {candidate.letter: candidate for candidate in decision.candidates}
-        next_turn = policy._hth_strike_forecast(
-            state, figure, partner, next_turn=True
-        )[0]
+        next_turn = policy._hth_strike_forecast(state, figure, partner, next_turn=True)[
+            0
+        ]
         this_turn = scores["t"].forecast
         assert this_turn is not None and this_turn.bonus is not None
         self.assertEqual(

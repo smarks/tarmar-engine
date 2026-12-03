@@ -1320,9 +1320,7 @@ def _grappled_decision(
     # The step the engine expects to take, for the forecast; the engine works
     # it out when the figure acts, so the candidate names no hex (#20).
     captor = movement.step_away_from(state, actor, "v")
-    escape_to = (
-        None if captor is None else movement.step_away_hex(state, actor, captor)
-    )
+    escape_to = None if captor is None else movement.step_away_hex(state, actor, captor)
     where = f" toward {escape_to}" if escape_to is not None else ""
     candidates = [
         Candidate(
@@ -1508,9 +1506,7 @@ def best_weapon(
     real change and stays. ``None`` means the option has nothing to take up,
     and the menu leaves it out.
     """
-    usable = [
-        choice for choice in choices if choice.item_id and choice != actor.weapon
-    ]
+    usable = [choice for choice in choices if choice.item_id and choice != actor.weapon]
     if not usable:
         return None
     return max(
@@ -3447,7 +3443,7 @@ def _rolled_numbers(
 
 
 def _to_hit_less(deductions: list[_Deduction]) -> str:
-    """", to hit less 2 injury and 2 off-balance" before a d20 forecast's
+    """ ", to hit less 2 injury and 2 off-balance" before a d20 forecast's
     working, "" when the roll takes nothing off."""
     listed = _deductions_text(deductions)
     return f", to hit less {listed}" if listed else ""
@@ -3957,9 +3953,7 @@ def _score_options(
                 key=lambda other: other.combatant_id,
             )
             for shot_target in _aimed_at(shot_targets, every_target):
-                forecast, rationale = _attack_forecast(
-                    actor, shot_target, ranged=True
-                )
+                forecast, rationale = _attack_forecast(actor, shot_target, ranged=True)
                 candidates.append(
                     Candidate(
                         letter,

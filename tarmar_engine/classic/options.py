@@ -37,27 +37,27 @@ CATALOG = _melee_structure_catalog()
 class Option(StrEnum):
     """Melee's option identities; each value is a shared-catalog key."""
 
-    MOVE = "move"                      # (a) move up to full MA
-    HALF_MOVE = "half_move"            # (a') move up to half MA, no attack
-    CHARGE_ATTACK = "charge_attack"    # (b) move <= half MA, then attack
-    DODGE = "dodge"                    # (c) move <= half MA while dodging
-    READY_WEAPON = "ready_weapon"      # (e) move <= 2, swap ready weapon
+    MOVE = "move"  # (a) move up to full MA
+    HALF_MOVE = "half_move"  # (a') move up to half MA, no attack
+    CHARGE_ATTACK = "charge_attack"  # (b) move <= half MA, then attack
+    DODGE = "dodge"  # (c) move <= half MA while dodging
+    READY_WEAPON = "ready_weapon"  # (e) move <= 2, swap ready weapon
     MISSILE_ATTACK = "missile_attack"  # (f) move <= 1, fire a missile weapon
-    STAND_UP = "stand_up"              # (g) rise from prone/kneeling
-    CRAWL = "crawl"                    # (g) crawl <= 2 hexes instead
-    ATTACK = "attack"                  # (j) stand still, strike adjacent
-    SHIFT_ATTACK = "shift_attack"      # (j) shift 1, attack
-    SHIFT_DEFEND = "shift_defend"      # (k) shift 1, defend
-    ONE_LAST_SHOT = "one_last_shot"    # (l) one last missile shot
+    STAND_UP = "stand_up"  # (g) rise from prone/kneeling
+    CRAWL = "crawl"  # (g) crawl <= 2 hexes instead
+    ATTACK = "attack"  # (j) stand still, strike adjacent
+    SHIFT_ATTACK = "shift_attack"  # (j) shift 1, attack
+    SHIFT_DEFEND = "shift_defend"  # (k) shift 1, defend
+    ONE_LAST_SHOT = "one_last_shot"  # (l) one last missile shot
     CHANGE_WEAPONS = "change_weapons"  # (m) shift 1, swap to a non-missile
-    DISENGAGE = "disengage"            # (n) move away from engaging enemies
-    HTH_ATTACK = "hth_attack"          # (b/o) grapple hand-to-hand
-    CAST = "cast"                      # (h/r) a wizard casts a spell
-    PICK_UP = "pick_up"                # (q) take a dropped weapon in reach
-    GO_PRONE = "go_prone"              # (f) drop prone
-    KNEEL = "kneel"                    # (f) drop to one knee
-    DO_NOTHING = "do_nothing"          # hold: a real, legal no-op
-    PASS = "pass"                      # defer: choose last
+    DISENGAGE = "disengage"  # (n) move away from engaging enemies
+    HTH_ATTACK = "hth_attack"  # (b/o) grapple hand-to-hand
+    CAST = "cast"  # (h/r) a wizard casts a spell
+    PICK_UP = "pick_up"  # (q) take a dropped weapon in reach
+    GO_PRONE = "go_prone"  # (f) drop prone
+    KNEEL = "kneel"  # (f) drop to one knee
+    DO_NOTHING = "do_nothing"  # hold: a real, legal no-op
+    PASS = "pass"  # defer: choose last
 
 
 #: The two options whose whole business is the weapon in hand (Section IV e/m):

@@ -107,8 +107,7 @@ def throw_leaves_no_hand_weapon(combatant: CombatantState) -> bool:
         weapon.is_thrown
         and not weapon.is_missile
         and not any(
-            spare.item_id and not spare.is_missile
-            for spare in combatant.spare_weapons
+            spare.item_id and not spare.is_missile for spare in combatant.spare_weapons
         )
     )
 

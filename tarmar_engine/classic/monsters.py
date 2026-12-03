@@ -42,6 +42,7 @@ that default to
 single-hex / grounded behaviour, so the rest of the engine is unchanged for
 ordinary figures.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -63,15 +64,15 @@ class Monster:
     species: str
     strength: int
     dexterity: int
-    hide: Armor              # natural armour: carries both ``stops`` and MA
-    attack: Weapon           # natural bite / claws / weapon
+    hide: Armor  # natural armour: carries both ``stops`` and MA
+    attack: Weapon  # natural bite / claws / weapon
     all_front: bool = False  # every facing is "front" (giant snake)
-    hard_to_hit: int = 0     # DX penalty imposed on attackers (giant snake: 3)
-    size: int = 1            # hexes occupied (giant: 3)
-    needs_two_to_engage: bool = False         # giant: two foes needed to engage it
-    fly_movement_allowance: int = 0           # airborne MA (gargoyle: 16)
-    wound_hits_threshold: int = WOUND_HITS_THRESHOLD   # hits/turn for -2 DX
-    knockdown_hits_threshold: int = KNOCKDOWN_HITS     # hits/turn to fall
+    hard_to_hit: int = 0  # DX penalty imposed on attackers (giant snake: 3)
+    size: int = 1  # hexes occupied (giant: 3)
+    needs_two_to_engage: bool = False  # giant: two foes needed to engage it
+    fly_movement_allowance: int = 0  # airborne MA (gargoyle: 16)
+    wound_hits_threshold: int = WOUND_HITS_THRESHOLD  # hits/turn for -2 DX
+    knockdown_hits_threshold: int = KNOCKDOWN_HITS  # hits/turn to fall
     notes: str = ""
 
     def __post_init__(self) -> None:
@@ -107,15 +108,24 @@ def _hide(species: str, stops: int, movement_allowance: int) -> Armor:
 # ---- Monster catalog (Section VIII, p.21) -----------------------------------
 # A BEAR (a big one): MA 8, ST 30, DX 11, fur stops 2/attack, 2d+2 (3d in HTH).
 BEAR = Monster(
-    species="Bear", strength=30, dexterity=11,
+    species="Bear",
+    strength=30,
+    dexterity=11,
     hide=_hide("Bear", 2, 8),
-    attack=Weapon("Bear claws", DamageDice(2, 2), 0,
-                  hth_damage=DamageDice(3, 0), notes="3 dice in HTH combat"),
+    attack=Weapon(
+        "Bear claws",
+        DamageDice(2, 2),
+        0,
+        hth_damage=DamageDice(3, 0),
+        notes="3 dice in HTH combat",
+    ),
 )
 
 # A WOLF: MA 12, ST 10, DX 14, fur stops 1/attack, bite 1d+1.
 WOLF = Monster(
-    species="Wolf", strength=10, dexterity=14,
+    species="Wolf",
+    strength=10,
+    dexterity=14,
     hide=_hide("Wolf", 1, 12),
     attack=Weapon("Wolf bite", DamageDice(1, 1), 0),
     notes="dire wolves are stronger",
@@ -124,19 +134,23 @@ WOLF = Monster(
 # A GIANT SNAKE: MA 6, ST 12, DX 12, no hide armour, bite 1d+1. Very hard to hit
 # (-3 to attackers), and its side hexes count as front for all purposes.
 GIANT_SNAKE = Monster(
-    species="Giant snake", strength=12, dexterity=12,
+    species="Giant snake",
+    strength=12,
+    dexterity=12,
     hide=_hide("Giant snake", 0, 6),
     attack=Weapon("Snake bite", DamageDice(1, 1), 0),
-    all_front=True, hard_to_hit=3,
+    all_front=True,
+    hard_to_hit=3,
 )
 
 # A GARGOYLE: ST 20, DX 11, stony flesh stops 3/attack, rocklike hands 2 dice
 # (regular or HTH). MA 8 on the ground, 16 flying; it lands to attack.
 GARGOYLE = Monster(
-    species="Gargoyle", strength=20, dexterity=11,
+    species="Gargoyle",
+    strength=20,
+    dexterity=11,
     hide=_hide("Gargoyle", 3, 8),
-    attack=Weapon("Gargoyle hands", DamageDice(2, 0), 0,
-                  hth_damage=DamageDice(2, 0)),
+    attack=Weapon("Gargoyle hands", DamageDice(2, 0), 0, hth_damage=DamageDice(2, 0)),
     fly_movement_allowance=16,
     notes="MA 8 on the ground, 16 flying; lands to attack",
 )
@@ -146,19 +160,25 @@ GARGOYLE = Monster(
 # HTH. Engaged only when two foes are in its front; loses 2 DX at 9 hits/turn and
 # falls at 16 hits/turn (not the normal 8).
 GIANT = Monster(
-    species="Giant", strength=30, dexterity=9,
+    species="Giant",
+    strength=30,
+    dexterity=9,
     hide=_hide("Giant", 0, 10),
-    attack=Weapon("Spiked club", DamageDice(3, 3), 0,
-                  hth_damage=DamageDice(2, -1),
-                  notes="1d+1 per full 10 starting ST"),
-    size=3, needs_two_to_engage=True,
+    attack=Weapon(
+        "Spiked club",
+        DamageDice(3, 3),
+        0,
+        hth_damage=DamageDice(2, -1),
+        notes="1d+1 per full 10 starting ST",
+    ),
+    size=3,
+    needs_two_to_engage=True,
     notes="occupies 3 hexes; engaged only by two foes; -2 DX at 9 hits, "
-          "falls at 16 hits/turn",
+    "falls at 16 hits/turn",
 )
 
 MONSTERS: dict[str, Monster] = {
-    monster.species: monster
-    for monster in (BEAR, WOLF, GIANT_SNAKE, GARGOYLE, GIANT)
+    monster.species: monster for monster in (BEAR, WOLF, GIANT_SNAKE, GARGOYLE, GIANT)
 }
 
 
@@ -170,15 +190,22 @@ def create_monster(species: str, name: str, side: str, **state) -> Figure:
     creature's natural armour, MA, and natural attack already readied.
     """
     if species not in MONSTERS:
-        raise ValueError(f"unknown monster {species!r}; "
-                         f"choose one of {sorted(MONSTERS)}")
+        raise ValueError(
+            f"unknown monster {species!r}; choose one of {sorted(MONSTERS)}"
+        )
     template = MONSTERS[species]
     return Figure(
-        name=name, strength=template.strength, dexterity=template.dexterity,
-        side=side, armor=template.hide,
-        weapons=[template.attack], ready_weapon=template.attack,
-        all_front=template.all_front, hard_to_hit=template.hard_to_hit,
-        size=template.size, needs_two_to_engage=template.needs_two_to_engage,
+        name=name,
+        strength=template.strength,
+        dexterity=template.dexterity,
+        side=side,
+        armor=template.hide,
+        weapons=[template.attack],
+        ready_weapon=template.attack,
+        all_front=template.all_front,
+        hard_to_hit=template.hard_to_hit,
+        size=template.size,
+        needs_two_to_engage=template.needs_two_to_engage,
         fly_movement_allowance=template.fly_movement_allowance,
         wound_hits_threshold=template.wound_hits_threshold,
         knockdown_hits_threshold=template.knockdown_hits_threshold,

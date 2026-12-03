@@ -1433,6 +1433,7 @@ without the other fails loudly somewhere.
 uv sync          # installs the tag-pinned deps + dev group
 uv run pytest
 uv run ruff check .
+uv run ruff format --check .
 uv run pyright
 ```
 

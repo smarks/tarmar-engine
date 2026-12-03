@@ -77,10 +77,12 @@ class Arena:
         cube_start = self.layout.to_cube(start)
         cube_target = self.layout.to_cube(target)
         far = self.layout.from_cube(
-            *(start_component + (target_component - start_component) * scale
-              for start_component, target_component
-              in zip(cube_start, cube_target)))
-        return self.layout.line(start, far)[span + 1:]
+            *(
+                start_component + (target_component - start_component) * scale
+                for start_component, target_component in zip(cube_start, cube_target)
+            )
+        )
+        return self.layout.line(start, far)[span + 1 :]
 
     # ---- entrance hexes (Section V) ----
     @property

@@ -43,7 +43,7 @@ class DamageDice:
 class WeaponKind(StrEnum):
     MELEE = "melee"
     POLE = "pole"
-    THROWN = "thrown"   # a melee weapon that may also be thrown
+    THROWN = "thrown"  # a melee weapon that may also be thrown
     MISSILE = "missile"
 
 
@@ -84,10 +84,21 @@ class Weapon:
 
 # ---- Weapon Table (p.14) ----------------------------------------------------
 # hand weapons
-DAGGER = Weapon("Dagger", DamageDice(1, -1), 0, throwable=True,
-                hth_damage=DamageDice(1, 2), notes="1d+2 in HTH combat")
-MAIN_GAUCHE = Weapon("Main-Gauche", DamageDice(1, -1), 0,
-                     hth_damage=DamageDice(1, 2), notes="parries 1 hit/attack")
+DAGGER = Weapon(
+    "Dagger",
+    DamageDice(1, -1),
+    0,
+    throwable=True,
+    hth_damage=DamageDice(1, 2),
+    notes="1d+2 in HTH combat",
+)
+MAIN_GAUCHE = Weapon(
+    "Main-Gauche",
+    DamageDice(1, -1),
+    0,
+    hth_damage=DamageDice(1, 2),
+    notes="parries 1 hit/attack",
+)
 RAPIER = Weapon("Rapier", DamageDice(1, 0), 9)
 CLUB = Weapon("Club", DamageDice(1, 0), 9, throwable=True)
 HAMMER = Weapon("Hammer", DamageDice(1, 1), 10, throwable=True)
@@ -105,40 +116,95 @@ BATTLEAXE = Weapon("Battleaxe", DamageDice(3, 0), 15, two_handed=True)
 # catalog is exactly what a fighter build may pick, so keeping the staff out
 # makes a fighter spec naming it fail as "unknown weapon". A wizard gets one
 # at build: knowing the Staff spell grants it (.figure.create_wizard).
-STAFF = Weapon("Staff", DamageDice(1, 0), 0,
-               notes="a wizard's magical staff — wizards only (Wizard p.19)")
+STAFF = Weapon(
+    "Staff",
+    DamageDice(1, 0),
+    0,
+    notes="a wizard's magical staff — wizards only (Wizard p.19)",
+)
 
 # pole weapons (Pole Weapon rules, p.12)
-JAVELIN = Weapon("Javelin", DamageDice(1, -1), 9, kind=WeaponKind.POLE,
-                 throwable=True, notes="too short to jab")
-SPEAR = Weapon("Spear", DamageDice(1, 1), 11, kind=WeaponKind.POLE,
-               two_handed=True, throwable=True, reach=2)
-HALBERD = Weapon("Halberd", DamageDice(2, 0), 13, kind=WeaponKind.POLE,
-                 two_handed=True, reach=2)
-PIKE_AXE = Weapon("Pike axe", DamageDice(2, 2), 15, kind=WeaponKind.POLE,
-                  two_handed=True, reach=2)
+JAVELIN = Weapon(
+    "Javelin",
+    DamageDice(1, -1),
+    9,
+    kind=WeaponKind.POLE,
+    throwable=True,
+    notes="too short to jab",
+)
+SPEAR = Weapon(
+    "Spear",
+    DamageDice(1, 1),
+    11,
+    kind=WeaponKind.POLE,
+    two_handed=True,
+    throwable=True,
+    reach=2,
+)
+HALBERD = Weapon(
+    "Halberd", DamageDice(2, 0), 13, kind=WeaponKind.POLE, two_handed=True, reach=2
+)
+PIKE_AXE = Weapon(
+    "Pike axe", DamageDice(2, 2), 15, kind=WeaponKind.POLE, two_handed=True, reach=2
+)
 
 # missile weapons (Missile Weapon rules, p.16)
-THROWN_ROCK = Weapon("Thrown rock", DamageDice(1, -4), 0, kind=WeaponKind.MISSILE,
-                     throwable=True, notes="you can always pick up a rock")
-SLING = Weapon("Sling", DamageDice(1, -2), 0, kind=WeaponKind.MISSILE,
-               two_handed=True)
-SMALL_BOW = Weapon("Small bow", DamageDice(1, -1), 9, kind=WeaponKind.MISSILE,
-                   two_handed=True, double_shot_dx=15,
-                   notes="2 shots/turn if adjDX 15+")
-HORSE_BOW = Weapon("Horse bow", DamageDice(1, 0), 10, kind=WeaponKind.MISSILE,
-                   two_handed=True, double_shot_dx=16,
-                   notes="2 shots/turn if adjDX 16+")
-LONGBOW = Weapon("Longbow", DamageDice(1, 2), 11, kind=WeaponKind.MISSILE,
-                 two_handed=True, double_shot_dx=18, notes="2 shots/turn if adjDX 18+")
-LIGHT_CROSSBOW = Weapon("Light crossbow", DamageDice(2, 0), 12,
-                        kind=WeaponKind.MISSILE, two_handed=True, reload=1,
-                        fast_reload_dx=14,
-                        notes="fires every other turn, or every turn if adjDX 14+")
-HEAVY_CROSSBOW = Weapon("Heavy crossbow", DamageDice(3, 0), 15,
-                        kind=WeaponKind.MISSILE, two_handed=True, reload=2,
-                        fast_reload_dx=16,
-                        notes="fires every 3rd turn, or every other if adjDX 16+")
+THROWN_ROCK = Weapon(
+    "Thrown rock",
+    DamageDice(1, -4),
+    0,
+    kind=WeaponKind.MISSILE,
+    throwable=True,
+    notes="you can always pick up a rock",
+)
+SLING = Weapon("Sling", DamageDice(1, -2), 0, kind=WeaponKind.MISSILE, two_handed=True)
+SMALL_BOW = Weapon(
+    "Small bow",
+    DamageDice(1, -1),
+    9,
+    kind=WeaponKind.MISSILE,
+    two_handed=True,
+    double_shot_dx=15,
+    notes="2 shots/turn if adjDX 15+",
+)
+HORSE_BOW = Weapon(
+    "Horse bow",
+    DamageDice(1, 0),
+    10,
+    kind=WeaponKind.MISSILE,
+    two_handed=True,
+    double_shot_dx=16,
+    notes="2 shots/turn if adjDX 16+",
+)
+LONGBOW = Weapon(
+    "Longbow",
+    DamageDice(1, 2),
+    11,
+    kind=WeaponKind.MISSILE,
+    two_handed=True,
+    double_shot_dx=18,
+    notes="2 shots/turn if adjDX 18+",
+)
+LIGHT_CROSSBOW = Weapon(
+    "Light crossbow",
+    DamageDice(2, 0),
+    12,
+    kind=WeaponKind.MISSILE,
+    two_handed=True,
+    reload=1,
+    fast_reload_dx=14,
+    notes="fires every other turn, or every turn if adjDX 14+",
+)
+HEAVY_CROSSBOW = Weapon(
+    "Heavy crossbow",
+    DamageDice(3, 0),
+    15,
+    kind=WeaponKind.MISSILE,
+    two_handed=True,
+    reload=2,
+    fast_reload_dx=16,
+    notes="fires every 3rd turn, or every other if adjDX 16+",
+)
 
 
 def max_missile_shots(weapon: Weapon | None, adj_dx: int) -> int:
@@ -165,11 +231,30 @@ def missile_reload_turns(weapon: Weapon | None, adj_dx: int) -> int:
 WEAPONS: dict[str, Weapon] = {
     weapon.name: weapon
     for weapon in (
-        DAGGER, MAIN_GAUCHE, RAPIER, CLUB, HAMMER, SABER, SHORTSWORD, MACE,
-        SMALL_AX, BROADSWORD, MORNINGSTAR, TWO_HANDED_SWORD, BATTLEAXE,
-        JAVELIN, SPEAR, HALBERD, PIKE_AXE,
-        THROWN_ROCK, SLING, SMALL_BOW, HORSE_BOW, LONGBOW,
-        LIGHT_CROSSBOW, HEAVY_CROSSBOW,
+        DAGGER,
+        MAIN_GAUCHE,
+        RAPIER,
+        CLUB,
+        HAMMER,
+        SABER,
+        SHORTSWORD,
+        MACE,
+        SMALL_AX,
+        BROADSWORD,
+        MORNINGSTAR,
+        TWO_HANDED_SWORD,
+        BATTLEAXE,
+        JAVELIN,
+        SPEAR,
+        HALBERD,
+        PIKE_AXE,
+        THROWN_ROCK,
+        SLING,
+        SMALL_BOW,
+        HORSE_BOW,
+        LONGBOW,
+        LIGHT_CROSSBOW,
+        HEAVY_CROSSBOW,
     )
 }
 
@@ -213,23 +298,22 @@ SMALL_SHIELD = Shield("Small shield", 1, 0)
 LARGE_SHIELD = Shield("Large shield", 2, -1)
 
 SHIELDS: dict[str, Shield] = {
-    shield.name: shield
-    for shield in (NO_SHIELD, SMALL_SHIELD, LARGE_SHIELD)
+    shield.name: shield for shield in (NO_SHIELD, SMALL_SHIELD, LARGE_SHIELD)
 }
 
 
 # ---- Figure creation constants (Section III) --------------------------------
-HUMAN_START_TOTAL = 24       # ST + DX points for a fresh human (8/8 + 8 extra)
-HUMAN_MIN_ATTRIBUTE = 8      # neither ST nor DX may begin below 8
-THREE_DICE = 3               # a "3/DX" to-hit roll is 3d6 under adjDX
-DIE_FACES = 6                # every classic die is a d6
+HUMAN_START_TOTAL = 24  # ST + DX points for a fresh human (8/8 + 8 extra)
+HUMAN_MIN_ATTRIBUTE = 8  # neither ST nor DX may begin below 8
+THREE_DICE = 3  # a "3/DX" to-hit roll is 3d6 under adjDX
+DIE_FACES = 6  # every classic die is a d6
 
 # Reactions to Injury (p.20) thresholds.
-WOUND_DX_PENALTY = -2        # took 5+ hits since last attack
+WOUND_DX_PENALTY = -2  # took 5+ hits since last attack
 WOUND_HITS_THRESHOLD = 5
-LOW_ST_DX_PENALTY = -3       # ST reduced to 3 or less
+LOW_ST_DX_PENALTY = -3  # ST reduced to 3 or less
 LOW_ST_THRESHOLD = 3
-KNOCKDOWN_HITS = 8           # 8+ hits in one turn -> fall down
+KNOCKDOWN_HITS = 8  # 8+ hits in one turn -> fall down
 
 
 # ---- Special to-hit totals (p.10) -------------------------------------------
@@ -258,12 +342,12 @@ FOUR_DICE_SPECIALS: dict[int, tuple[bool, int, bool, bool]] = {
 # FULL ST cost, and an 18 fizzles + knocks the caster down. Each entry is
 # ``(hit, damage_multiplier, fizzle, knockdown)``.
 SPELL_THREE_DICE_SPECIALS: dict[int, tuple[bool, int, bool, bool]] = {
-    3: (True, 3, False, False),    # triple effect
-    4: (True, 2, False, False),    # double effect
-    5: (True, 1, False, False),    # automatic hit
+    3: (True, 3, False, False),  # triple effect
+    4: (True, 2, False, False),  # double effect
+    5: (True, 1, False, False),  # automatic hit
     16: (False, 0, False, False),  # automatic miss (loses 1 ST, per the miss rule)
-    17: (False, 0, True, False),   # fizzle: lose the full ST cost
-    18: (False, 0, True, True),    # fizzle + the shock knocks the caster down
+    17: (False, 0, True, False),  # fizzle: lose the full ST cost
+    18: (False, 0, True, True),  # fizzle + the shock knocks the caster down
 }
 # Special four-dice totals for a SPELL cast against a dodging/defending target
 # (melee #418). The dodge/defend rule shifts the specials exactly as for
@@ -274,12 +358,12 @@ SPELL_THREE_DICE_SPECIALS: dict[int, tuple[bool, int, bool, bool]] = {
 # spell fizzles losing the full ST, a "broken" one fizzles and knocks the
 # caster down.
 SPELL_FOUR_DICE_SPECIALS: dict[int, tuple[bool, int, bool, bool]] = {
-    4: (True, 3, False, False),    # triple effect
-    5: (True, 2, False, False),    # double effect
+    4: (True, 3, False, False),  # triple effect
+    5: (True, 2, False, False),  # double effect
     20: (False, 0, False, False),  # automatic miss
-    21: (False, 0, True, False),   # fizzle: lose the full ST cost
+    21: (False, 0, True, False),  # fizzle: lose the full ST cost
     22: (False, 0, True, False),
-    23: (False, 0, True, True),    # fizzle + the shock knocks the caster down
+    23: (False, 0, True, True),  # fizzle + the shock knocks the caster down
     24: (False, 0, True, True),
 }
 

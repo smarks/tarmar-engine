@@ -23,6 +23,7 @@ These are pure helpers over :class:`~.figure.Figure`; they read and mutate a
 figure's XP/attribute state but own no game-loop logic (that wiring lives in the
 board views).
 """
+
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -31,13 +32,13 @@ from enum import StrEnum
 from .figure import Figure
 
 # ---- Section IX XP table (p.22) --------------------------------------------
-DEATH_SURVIVOR_XP = 50          # each survivor of Combat to the Death
-DEATH_SUPERIOR_XP = 100         # ...or this if the enemy averaged >3 superior
-ARENA_WINNER_XP = 30            # each surviving winner of Arena Combat
+DEATH_SURVIVOR_XP = 50  # each survivor of Combat to the Death
+DEATH_SUPERIOR_XP = 100  # ...or this if the enemy averaged >3 superior
+ARENA_WINNER_XP = 30  # each surviving winner of Arena Combat
 ARENA_DEFEATED_SURVIVOR_XP = 20  # each survivor on the losing side
 ARENA_RAN_AWAY_UNHURT_XP = -10  # a defeated survivor who fled unhurt loses XP
-ARENA_WEAKER_BONUS_XP = 10      # +10 to survivors whose side averaged >=3 weaker
-PRACTICE_XP = 10                # each figure still on its feet at the end
+ARENA_WEAKER_BONUS_XP = 10  # +10 to survivors whose side averaged >=3 weaker
+PRACTICE_XP = 10  # each figure still on its feet at the end
 
 # "more than 3 superior" (Death) and "3 or more weaker" (Arena) both pivot on a
 # 3-point gap in average side ST+DX.
@@ -96,7 +97,7 @@ def _survived(figure: Figure) -> bool:
 
 def _death_xp(figure: Figure, figures: Sequence[Figure]) -> int:
     if not _survived(figure):
-        return 0                                  # losers die; the dead earn nothing
+        return 0  # losers die; the dead earn nothing
     superior = _enemy_superiority(figures, figure.side) > SUPERIOR_MARGIN
     return DEATH_SUPERIOR_XP if superior else DEATH_SURVIVOR_XP
 
@@ -117,7 +118,7 @@ def _arena_xp(
     if figure.side == winning_side:
         return ARENA_WINNER_XP + weaker_bonus
     if figure.uid in ran_away_unhurt:
-        return ARENA_RAN_AWAY_UNHURT_XP           # fled unhurt: a flat penalty
+        return ARENA_RAN_AWAY_UNHURT_XP  # fled unhurt: a flat penalty
     return ARENA_DEFEATED_SURVIVOR_XP + weaker_bonus
 
 

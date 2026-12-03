@@ -46,6 +46,7 @@ Slow/Speed pair, whose reference text overrides the duration half: "Slow spells
 do not multiply, but do add... they keep him at half speed twice as long"
 (spell-ref lines 22-24, 82-84) -- :attr:`Spell.durations_add`.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -509,12 +510,20 @@ IRON_FLESH = Spell(
 # and the resolve path read (a wizard's ``spells_known`` holds ids). Ordered by
 # IQ tier, as the Spell Table prints them.
 SPELLS: dict[str, Spell] = {
-    spell.id: spell for spell in (
-        MAGIC_FIST, BLUR, DROP_WEAPON, SLOW_MOVEMENT, STAFF_SPELL,
+    spell.id: spell
+    for spell in (
+        MAGIC_FIST,
+        BLUR,
+        DROP_WEAPON,
+        SLOW_MOVEMENT,
+        STAFF_SPELL,
         CLUMSINESS,
-        SPEED_MOVEMENT, TRIP,
-        BREAK_WEAPON, FIREBALL,
-        STOP, STONE_FLESH,
+        SPEED_MOVEMENT,
+        TRIP,
+        BREAK_WEAPON,
+        FIREBALL,
+        STOP,
+        STONE_FLESH,
         LIGHTNING,
         IRON_FLESH,
     )

@@ -202,9 +202,7 @@ class MeleeStyleForcedRetreat(ForcedRetreatRules):
             target.combatant_id in attacker.retreat_push_targets_this_turn
             and attacker.hits_this_turn == 0
             and target.active
-            and not hexes.figure_locked_by_grapple(
-                target.grappled_by, target.grappling
-            )
+            and not hexes.figure_locked_by_grapple(target.grappled_by, target.grappling)
             and hexes.figures_adjacent(attacker.footprint, target.footprint)
         )
 

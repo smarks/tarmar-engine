@@ -57,9 +57,7 @@ class TarmarReactionsTest(TestCase):
         self.assertEqual(self.rules.survival_save_penalty(combatant), 3)
 
     def test_worst_pool_governs(self):
-        combatant = make_combatant(
-            max_fatigue=20, fatigue=-10, max_body=14, body=-16
-        )
+        combatant = make_combatant(max_fatigue=20, fatigue=-10, max_body=14, body=-16)
         # fatigue penalty 0, body penalty -14 - (-16) = 2 → worst is 2.
         self.assertEqual(self.rules.survival_save_penalty(combatant), 2)
 
@@ -184,9 +182,7 @@ class HitCountReactionsTest(TestCase):
         self.assertEqual(self.rules.dx_penalty(combatant), -5)
 
     def test_low_pool_penalty_is_optional_structure(self):
-        rules = HitCountReactions(
-            knockdown_hits=6, wound_hits=4, wound_dx_penalty=2
-        )
+        rules = HitCountReactions(knockdown_hits=6, wound_hits=4, wound_dx_penalty=2)
         combatant = make_combatant()
         combatant.fatigue = 1
         self.assertEqual(rules.dx_penalty(combatant), 0)

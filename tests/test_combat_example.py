@@ -18,6 +18,7 @@ Imported verbatim from melee's ``engine/tests/test_combat_example.py``
 ``tarmar_engine.classic``; every expectation is untouched. This test is the
 classic profile's acceptance bar.
 """
+
 from __future__ import annotations
 
 from hexarena.dice import Dice
@@ -47,13 +48,23 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     arena = Arena(cols=9, rows=15)
     dice = Dice()
     flavius = create_human(
-        "Flavius", 12, 12, "rome",
-        armor=CHAINMAIL, shield=LARGE_SHIELD,
-        weapons=[SHORTSWORD], ready_weapon=SHORTSWORD,
+        "Flavius",
+        12,
+        12,
+        "rome",
+        armor=CHAINMAIL,
+        shield=LARGE_SHIELD,
+        weapons=[SHORTSWORD],
+        ready_weapon=SHORTSWORD,
     )
     wulf = create_human(
-        "Wulf", 14, 10, "tribe", armor=NO_ARMOR,
-        weapons=[LONGBOW, TWO_HANDED_SWORD], ready_weapon=LONGBOW,
+        "Wulf",
+        14,
+        10,
+        "tribe",
+        armor=NO_ARMOR,
+        weapons=[LONGBOW, TWO_HANDED_SWORD],
+        ready_weapon=LONGBOW,
     )
     flavius.position = Hex(5, 8)
     wulf.position = arena.layout.neighbor(Hex(5, 8), 0)
@@ -65,10 +76,10 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     # --- Turn 1: Wulf's longbow hits (9), 1d+2 rolls 5 -> 7, armor+shield stop 5
     _aim(state, flavius, wulf)
     wulf.current_option = Option.MISSILE_ATTACK
-    dice.feed(3, 3, 3, 5)               # to-hit total 9, damage die 5
+    dice.feed(3, 3, 3, 5)  # to-hit total 9, damage die 5
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
-    assert flavius.damage_taken == 2    # 7 - 5
+    assert flavius.damage_taken == 2  # 7 - 5
     assert flavius.current_st == 10
     state.end_turn()
 
@@ -76,7 +87,7 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     _aim(state, flavius, wulf)
     flavius.dodging = True
     wulf.current_option = Option.MISSILE_ATTACK
-    dice.feed(6, 6, 3, 1)               # four-dice total 16 -> miss
+    dice.feed(6, 6, 3, 1)  # four-dice total 16 -> miss
     state.queue_attack(wulf, flavius)
     results = state.resolve_combat()
     assert results[0].dice_count == 4 and not results[0].hit
@@ -86,17 +97,17 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     # --- Turn 3: Wulf's last shot hits (8), 1d+2 rolls 2 -> 4, armor stops all
     _aim(state, flavius, wulf)
     wulf.current_option = Option.ONE_LAST_SHOT
-    dice.feed(3, 3, 2, 2)               # to-hit total 8, damage die 2 -> 4
+    dice.feed(3, 3, 2, 2)  # to-hit total 8, damage die 2 -> 4
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
-    assert flavius.damage_taken == 2    # 4 - 5, no new damage
+    assert flavius.damage_taken == 2  # 4 - 5, no new damage
     state.end_turn()
 
     # --- Turn 4: Wulf readies the two-handed sword (no attack); Flavius misses (16)
     _aim(state, flavius, wulf)
     wulf.ready_weapon = TWO_HANDED_SWORD
     flavius.current_option = Option.SHIFT_ATTACK
-    dice.feed(6, 6, 4)                  # total 16 -> miss
+    dice.feed(6, 6, 4)  # total 16 -> miss
     state.queue_attack(flavius, wulf)
     state.resolve_combat()
     assert wulf.damage_taken == 0
@@ -107,28 +118,28 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     flavius.current_option = Option.SHIFT_ATTACK
     wulf.current_option = Option.SHIFT_ATTACK
     # Flavius adjDX 8 vs Wulf adjDX 10 -> Wulf strikes first
-    dice.feed(6, 4, 3)                  # Wulf to-hit total 13 -> miss
-    dice.feed(3, 3, 2, 3, 4)            # Flavius to-hit total 8, dmg 2d (3,4)=7 -> 6
+    dice.feed(6, 4, 3)  # Wulf to-hit total 13 -> miss
+    dice.feed(3, 3, 2, 3, 4)  # Flavius to-hit total 8, dmg 2d (3,4)=7 -> 6
     state.queue_attack(flavius, wulf)
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
     assert wulf.damage_taken == 6
     assert wulf.current_st == 8
     state.end_turn()
-    assert wulf.wounded_last_turn       # took 6 -> -2 next turn
+    assert wulf.wounded_last_turn  # took 6 -> -2 next turn
 
     # --- Turn 6: Flavius (8) misses first; Wulf (8, wounded) rolls 4 -> double,
     #             3d-1 rolls 6 -> 5 doubled = 10, armor+shield stop 5 -> 5
     _aim(state, flavius, wulf)
     flavius.current_option = Option.SHIFT_ATTACK
     wulf.current_option = Option.SHIFT_ATTACK
-    assert wulf.base_adj_dx + wulf.wound_dx_penalty() == 8   # 10 - 2
-    dice.feed(4, 3, 3)                  # Flavius to-hit total 10 -> miss
-    dice.feed(1, 1, 2, 2, 2, 2)    # Wulf to-hit 4 (double), dmg 3d (2,2,2)=6 ->5
-    state.queue_attack(flavius, wulf)   # tie at adjDX 8 -> declared first strikes first
+    assert wulf.base_adj_dx + wulf.wound_dx_penalty() == 8  # 10 - 2
+    dice.feed(4, 3, 3)  # Flavius to-hit total 10 -> miss
+    dice.feed(1, 1, 2, 2, 2, 2)  # Wulf to-hit 4 (double), dmg 3d (2,2,2)=6 ->5
+    state.queue_attack(flavius, wulf)  # tie at adjDX 8 -> declared first strikes first
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
-    assert flavius.damage_taken == 7    # 2 + 5
+    assert flavius.damage_taken == 7  # 2 + 5
     assert flavius.current_st == 5
     state.end_turn()
     assert flavius.wounded_last_turn
@@ -136,9 +147,9 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     # --- Turn 7: Flavius defends (adjDX 6, -2); Wulf's swing misses on four dice
     _aim(state, flavius, wulf)
     assert flavius.base_adj_dx + flavius.wound_dx_penalty() == 6
-    flavius.defending = True              # engaged: defend forces 4 dice in melee
+    flavius.defending = True  # engaged: defend forces 4 dice in melee
     wulf.current_option = Option.SHIFT_ATTACK
-    dice.feed(5, 5, 4, 2)              # four-dice total 16 -> miss
+    dice.feed(5, 5, 4, 2)  # four-dice total 16 -> miss
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
     assert flavius.damage_taken == 7
@@ -148,12 +159,12 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
     _aim(state, flavius, wulf)
     flavius.current_option = Option.SHIFT_ATTACK
     wulf.current_option = Option.SHIFT_ATTACK
-    dice.feed(6, 4, 3)                 # Wulf (higher adjDX) first: total 13 -> miss
-    dice.feed(2, 2, 2, 4, 4)          # Flavius to-hit total 6, dmg 2d (4,4)=8 -> 7
+    dice.feed(6, 4, 3)  # Wulf (higher adjDX) first: total 13 -> miss
+    dice.feed(2, 2, 2, 4, 4)  # Flavius to-hit total 6, dmg 2d (4,4)=8 -> 7
     state.queue_attack(flavius, wulf)
     state.queue_attack(wulf, flavius)
     state.resolve_combat()
-    assert wulf.damage_taken == 13    # 6 + 7
+    assert wulf.damage_taken == 13  # 6 + 7
     assert wulf.current_st == 1
     # Flavius hit and took nothing -> forces Wulf back and follows
     assert state.can_force_retreat(flavius, wulf)
@@ -163,9 +174,9 @@ def test_flavius_versus_wulf_full_combat_example() -> None:
 
     # --- Turn 9: Wulf's adjDX is 5 (-2 hits, -3 low ST); Flavius hits (7) and kills
     _aim(state, flavius, wulf)
-    assert wulf.base_adj_dx + wulf.wound_dx_penalty() == 5   # 10 - 2 - 3
+    assert wulf.base_adj_dx + wulf.wound_dx_penalty() == 5  # 10 - 2 - 3
     flavius.current_option = Option.SHIFT_ATTACK
-    dice.feed(3, 2, 2, 3, 3)          # to-hit total 7, dmg 2d (3,3)=6 -> 5
+    dice.feed(3, 2, 2, 3, 3)  # to-hit total 7, dmg 2d (3,3)=6 -> 5
     state.queue_attack(flavius, wulf)
     state.resolve_combat()
     assert wulf.is_dead

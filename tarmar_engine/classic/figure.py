@@ -11,6 +11,7 @@ A figure is created with Strength (ST) and Dexterity (DX), then equipped with
 armor, an optional shield, and up to two weapons plus a dagger. ST governs how
 many hits it can take and which weapons it can wield; DX governs how likely it is
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -41,9 +42,7 @@ from .data import (
 from .spells import SPELLS
 
 
-def footprint_for(
-    layout: HexLayout, anchor: Hex, facing: int, size: int
-) -> list[Hex]:
+def footprint_for(layout: HexLayout, anchor: Hex, facing: int, size: int) -> list[Hex]:
     """The hexes a figure of ``size`` occupies, anchored at ``anchor``.
 
     A ``size`` of 1 (the default for every normal figure) is just ``[anchor]``,
@@ -95,13 +94,13 @@ class RaceSpread:
 # (min 8/8, 24 points); each race shifts the floors and the point total.
 RACE_SPREADS: dict[Race, RaceSpread] = {
     Race.HUMAN: RaceSpread(HUMAN_MIN_ATTRIBUTE, HUMAN_MIN_ATTRIBUTE, HUMAN_START_TOTAL),
-    Race.ORC: RaceSpread(8, 8, 24),       # "just like a human figure"
-    Race.ELF: RaceSpread(6, 10, 24),      # min ST 6, min DX 10, total 24
-    Race.DWARF: RaceSpread(10, 6, 24),    # min ST 10, min DX 6, total 24
+    Race.ORC: RaceSpread(8, 8, 24),  # "just like a human figure"
+    Race.ELF: RaceSpread(6, 10, 24),  # min ST 6, min DX 10, total 24
+    Race.DWARF: RaceSpread(10, 6, 24),  # min ST 10, min DX 6, total 24
     # min ST 4, min DX 12, only 6 added -> total 22
     Race.HALFLING: RaceSpread(4, 12, 22),
-    Race.GOBLIN: RaceSpread(6, 8, 22),    # min ST 6, min DX 8, total 22
-    Race.HOBGOBLIN: RaceSpread(7, 6, 20), # min ST 7, min DX 6, total 20
+    Race.GOBLIN: RaceSpread(6, 8, 22),  # min ST 6, min DX 8, total 22
+    Race.HOBGOBLIN: RaceSpread(7, 6, 20),  # min ST 7, min DX 6, total 20
 }
 
 
@@ -135,8 +134,7 @@ class SideLabel:
         if not self.name.strip():
             raise ValueError("a side label needs a name a reader can read")
         if self.name != self.name.strip():
-            raise ValueError(
-                f"a side label's name has spaces at an end: {self.name!r}")
+            raise ValueError(f"a side label's name has spaces at an end: {self.name!r}")
 
 
 @dataclass
@@ -176,44 +174,44 @@ class Figure:
     # SAME Figure class with a raised IQ, a non-empty spell list, and optionally a
     # staff. These are identity fields — chosen at chargen, carried over a rebuild
     # and round-tripped by the editor (CARRY_OVER_STATE).
-    intelligence: int = 8       # IQ: gates how many spells and which tiers it knows
+    intelligence: int = 8  # IQ: gates how many spells and which tiers it knows
     # spell ids (the consumer's spell catalog)
     spells_known: list[str] = field(default_factory=list)
-    has_staff: bool = False     # started with a wizard's staff (the Staff spell, p.19)
+    has_staff: bool = False  # started with a wizard's staff (the Staff spell, p.19)
     # ---- nonhuman quirks (Section VIII) ----
-    all_front: bool = False    # every facing is "front" (giant snake: no flank/rear)
-    hard_to_hit: int = 0       # DX penalty it imposes on attackers (snake: 3)
+    all_front: bool = False  # every facing is "front" (giant snake: no flank/rear)
+    hard_to_hit: int = 0  # DX penalty it imposes on attackers (snake: 3)
     # ---- size / footprint (multi-hex figures: the giant, p.20) ----
-    size: int = 1              # hexes occupied; 1 = normal, 3 = giant tri-hex
+    size: int = 1  # hexes occupied; 1 = normal, 3 = giant tri-hex
     needs_two_to_engage: bool = False  # giant: engaged only by two foes in its front
     # ---- flight (gargoyle, p.21) ----
-    fly_movement_allowance: int = 0    # MA when airborne; 0 = cannot fly
-    flying: bool = False               # currently airborne (lands to attack)
+    fly_movement_allowance: int = 0  # MA when airborne; 0 = cannot fly
+    flying: bool = False  # currently airborne (lands to attack)
     # ---- per-figure injury thresholds (the giant scales these, p.20) ----
-    wound_hits_threshold: int = WOUND_HITS_THRESHOLD      # hits/turn for -2 DX
-    knockdown_hits_threshold: int = KNOCKDOWN_HITS        # hits/turn to fall
+    wound_hits_threshold: int = WOUND_HITS_THRESHOLD  # hits/turn for -2 DX
+    knockdown_hits_threshold: int = KNOCKDOWN_HITS  # hits/turn to fall
 
     # ---- mutable fight state ----
     position: Hex | None = None
-    facing: int = 0                  # direction index 0-5 (see .facing)
+    facing: int = 0  # direction index 0-5 (see .facing)
     posture: Posture = Posture.STANDING
-    damage_taken: int = 0            # total hits scored against ST
-    hits_this_turn: int = 0          # hits taken so far this turn
+    damage_taken: int = 0  # total hits scored against ST
+    hits_this_turn: int = 0  # hits taken so far this turn
     wounded_last_turn: bool = False  # took 5+ hits last turn -> -2 DX this turn
     attacked_this_turn: bool = False
     disengaged_this_turn: bool = False  # took option (n) disengage this turn (p.19)
     knocked_down_this_turn: bool = False  # knocked prone by damage this turn (p.20)
-    moved_this_turn: int = 0         # hexes moved this turn (for half-MA limit)
+    moved_this_turn: int = 0  # hexes moved this turn (for half-MA limit)
     # this turn's move ran in a straight line (pole charge)
     moved_straight: bool = False
     # chose DODGE (4 dice to hit it with a missile/thrown)
     dodging: bool = False
-    defending: bool = False          # chose SHIFT_DEFEND (4 dice to hit it in melee)
+    defending: bool = False  # chose SHIFT_DEFEND (4 dice to hit it in melee)
     unconscious: bool = False
     dead: bool = False
     # left a practice bout at ST <= 3 (p.22): out, alive
     dropped_out: bool = False
-    uid: str = ""                    # stable id for UI / occupancy
+    uid: str = ""  # stable id for UI / occupancy
     current_option: object | None = None  # the Option chosen this turn
     dealt_st_damage_this_turn: bool = False  # landed a qualifying melee hit this turn
     # uids of enemies this figure dealt qualifying (melee, non-thrown, non-missile)
@@ -222,9 +220,9 @@ class Figure:
     # once spent so no unbounded chain, and per-target so only a foe actually
     # struck can be pushed (never a teammate or an untouched enemy).
     force_retreat_targets_this_turn: list[str] = field(default_factory=list)
-    missile_cooldown: int = 0        # turns until a fired missile weapon reloads
+    missile_cooldown: int = 0  # turns until a fired missile weapon reloads
     hth_opponents: list[str] = field(default_factory=list)  # uids grappled (HTH)
-    hth_drew_dagger: bool = False    # readied a dagger mid-grapple (usable next turn)
+    hth_drew_dagger: bool = False  # readied a dagger mid-grapple (usable next turn)
 
     # ---- wizard per-fight state (Classic magic) ----
     # ``active_spells`` maps the id of each lasting spell in effect ON THIS FIGURE
@@ -239,7 +237,7 @@ class Figure:
     # for the fight (CARRY_OVER_STATE).
     active_spells: dict[str, dict] = field(default_factory=dict)
     spell_protection: int = 0
-    cast_this_turn: bool = False     # cast a new spell this turn (one/turn, p.11)
+    cast_this_turn: bool = False  # cast a new spell this turn (one/turn, p.11)
     # The cast DECLARED in the selection phase, honoured in the combat phase
     # (tarmar-engine#5). melee's own driver re-derived the AI's spell when the
     # combat phase came round, which silently overruled any chooser but the AI;
@@ -538,10 +536,15 @@ CARRY_OVER_STATE: tuple[str, ...] = (
 # thresholds), so the save/load round-trip (board.persistence) and the mid-fight
 # edit (board.views._update_figure) preserve the SAME set and cannot drift (#359).
 MONSTER_FIELDS: tuple[str, ...] = (
-    "size", "needs_two_to_engage", "flying", "fly_movement_allowance",
-    "all_front", "hard_to_hit", "wound_hits_threshold", "knockdown_hits_threshold",
+    "size",
+    "needs_two_to_engage",
+    "flying",
+    "fly_movement_allowance",
+    "all_front",
+    "hard_to_hit",
+    "wound_hits_threshold",
+    "knockdown_hits_threshold",
 )
-
 
 
 # Bind the classic spell catalog (unification milestone 5): every Figure's
@@ -579,8 +582,9 @@ def create_fighter(
                 f"a fresh {race.value} spends exactly {spread.total} points on ST+DX "
                 f"(got {strength + dexterity})"
             )
-    return Figure(name=name, strength=strength, dexterity=dexterity,
-                  side=side, race=race, **gear)
+    return Figure(
+        name=name, strength=strength, dexterity=dexterity, side=side, race=race, **gear
+    )
 
 
 def create_human(
@@ -645,7 +649,13 @@ def create_wizard(
         if gear.get("ready_weapon") is None:
             gear["ready_weapon"] = STAFF
     return Figure(
-        name=name, strength=strength, dexterity=dexterity, side=side,
-        race=Race.HUMAN, intelligence=intelligence,
-        spells_known=spells, has_staff=grants_staff, **gear,
+        name=name,
+        strength=strength,
+        dexterity=dexterity,
+        side=side,
+        race=Race.HUMAN,
+        intelligence=intelligence,
+        spells_known=spells,
+        has_staff=grants_staff,
+        **gear,
     )

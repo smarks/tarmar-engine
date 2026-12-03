@@ -49,9 +49,7 @@ class GrappleRules:
     grappler_actions: Mapping[str, str] = {}
     to_hit_bonus: int = 0
 
-    def locks_movement(
-        self, grappled_by: int | None, grappling: int | None
-    ) -> bool:
+    def locks_movement(self, grappled_by: int | None, grappling: int | None) -> bool:
         """Is a figure held in place by a grapple (either side of the hold)?"""
         return grappled_by is not None or grappling is not None
 
@@ -63,9 +61,7 @@ class TarmarGrapple(GrappleRules):
     grappler_actions = actions.GRAPPLER_ACTIONS
     to_hit_bonus = hexes.HTH_TO_HIT_BONUS
 
-    def locks_movement(
-        self, grappled_by: int | None, grappling: int | None
-    ) -> bool:
+    def locks_movement(self, grappled_by: int | None, grappling: int | None) -> bool:
         return hexes.figure_locked_by_grapple(grappled_by, grappling)
 
 
@@ -165,9 +161,7 @@ class TarmarProfile(RulesProfile):
         """The lettered legality filter (``actions.legal_actions``)."""
         return actions.legal_actions(**situation)
 
-    def run_turn(
-        self, state: BattleState, roller, sink, choose_option
-    ) -> None:
+    def run_turn(self, state: BattleState, roller, sink, choose_option) -> None:
         from . import engine  # deferred for the same one-way-import reason
 
         engine.TurnRunner(state, roller, sink, profile=self).run(choose_option)

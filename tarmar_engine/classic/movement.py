@@ -9,6 +9,7 @@ Reachability uses the shared :func:`hexarena.pathfinding.reachable`; this module
 supplies the Melee-specific blocked set (standing figures) and stop set (enemy
 front hexes).
 """
+
 # pyright: reportArgumentType=false
 # (hexarena's pathfinding Node is an untyped Hashable alias; the same
 # relaxation tarmar-studio applies to the identical hexarena-facing code)

@@ -202,8 +202,11 @@ def choose_option(game: GameState, figure: Figure) -> Decision:
             spell_key, cast_target = spell.id, cast_subject.uid
     chosen = Candidate(
         letter=option.value,
-        name=(f"{_label(option)} {spell_key and _spell_name(spell_key)}".strip()
-              if spell_key else _label(option)),
+        name=(
+            f"{_label(option)} {spell_key and _spell_name(spell_key)}".strip()
+            if spell_key
+            else _label(option)
+        ),
         score=CHOSEN_SCORE,
         rationale=rationale,
         target_id=cast_target or target_uid or None,
@@ -237,8 +240,7 @@ def _same_entry(candidate: Candidate, chosen: Candidate) -> bool:
     spell; comparing the spell as well keeps the AI's pick from overwriting a
     different spell's entry and dropping its own from the menu.
     """
-    return (candidate.letter == chosen.letter
-            and candidate.spell_key == chosen.spell_key)
+    return candidate.letter == chosen.letter and candidate.spell_key == chosen.spell_key
 
 
 def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
@@ -261,29 +263,40 @@ def plan_for(game: GameState, figure: Figure, candidate: Candidate) -> ai.Plan:
         return intent
 
     option = Option(candidate.letter)
-    target = (ai._figure_by_uid(game, candidate.target_id)
-              or ai._pick_target(game, figure))
+    target = ai._figure_by_uid(game, candidate.target_id) or ai._pick_target(
+        game, figure
+    )
     if target is None:
         return ai.Plan(option)
 
     facing = ai._turn_in_place_facing(game, figure, target)
     option_spec = spec(option)
     if option in WEAPON_SWITCH_OPTIONS:
-        return ai.Plan(option, facing=facing, target_uid=target.uid,
-                       ready=_switch_pick(game, figure, option))
+        return ai.Plan(
+            option,
+            facing=facing,
+            target_uid=target.uid,
+            ready=_switch_pick(game, figure, option),
+        )
     if option == Option.PICK_UP:
         dropped = game.dropped_in_reach(figure)
         best = max(dropped, key=ai._weapon_power, default=None)
-        return ai.Plan(option, target_uid=target.uid,
-                       ready=best.name if best is not None else "")
+        return ai.Plan(
+            option, target_uid=target.uid, ready=best.name if best is not None else ""
+        )
     if option_spec.movement_cap != "none":
         closing = ai._closing_move(game, figure, target, option)
         if closing is not None:
             destination, path = closing
             travel_facing = ai._travel_facing(
-                game.arena.layout, figure, destination, target)
-            return ai.Plan(option, path=list(path or []), target_uid=target.uid,
-                           facing=travel_facing)
+                game.arena.layout, figure, destination, target
+            )
+            return ai.Plan(
+                option,
+                path=list(path or []),
+                target_uid=target.uid,
+                facing=travel_facing,
+            )
     return ai.Plan(option, facing=facing, target_uid=target.uid)
 
 
