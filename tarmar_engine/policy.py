@@ -126,6 +126,24 @@ GRAPPLE_TACTICS_RATIONALE = "grapple tactics out of scope"
 # forecast is in expectations, and a fight it shows narrowly won is lost
 # about as often as not.
 BREAK_AWAY_WIN_MARGIN = 2.0
+# How long a fight in close may be forecast to last before a figure with a
+# hand weapon better than its bare hands breaks away whatever the forecast
+# makes of the fight free (tarmar-engine #64). An armed figure trading
+# bare-handed blows for dozens of turns is the defect that issue names, and
+# the forecast of the fight free is the cautious half of the choice: it
+# credits a figure only with what the menu's flat scores would have it play,
+# so it can read a sword as worthless and leave its holder punching plate.
+# Past this many turns the fight in close is not one to stay for. A round
+# number, set once against whole seeded fights on a grid of 384 matchups with
+# the AI on both sides: at 30, 40 and 50 the armed bare-handed strikes, the
+# runs of a dozen and the unfinished fights are all under what they were
+# before #64, and 40 is the lowest of the three at which no matchup of the
+# review's table but the one this bound is for wins less often than it did.
+BREAK_AWAY_STALL_TURNS = 40
+# What a break away from a fight in close past that bound scores above the
+# figure's strike there: enough to be chosen over it, and no claim that the
+# roll is worth more than that.
+BREAK_AWAY_STALL_EDGE = 0.05
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
@@ -1446,9 +1464,14 @@ def choose_retreat(
     )
 
 
-def _mean_damage(weapon: WeaponState) -> float:
-    count, sides, modifier = parse_dice_expression(weapon.damage)
+def _mean_roll(expression: str) -> float:
+    """The mean of a dice expression's roll: 5.0 for "2d6-2"."""
+    count, sides, modifier = parse_dice_expression(expression)
     return count * (sides + 1) / 2 + modifier
+
+
+def _mean_damage(weapon: WeaponState) -> float:
+    return _mean_roll(weapon.damage)
 
 
 def best_weapon(
@@ -1691,6 +1714,35 @@ def _menu_play(
     )
 
 
+def _has_a_better_weapon_to_free(state: BattleState, actor: CombatantState) -> bool:
+    """Has the figure a hand weapon better than its bare hands that it cannot
+    use in hand-to-hand: one in hand, carried, or lying in reach
+    (:func:`weapons_in_reach`), that is no dagger and no missile weapon, and
+    whose damage dice average more than its Bare-Handed Damage
+    (:func:`.combat_math.bare_handed_expression`)?
+
+    A bare-handed figure with nothing to rearm fights no better free, nor
+    does one whose weapon is the dagger it strikes with in close, or one
+    that hits no harder than its fists. A bow or a crossbow does not count
+    either: its holder is engaged again as soon as an armed partner closes,
+    the forecast already credits it with the shots its menu would loose, and
+    whole seeded fights bear the forecast out (archers sent rolling by the
+    bound lost 16 fights in 100 more than archers left to it).
+    """
+    bare_handed = _mean_roll(combat_math.bare_handed_expression(actor))
+    return any(
+        weapon.item_id
+        and not weapon.hth_usable
+        and not weapon.is_missile
+        and _mean_damage(weapon) > bare_handed
+        for weapon in (
+            actor.weapon,
+            *actor.spare_weapons,
+            *weapons_in_reach(state, actor),
+        )
+    )
+
+
 def _board_once_parted(
     state: BattleState, actor: CombatantState, partners: list[CombatantState]
 ) -> BattleState:
@@ -1798,6 +1850,9 @@ class _BreakAwayForecast:
     play_before_resuming: float
     free_turns_before_resuming: int
     partner_resuming_blows: tuple[float, ...]
+    #: Has the figure a hand weapon better than its bare hands that it cannot
+    #: use in close (:func:`_has_a_better_weapon_to_free`)?
+    better_weapon_to_free: bool
 
     @property
     def turns_to_get_free(self) -> float:
@@ -2001,13 +2056,45 @@ class _BreakAwayForecast:
         return round_score(self.damage_dealt / self.damage_dealt_in_close)
 
     @property
-    def score(self) -> float:
-        """What breaking away is worth a turn, as the strike's score is."""
+    def forecast_score(self) -> float:
+        """What the forecast fight makes breaking away worth a turn, as the
+        strike's score is."""
         if self.damage_dealt == 0:
             return 0.0
         if self.held_to_the_fight_in_close:
             return round_score(self.counted_damage / self.fight_turns_in_close)
         return product_of(self.rate, self.share)
+
+    @property
+    def lives_to_get_free(self) -> bool:
+        """Is the figure forecast still standing when it gets free?"""
+        return self.turns_until_felled > self.turns_to_get_free
+
+    @property
+    def stalls_in_close(self) -> bool:
+        """Is the fight in close one to leave whatever the forecast makes of
+        the fight free? It would last past :data:`BREAK_AWAY_STALL_TURNS`
+        (or for ever), the figure has a hand weapon better than the bare
+        hands it strikes with there, and it lives to get free."""
+        return (
+            self.better_weapon_to_free
+            and self.lives_to_get_free
+            and self.fight_turns_in_close > BREAK_AWAY_STALL_TURNS
+        )
+
+    @property
+    def stall_score(self) -> float:
+        """What breaking away from a fight that stalls in close scores: just
+        above the figure's strike there (:data:`BREAK_AWAY_STALL_EDGE`)."""
+        return round_score(self.strike_in_close + BREAK_AWAY_STALL_EDGE)
+
+    @property
+    def score(self) -> float:
+        """What breaking away scores: the forecast's figure, and no less than
+        the strike's edge for a fight that stalls in close."""
+        if self.stalls_in_close:
+            return max(self.forecast_score, self.stall_score)
+        return self.forecast_score
 
     def _roll_text(self) -> str:
         """The roll and the turns it takes: "4d6 ≤ DEX 10 — P(escape) 0.159,
@@ -2083,23 +2170,51 @@ class _BreakAwayForecast:
 
     def rationale(self, opening: str) -> str:
         """The forecast as the candidate prints it, after ``opening`` ("Break
-        away toward (-1, 0)"), ending in the score."""
+        away toward (-1, 0)"), ending in the score: the forecast's own
+        working, and for a fight that stalls in close the edge over the
+        strike that replaces a lower figure."""
+        text = self._forecast_text(opening)
+        if not self.stalls_in_close or self.forecast_score >= self.stall_score:
+            return text
+        lasts = (
+            "would never end"
+            if math.isinf(self.fight_turns_in_close)
+            else f"would last {score_text(self.fight_turns_in_close)} turns"
+        )
+        return (
+            f"{text}. But the fight in close {lasts}, past "
+            f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a better weapon "
+            f"than its bare hands, so breaking away is put just above its "
+            f"strike: "
+            f"{score_text(self.strike_in_close)} + "
+            f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
+        )
+
+    def _forecast_text(self, opening: str) -> str:
+        """The forecast's own working after ``opening``, ending in
+        :attr:`forecast_score`."""
         blows = score_text(self.blows_taken_in_close)
         text = f"{opening}: {self._roll_text()}"
         if math.isinf(self.turns_to_get_free):
-            return f"{text} = {score_text(self.score)}"
+            return f"{text} = {score_text(self.forecast_score)}"
         text += f", struck {blows} a turn in close until then. "
         own_fall = _falls_text(
             self.figure, self.figure_fatigue, self.turns_until_felled
         )
-        if self.turns_until_felled <= self.turns_to_get_free:
-            return f"{text}{own_fall}, before it is free = {score_text(self.score)}"
+        if not self.lives_to_get_free:
+            return (
+                f"{text}{own_fall}, before it is free = "
+                f"{score_text(self.forecast_score)}"
+            )
         partner_fall = _falls_text(
             self.partner, self.partner_fatigue, self.turns_to_fell_partner
         )
         text += f"{self._free_text()}. So {partner_fall} and {own_fall}"
         if self.damage_dealt == 0:
-            return f"{text}: {self.figure} deals nothing = {score_text(self.score)}"
+            return (
+                f"{text}: {self.figure} deals nothing = "
+                f"{score_text(self.forecast_score)}"
+            )
         if self.held_to_the_fight_in_close:
             return (
                 f"{text}. Free, {self.figure} trades worse blows "
@@ -2113,7 +2228,7 @@ class _BreakAwayForecast:
                 f"striking in close ({self._in_close_text()}): "
                 f"{_amount_text(self.counted_damage)} / "
                 f"{score_text(self.fight_turns_in_close)} = "
-                f"{score_text(self.score)}"
+                f"{score_text(self.forecast_score)}"
             )
         text += (
             f": {_amount_text(self.damage_dealt)} damage over "
@@ -2121,11 +2236,14 @@ class _BreakAwayForecast:
             f"turn. Striking in close deals {self._in_close_text()}"
         )
         if self.share == 1:
-            return f"{text}, no more, so the rate stands: {score_text(self.score)}"
+            return (
+                f"{text}, no more, so the rate stands: "
+                f"{score_text(self.forecast_score)}"
+            )
         return (
             f"{text}, more, so the rate counts for the share of that breaking "
             f"away still deals: {score_text(self.rate)} x "
-            f"{score_text(self.share)} = {score_text(self.score)}"
+            f"{score_text(self.share)} = {score_text(self.forecast_score)}"
         )
 
 
@@ -2212,6 +2330,7 @@ def _forecast_break_away(
             if resumes
             else ()
         ),
+        better_weapon_to_free=_has_a_better_weapon_to_free(state, actor),
     )
 
 
@@ -2248,6 +2367,15 @@ def _hth_disengage_candidate(
       (:data:`BREAK_AWAY_WIN_MARGIN`). Then only what it deals in its share
       of the turns it would stand counts, spread over the turns the fight in
       close lasts, which never beats a strike that fells the partner.
+
+    And whatever the forecast makes of it, a fight in close that would last
+    past :data:`BREAK_AWAY_STALL_TURNS` is left by a figure that has a hand
+    weapon better than its bare hands (:func:`_has_a_better_weapon_to_free`;
+    no bow or crossbow, whose shots the forecast has right) and lives to get
+    free: breaking away then scores no less than
+    :data:`BREAK_AWAY_STALL_EDGE` above its strike. An armed figure punching
+    for dozens of turns is the defect #64 names, and where a safe win by it
+    and a fight worth watching disagree, the fight worth watching governs.
 
     Because the plays are the menus' own, a weapon is credited only with
     what its holder would do with it. An archer whose partner closes again
