@@ -509,7 +509,7 @@ class HthBreakAwayTest(TestCase):
             "Break away toward (-1, 0): 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
             "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.136 a "
             "turn in close until then. Once free, Fighter's own menu plays "
-            "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer's plays "
+            "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer plays "
             "MOVE (0.000), then DEFEND (0.000 a turn). So Archer (40 Fatigue) "
             "falls in 31.211 turns and Fighter (40 Fatigue) never falls: 40 "
             "damage over 31.211 turns = 1.282 a turn. Striking in close deals "
@@ -745,8 +745,8 @@ class HthBreakAwayTest(TestCase):
         )
         self.assertIn(
             "so the rate stands: 0.220. But the fight in close would last "
-            "126.582 turns, past 40, and Figure has a weapon worth 2 of its "
-            "strikes or more a turn, so breaking away is put just above its "
+            "126.582 turns, past 40, and Figure has a weapon worth twice its "
+            "strike or more a turn, so breaking away is put just above its "
             "strike: 0.316 + 0.050 = 0.366",
             decision.chosen.rationale,
         )
@@ -1145,6 +1145,56 @@ class HthBreakAwayTest(TestCase):
             policy.round_score(forecast.counted_damage / forecast.fight_turns_in_close),
         )
         self.assertIn("trades worse blows", scores_rationale(decision, "v"))
+        # The margin is said in words, not as the sum 1 / 2.
+        self.assertIn(
+            f"does not fell {forecast.partner} within half the turns it stands. "
+            "So only the ",
+            scores_rationale(decision, "v"),
+        )
+
+    def test_the_win_margin_is_named_in_words(self):
+        """The share of the turns a figure stands that it must fell its
+        partner in, as the rationale says it: all, half, a third, a quarter,
+        and a percentage to three figures for a margin with no word."""
+        whole = "the turns it stands"
+        for divisor, said in (
+            (1.0, "all the turns it stands"),
+            (2.0, "half the turns it stands"),
+            (3.0, "a third of the turns it stands"),
+            (4.0, "a quarter of the turns it stands"),
+            (2.5, "40% of the turns it stands"),
+            (6.0, "16.7% of the turns it stands"),
+            (8.0, "12.5% of the turns it stands"),
+        ):
+            with self.subTest(divisor=divisor):
+                self.assertEqual(policy._share_text(divisor, whole), said)
+
+    def test_a_win_margin_of_no_share_is_refused_by_name(self):
+        for divisor in (0.0, -2.0):
+            with self.subTest(divisor=divisor):
+                with self.assertRaisesRegex(ValueError, "BREAK_AWAY_WIN_MARGIN"):
+                    policy._share_text(divisor, "the turns it stands")
+
+    def test_the_better_weapon_factor_is_named_in_words(self):
+        """How many times its strike in close a weapon must be worth, as the
+        stall rationale says it: twice, three times, and the number for a
+        factor with no word."""
+        for factor, said in (
+            (1.0, "as much as its strike"),
+            (2.0, "twice its strike"),
+            (3.0, "three times its strike"),
+            (2.5, "2.5 times its strike"),
+        ):
+            with self.subTest(factor=factor):
+                self.assertEqual(policy._multiple_text(factor, "its strike"), said)
+
+    def test_a_partners_plays_name_the_partner(self):
+        """Once free, a partner's plays are its own, said as "Archer plays",
+        not with a possessive that names nothing."""
+        state = fighter_and_archer(fighter_dexterity=10)
+        rationale = scores_rationale(policy.choose_option(state, state.by_id(1)), "v")
+        self.assertIn("; Archer plays MOVE (", rationale)
+        self.assertNotIn("'s plays", rationale)
 
     def test_a_doomed_figure_no_worse_off_free_is_scaled_by_its_share(self):
         """Evenly armed, a fresh figure with half its partner's Fatigue falls

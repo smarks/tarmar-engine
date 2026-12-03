@@ -1378,6 +1378,26 @@ one path holds on every path. The release also carries Spencer's role names of
   after a severe critical now reads "for the Game Master to adjudicate" where
   it said "GM-adjudicated" (tarmar-studio #198).
 
+## The break-away working reads as sentences (v0.9.26)
+
+A wording patch to 0.9.25's break-away forecast (#64), whose working anyone
+can open beside a battle's scoring. Nothing a battle does changes: no score,
+no choice and no event.
+
+- **A partner's plays.** Once free, a partner's plays read "Archer plays MOVE
+  (0.000), then DEFEND (0.000 a turn)", where they read "Archer's plays".
+- **The win margin in words.** A figure held to the fight in close "does not
+  fell Archer within half the turns it stands", where it said "within 1 / 2
+  of the turns it stands". The share is named from `BREAK_AWAY_WIN_MARGIN`:
+  half, a third or a quarter, all for a margin of 1, and a percentage to
+  three figures for any other ("12.5%"); a margin of 0 or less is refused
+  with a ValueError naming the constant.
+- **The better weapon in words.** A fight in close that stalls is left by a
+  figure that "has a weapon worth twice its strike or more a turn", where it
+  said "worth 2 of its strikes", which read as a count of strikes. The
+  multiple is named from `BREAK_AWAY_BETTER_WEAPON_FACTOR`: twice, three
+  times, or the number for any other factor ("2.5 times its strike").
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
