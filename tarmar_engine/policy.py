@@ -120,7 +120,8 @@ GRAPPLE_TACTICS_RATIONALE = "grapple tactics out of scope"
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
 # The HTH table's "no-gesture spell" (tarmar-engine #19): the Spell Mastery
-# level at which a spell needs no gestures (spell-mastery.md).
+# level at which a spell needs no gestures (spell-mastery.md). A grapple's
+# renewal asks the same (#821: "a spell that needs no gestures").
 HTH_NO_GESTURE_MASTERY = 2
 # A grapple's casting (hand-to-hand-and-grappling.md, #821): "a spell you can
 # cast with no hand gestures and no verbal component -- Spell Mastery level 2
@@ -1359,11 +1360,11 @@ def _mastery_three_casts(
         for candidate in _cast_candidates(
             state, actor, "r", beyond_purse, casting_failure, every_target, magic=magic
         )
-        if _grapple_allows_casting(actor, candidate.spell_key)
+        if grapple_allows_casting(actor, candidate.spell_key)
     ]
 
 
-def _grapple_allows_casting(actor: CombatantState, spell_key: str) -> bool:
+def grapple_allows_casting(actor: CombatantState, spell_key: str) -> bool:
     """May a figure on either side of a grapple cast this spell: is it known
     at :data:`GRAPPLE_CAST_MASTERY`, with no gestures and no words? A
     working, and a spell the actor never studied, have no mastery level and
@@ -1837,7 +1838,7 @@ def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
     Two places it stands are read off its own fields, as its menu reads
     them (:func:`.actions.legal_actions`). In a grapple, either side of it,
     only a spell known at Spell Mastery 3 is cast
-    (:func:`_grapple_allows_casting`), so a figure that knows none is not
+    (:func:`grapple_allows_casting`), so a figure that knows none is not
     named. Prone, out of a grapple and out of hand-to-hand, it has no cast
     letter, only STAND UP, so it is not named (:func:`_prone_without_a_cast`).
 
@@ -1860,7 +1861,7 @@ def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
         return True
     if hexes.figure_locked_by_grapple(caster.grappled_by, caster.grappling):
         if not any(
-            not _is_generic_counter(key) and _grapple_allows_casting(caster, key)
+            not _is_generic_counter(key) and grapple_allows_casting(caster, key)
             for key in caster.spells
         ):
             return False

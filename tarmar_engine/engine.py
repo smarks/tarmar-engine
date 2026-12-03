@@ -526,7 +526,7 @@ class TurnRunner:
                     self.profile.grapple.locks_movement(
                         caster.grappled_by, caster.grappling
                     )
-                    and caster.spell_mastery.get(key, 1) < 2
+                    and caster.spell_mastery.get(key, 1) < policy.HTH_NO_GESTURE_MASTERY
                 ):
                     # hand-to-hand-and-grappling.md: "A grappled caster can
                     # only renew a spell that needs no gestures (Spell
@@ -2765,7 +2765,7 @@ class TurnRunner:
         """
         if (
             self.profile.grapple.locks_movement(caster.grappled_by, caster.grappling)
-            and caster.spell_mastery.get(spell.key, 1) < policy.GRAPPLE_CAST_MASTERY
+            and not policy.grapple_allows_casting(caster, spell.key)
         ):
             # hand-to-hand-and-grappling.md: in a grapple, "Spellcasting is
             # limited to a spell you can cast with no hand gestures and no

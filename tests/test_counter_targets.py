@@ -292,5 +292,5 @@ def test_without_the_grapple_gate_a_grappled_wizard_is_named(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The mutation check: the grapple gate is what passes the wizard over."""
-    monkeypatch.setattr(policy, "_grapple_allows_casting", lambda _actor, _key: True)
+    monkeypatch.setattr(policy, "grapple_allows_casting", lambda _actor, _key: True)
     assert _wizard_named(grappled_by=2, spell_mastery={})
