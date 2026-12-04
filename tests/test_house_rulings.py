@@ -728,17 +728,28 @@ class CounterspellRulingsTest(TestCase):
         self.assertEqual({c.target_id for c in counters(decide(undecided, 2))}, {1})
         self.assertEqual(counters(decide(counter_state(spells=[]), 2)), [])
         # A level in the True skill makes a mage: with no spell known, the
-        # crafter may counter and may be named.
+        # crafter may counter, and may be named when a working it may begin
+        # goes off this turn, crafted in one turn (tarmar-engine #87).
         from .test_counterspell import example_counterspell_rules
         from .test_craft import craft_rules, crafter
 
-        rules = replace(craft_rules(), counterspell=example_counterspell_rules())
+        rules = replace(
+            craft_rules(turns_per_tier=1), counterspell=example_counterspell_rules()
+        )
         true_mage = crafter(spells=[])
         true_mage.by_id(2).spells = ["shield"]
+        true_mage.by_id(2).spell_skill_levels = {"shield": 1}
         true_mage.by_id(2).mana = 6
         for actor_id, named in ((1, 2), (2, 1)):
             offered = counters(decide(true_mage, actor_id, rules))
             self.assertEqual({candidate.target_id for candidate in offered}, {named})
+        # Crafted over two turns a tier, no working of its goes off this
+        # turn, and a counter would lapse: it is not named.
+        slow = replace(craft_rules(), counterspell=example_counterspell_rules())
+        self.assertEqual(counters(decide(true_mage, 2, slow)), [])
+        # Nor is a mage whose Channel lets it cast none of its spells.
+        true_mage.by_id(2).spell_skill_levels = {}
+        self.assertEqual(counters(decide(true_mage, 1, rules)), [])
         # One enemy mage is not named: no level in the True skill, and
         # every spell it knows a generic counter. It may counter still.
         rungs_only = counter_state()

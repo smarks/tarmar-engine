@@ -681,7 +681,7 @@ HOUSE_RULINGS += (
         "never another's: a helper's anchor is on the menu at a score of 0, "
         "for a player.",
         "its own only",
-        "tarmar_engine/policy.py choose_option, _anchor_candidates",
+        "tarmar_engine/policy.py _menu, _anchor_candidates",
         RULING,
         "#825 (tarmar-engine #30)",
     ),
@@ -727,22 +727,36 @@ HOUSE_RULINGS += (
         "The page does not say who may counter; whether only the spell's "
         "target may is left to the canon's own rulings. A counter is a whole "
         "action, standing still. With True Magic injected a level in the "
-        "True skill makes a mage too. An enemy could cast when it has "
-        "something to cast (a spell known that is no generic counter, or "
-        "with True Magic injected a level in the True skill) and the mana to "
-        "begin it, or with Borrowing injected the debt room the cap still "
-        "leaves; or a craft stands on it. One that has already chosen an "
-        "action this turn that is neither a cast nor a craft is not named. A "
-        "counter against any other figure could only lapse (tarmar-engine "
-        "#79): so a mage with a spell skill and no spell known, or only "
-        "generic counters, may counter and is not named.",
+        "True skill makes a mage too. An enemy could cast when a cast its "
+        "own menu builds is one it may make this turn: a spell known that is "
+        "no generic counter, or with True Magic injected a True cast, within "
+        "its Channel as its kind of magic counts it, and paid for from its "
+        "purse or, with Borrowing injected, within the debt the cap still "
+        "leaves; or a working it may begin that goes off the turn it is "
+        "begun. A craft standing on it names it when its continuation takes "
+        "the working's last turn and can be paid. One that has already "
+        "chosen an action this turn is named only for a cast, or a craft "
+        "action that takes its working's last turn. A counter against any "
+        "other figure could only lapse (tarmar-engine #79, #87): so a mage "
+        "with a spell skill and no spell known, or only generic counters, or "
+        "none of its spells within its Channel or its means, or only "
+        "workings of more than one turn, may counter and is not named.",
         "any mage against an enemy that could cast",
         "tarmar_engine/policy.py _counter_candidates (choose_option), _is_mage "
         "(_counter_candidates, _anchor_candidates), _may_be_countered "
         "(_counter_candidates), _may_cast (_score_options, "
-        "_may_be_countered), _has_castings (_may_cast, _borrow_candidates); "
-        "tarmar_engine/magic.py BorrowingRules.leaves_room "
-        "(_may_be_countered, _borrow_candidates)",
+        "_may_be_countered), _has_castings (_may_cast, _borrow_candidates), "
+        "_castings_open (_may_be_countered), _spells_cast (_cast_candidates, "
+        "_castings_open), _cast_open (_casts_of, _castings_open), _craft_keys "
+        "(_craft_candidates, _castings_open), _craft_action_sets_off "
+        "(_may_be_countered), _affordable (_castings_open), "
+        "_borrowing_bounds (_affordable, _borrow_candidates, "
+        "_craft_mana_bound); tarmar_engine/magic.py "
+        "BorrowingRules.leaves_room (_may_be_countered, _borrow_candidates, "
+        "_affordable), "
+        "TrueMagicRules.turns_left (_craft_action_sets_off, _crafts_of, "
+        "TurnRunner._complete_workings), TrueMagicRules.share_payable "
+        "(_craft_action_sets_off, TurnRunner.craft_working)",
         RULING,
         "#825 (tarmar-engine #31)",
     ),
@@ -756,8 +770,8 @@ HOUSE_RULINGS += (
         "changes each side's odds on the opposed roll, not who chooses to "
         "make one.",
         "player only",
-        "tarmar_engine/policy.py choose_option, _mark_escalations "
-        "(choose_option), _counter_candidates (choose_option)",
+        "tarmar_engine/policy.py choose_option, _menu (choose_option), "
+        "_mark_escalations (_menu), _counter_candidates (choose_option)",
         RULING,
         "#825 (tarmar-engine #31); #208 (tarmar-engine #77)",
     ),
@@ -956,7 +970,7 @@ HOUSE_RULINGS += (
         "_channel_note), MagicRules.unlifted_tier_cap (MagicRules.tier_cap, "
         "MagicRules.past_tier_cap, policy.py _channel_note); "
         "tarmar_engine/engine.py _begin_craft; "
-        "tarmar_engine/policy.py _craft_tiers (_craft_candidates), "
+        "tarmar_engine/policy.py _craft_tiers (_craft_keys), "
         "_channel_note (_within_channel, _push_note)",
         RULING,
         "#208 (tarmar-engine #77)",
@@ -1018,7 +1032,7 @@ HOUSE_RULINGS += (
         "abandoned",
         "tarmar_engine/engine.py _settle_craft_choice "
         "(phase_initial_movement); tarmar_engine/policy.py _score_options "
-        "(choose_option, _borrow_candidates), _crafts_of (_craft_candidates, "
+        "(_menu, _borrow_candidates), _crafts_of (_craft_candidates, "
         "_score_options)",
         RULING,
         "#208 (tarmar-engine #77)",
@@ -1159,7 +1173,7 @@ HOUSE_RULINGS += (
         "_cast_blocked (cast_spell, craft_working, _begin_craft, "
         "_settle_craft_choice), _fall_unconscious (check_unconsciousness, "
         "_feed_runaway); tarmar_engine/policy.py _score_options "
-        "(choose_option, _borrow_candidates), _hth_allows_casting "
+        "(_menu, _borrow_candidates), _hth_allows_casting "
         "(_hth_casts, _score_options)",
         RULING,
         "#208 (tarmar-engine #77)",
@@ -1358,10 +1372,10 @@ HOUSE_RULINGS += (
         "are. Nor does it True cast a spell, which is on the menu the same "
         "way. The alternative reading has it craft at its cap and no lower.",
         "any tier from 1 to its cap, never pushed, never borrowing",
-        "tarmar_engine/policy.py _craft_tiers (_craft_candidates), "
-        "_craft_candidates (_cast_candidates), _as_true_cast "
-        "(_cast_candidates), _push_candidates (choose_option), "
-        "_borrow_candidates (choose_option)",
+        "tarmar_engine/policy.py _craft_tiers (_craft_keys), _craft_keys "
+        "(_craft_candidates, _castings_open), _craft_candidates "
+        "(_cast_candidates), _as_true_cast (_cast_candidates), "
+        "_push_candidates (_menu), _borrow_candidates (_menu)",
         RULING,
         "#208 (tarmar-engine #77)",
     ),
@@ -1391,7 +1405,7 @@ HOUSE_RULINGS += (
         "tarmar_engine/policy.py _crafts_of (_craft_candidates, "
         "_score_options), _drain_of (_crafts_of, _push_note), "
         "_left_to_a_player (_crafts_of, _push_candidates, _borrow_candidates), "
-        "_push_candidates (choose_option), _borrow_candidates (choose_option)",
+        "_push_candidates (_menu), _borrow_candidates (_menu)",
         TACTIC,
         "#208 (tarmar-engine #77)",
     ),

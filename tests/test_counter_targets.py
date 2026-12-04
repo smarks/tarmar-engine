@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
@@ -31,14 +32,19 @@ from tarmar_engine.spells import SPELLS
 from tarmar_engine.state import BattleState, CombatantState, CraftState
 
 from .replay_scenarios import _figure
+from .test_borrowing import example_borrowing_rules
+from .test_channel import example_channel_rules
 from .test_counterspell import (
     counter_state,
     counters,
     counterspell_magic_rules,
     decide,
+    example_counterspell_rules,
 )
+from .test_craft import craft_rules, crafter, working_key
 from .test_engine import SeededStubRoller
 from .test_offered_options_play import EVERY_MAGIC_RULE, TARMAR_ARMS, TARMAR_SPELLS
+from .test_state import make_combatant
 from .test_true_magic import KNOT_SKILL
 
 #: Boards per rule set, and turns played on each.
@@ -213,15 +219,16 @@ def test_a_true_only_figure_counts_only_with_true_magic() -> None:
 GRAPPLE_SIDES = ("grappled_by", "grappling")
 
 
-def _wizard_named(**wizard_fields) -> bool:
+def _wizard_named(magic: MagicRules | None = None, /, **wizard_fields) -> bool:
     """Is the wizard, with these fields, named by any counter the defender is
-    offered?"""
+    offered, under ``magic`` (Counterspell alone when none)?"""
     state = counter_state()
     wizard = state.by_id(1)
     wizard.chosen_letter = ""
     for name, value in wizard_fields.items():
         setattr(wizard, name, value)
-    return 1 in {candidate.target_id for candidate in counters(decide(state, 2))}
+    named = counters(decide(state, 2, magic))
+    return 1 in {candidate.target_id for candidate in named}
 
 
 def test_a_standing_wizard_is_named() -> None:
@@ -294,3 +301,190 @@ def test_without_the_grapple_gate_a_grappled_wizard_is_named(
     """The mutation check: the grapple gate is what passes the wizard over."""
     monkeypatch.setattr(policy, "grapple_allows_casting", lambda _actor, _key: True)
     assert _wizard_named(grappled_by=2, spell_mastery={})
+
+
+# tarmar-engine #87: what the wizard holds decides it as well. A counter names
+# it only when a cast its own menu builds is one it may make this turn: within
+# its Channel, paid for from its purse or by borrowing, or a working that goes
+# off the turn it is begun, or the last turn of a craft that stands. Each
+# check below that names the wizard also finds the cast on its own menu, so
+# the counter's reading and the menu's are seen to agree.
+
+
+def _own_menu_casts(magic: MagicRules, **wizard_fields) -> bool:
+    """Does the wizard's own menu, with these fields, offer a cast letter?"""
+    state = counter_state()
+    wizard = state.by_id(1)
+    wizard.chosen_letter = ""
+    for name, value in wizard_fields.items():
+        setattr(wizard, name, value)
+    return any(
+        actions.base_option(candidate.letter) in actions.CAST_OPTIONS
+        for candidate in decide(state, 1, magic).candidates
+    )
+
+
+def _channel_counter_rules(*, counts_cost: bool) -> MagicRules:
+    """Counterspell and Push with the example Channel rules, whose default
+    kind ("loom": twice the spell's level less 1, at least 0) counts a
+    spell's cost against Channel or leaves it out."""
+    channel = example_channel_rules()
+    kind = channel.default_kind
+    assert kind is not None
+    loom = replace(channel.derivations[kind], counts_cost=counts_cost)
+    return replace(
+        counterspell_magic_rules(),
+        channel=replace(channel, derivations={**channel.derivations, kind: loom}),
+    )
+
+
+@pytest.mark.parametrize(
+    ("levels", "named"), [({}, False), ({"fire_missile": 1}, True)]
+)
+def test_a_wizard_whose_channel_fits_none_of_its_spells_is_passed_over(
+    levels: dict[str, int], named: bool
+) -> None:
+    # Fire Missile costs 1; with no level recorded its Channel is 0, at
+    # level 1 it is 1. A kind that counts the cost withholds the cast.
+    rules = _channel_counter_rules(counts_cost=True)
+    fields = {"spells": ["fire_missile"], "spell_skill_levels": levels}
+    assert _wizard_named(rules, **fields) is named
+    assert _own_menu_casts(rules, **fields) is named
+
+
+def test_a_kind_that_leaves_the_cost_out_always_fits_it() -> None:
+    # Spencer's ruling of 2026-11-21: a recipe spell's cost always fits, and
+    # Channel bounds only the mana pushed or borrowed past it.
+    rules = _channel_counter_rules(counts_cost=False)
+    fields = {"spells": ["fire_missile"], "spell_skill_levels": {}}
+    assert _wizard_named(rules, **fields)
+    assert _own_menu_casts(rules, **fields)
+
+
+@pytest.mark.parametrize(("mana", "named"), [(2, False), (3, True)])
+def test_a_wizard_that_can_pay_for_none_of_its_spells_is_passed_over(
+    mana: int, named: bool
+) -> None:
+    # Fire Bolt costs 3. Push is injected and adds no cast a plain one does
+    # not stand for.
+    rules = counterspell_magic_rules()
+    assert rules.push is not None
+    fields = {"spells": ["fire_bolt"], "mana": mana}
+    assert _wizard_named(rules, **fields) is named
+    assert _own_menu_casts(rules, **fields) is named
+
+
+@pytest.mark.parametrize(
+    ("mana", "debt", "named"),
+    [(2, 0, True), (2, 3, True), (1, 3, False)],
+)
+def test_borrowing_reaches_a_spell_past_the_purse(
+    mana: int, debt: int, named: bool
+) -> None:
+    # Fire Bolt costs 3, the debt cap is 4: the purse and the debt the cap
+    # still allows must reach it.
+    rules = replace(counterspell_magic_rules(), borrowing=example_borrowing_rules())
+    fields = {"spells": ["fire_bolt"], "mana": mana, "debt": debt}
+    assert _wizard_named(rules, **fields) is named
+    assert _own_menu_casts(rules, **fields) is named
+
+
+@pytest.mark.parametrize("teams", [False, True], ids=["free for all", "named teams"])
+def test_a_damaging_cast_always_has_its_counterer_to_aim_at(teams: bool) -> None:
+    """The counter gate lists the caster's castings unaimed: a counter names
+    only an enemy of the counterer's, enmity runs both ways and a spell has no
+    range, so a damaging cast the gate finds always has the counterer to be
+    aimed at. Here the caster's one spell is damaging and its one enemy is the
+    defender, with named teams a teammate of the caster's beside it as well."""
+    state = counter_state()
+    wizard = state.by_id(1)
+    wizard.chosen_letter = ""
+    wizard.spells = ["fire_missile"]
+    if teams:
+        wizard.team = "near"
+        state.by_id(2).team = "far"
+        state.combatants.append(make_combatant(3, q=-3, r=1, team="near"))
+    assert [enemy.combatant_id for enemy in state.enemies_of(wizard)] == [2]
+    assert 1 in {candidate.target_id for candidate in counters(decide(state, 2))}
+    aimed = [
+        (candidate.spell_key, candidate.target_id)
+        for candidate in decide(state, 1).candidates
+        if actions.base_option(candidate.letter) in actions.CAST_OPTIONS
+    ]
+    assert ("fire_missile", 2) in aimed
+
+
+#: A tier-1 working crafted over two turns, and in one.
+TWO_TURNS_A_TIER = replace(craft_rules(), counterspell=example_counterspell_rules())
+ONE_TURN_A_TIER = replace(
+    craft_rules(turns_per_tier=1), counterspell=example_counterspell_rules()
+)
+
+
+def _crafter_named(magic: MagicRules, **crafter_fields) -> bool:
+    """Is the crafter (figure 1, at "knotwork" 2, no spell known) named by a
+    counter its enemy, a mage with Shield and 6 mana, is offered?"""
+    state = crafter(spells=[])
+    defender = state.by_id(2)
+    defender.spells = ["shield"]
+    defender.spell_skill_levels = {"shield": 1}
+    defender.mana = 6
+    caster = state.by_id(1)
+    for name, value in crafter_fields.items():
+        setattr(caster, name, value)
+    named = counters(decide(state, 2, magic))
+    return 1 in {candidate.target_id for candidate in named}
+
+
+def _scorch_one(turns_done: int, *, borrow: bool = False) -> CraftState:
+    """A tier-1 Scorch some turns into its craft."""
+    return CraftState(
+        spell_key=working_key("scorch", 1),
+        push_mana=0,
+        borrow=borrow,
+        turns_done=turns_done,
+        borrowed=0,
+        target_id=2,
+    )
+
+
+@pytest.mark.parametrize(
+    ("rules", "named"), [(TWO_TURNS_A_TIER, False), (ONE_TURN_A_TIER, True)]
+)
+def test_a_crafter_is_named_only_for_a_working_that_goes_off_this_turn(
+    rules: MagicRules, named: bool
+) -> None:
+    # Its only castings are workings it may begin; a counter lapses at the
+    # end of the Actions phase, before a working of two turns goes off.
+    assert _crafter_named(rules) is named
+    chosen = {
+        "chosen_letter": actions.CRAFT_OPTION,
+        "chosen_spell": working_key("scorch", 1),
+    }
+    assert _crafter_named(rules, **chosen) is named
+
+
+@pytest.mark.parametrize(("turns_done", "named"), [(0, False), (1, True)])
+@pytest.mark.parametrize("prone", [False, True])
+def test_a_standing_craft_names_its_crafter_on_its_last_turn(
+    turns_done: int, named: bool, prone: bool
+) -> None:
+    craft = _scorch_one(turns_done)
+    assert _crafter_named(TWO_TURNS_A_TIER, crafting=craft, prone=prone) is named
+    chosen = {
+        "chosen_letter": actions.CRAFT_OPTION,
+        "chosen_spell": craft.spell_key,
+    }
+    assert (
+        _crafter_named(TWO_TURNS_A_TIER, crafting=craft, prone=prone, **chosen) is named
+    )
+
+
+@pytest.mark.parametrize(("borrow", "named"), [(False, False), (True, True)])
+def test_a_last_craft_turn_it_cannot_pay_names_no_crafter(
+    borrow: bool, named: bool
+) -> None:
+    # The last share of a tier-1 Scorch over two turns is its 1 mana: from
+    # an empty purse the working is lost unless the craft may borrow.
+    craft = _scorch_one(1, borrow=borrow)
+    assert _crafter_named(TWO_TURNS_A_TIER, crafting=craft, mana=0) is named
