@@ -3172,7 +3172,7 @@ class TurnRunner:
         share = true_magic.share_due(craft)
         gathered = true_magic.gathered(craft) + share
         borrowed = max(0, share - combatant.mana)
-        if borrowed and not craft.borrow:
+        if not true_magic.share_payable(craft, combatant.mana):
             self._lose_working(combatant, CastingEnding.UNPAID)
             return
         # A share of nothing is no payment, and the log names none.
@@ -3554,8 +3554,7 @@ class TurnRunner:
             if craft is None:
                 continue
             true_magic = self._true_magic_rules(combatant)
-            working = true_magic.working_from_key(craft.spell_key)
-            if craft.turns_done == true_magic.turns_for(working.level):
+            if true_magic.turns_left(craft) == 0:
                 self._complete_working(combatant)
 
     def _complete_working(self, caster: CombatantState) -> None:

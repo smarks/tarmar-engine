@@ -800,13 +800,10 @@ def _casts_of(
     casting_failure: CastingFailureRules | None,
 ) -> list[Candidate]:
     """The casts of one catalog spell under a cast letter: none for a spell
-    past the purse (unless ``beyond_purse``) or one already kept up, one for
-    a healing spell or a buff, and one at each of ``aimed_at`` for a damaging
-    spell."""
-    if spell.level > actor.mana and not beyond_purse:
+    not open to the actor (:func:`_cast_open`), one for a healing spell or a
+    buff, and one at each of ``aimed_at`` for a damaging spell."""
+    if not _cast_open(actor, spell, beyond_purse):
         return []
-    if spell.continuing and spell.key in actor.active_spells:
-        return []  # already up; renewal happens in phase 2
     deductions = _action_roll_deductions(actor)
     casting = _casting_roll(
         _roll_under(
@@ -848,6 +845,53 @@ def _casts_of(
             )
         )
     return candidates
+
+
+def _cast_open(actor: CombatantState, spell: Spell, beyond_purse: bool) -> bool:
+    """May a cast letter offer this spell's cast at all, before it is
+    priced: within the purse (or ``beyond_purse``), and not a continuing
+    spell already kept up, whose renewal happens in phase 2? The one test
+    for the menu (:func:`_casts_of`) and the counter gate
+    (:func:`_castings_open`)."""
+    if spell.level > actor.mana and not beyond_purse:
+        return False
+    return not (spell.continuing and spell.key in actor.active_spells)
+
+
+def _true_magic_for(
+    actor: CombatantState, magic: MagicRules | None
+) -> TrueMagicRules | None:
+    """The True Magic rules the actor casts under: ``None`` with none
+    injected, or for an actor with no level in the True skill
+    (:meth:`.magic.MagicRules.true_level`)."""
+    if magic is None or magic.true_magic is None or magic.true_level(actor) <= 0:
+        return None
+    return magic.true_magic
+
+
+def _spells_cast(
+    actor: CombatantState, magic: MagicRules | None
+) -> Iterator[tuple[Spell, TrueMagicRules | None]]:
+    """The catalog spells a cast letter may cast for the actor, in the
+    menu's order, each with the True Magic rules it is True cast under, or
+    ``None`` for a recipe cast: each spell it knows but a generic counter,
+    which is learned and never cast (house reading
+    ``generic_counter_is_learned_never_cast``), then, for an actor with a
+    level in the True skill, each it may True cast
+    (:meth:`.magic.MagicRules.true_castable`). The one enumeration for the
+    menu (:func:`_cast_candidates`) and the counter gate
+    (:func:`_castings_open`); whether the purse allows each is
+    :func:`_cast_open`'s.
+    """
+    for key in actor.spells:
+        spell = get_spell(key)
+        if not spell.generic_counter:
+            yield spell, None
+    true_magic = _true_magic_for(actor, magic)
+    if magic is None or true_magic is None:
+        return
+    for spell in magic.true_castable(actor):
+        yield spell, true_magic
 
 
 def _as_true_cast(candidate: Candidate, true_magic: TrueMagicRules) -> Candidate:
@@ -920,27 +964,17 @@ def _cast_candidates(
     casting_failure = _one_casting_failure(magic, casting_failure)
     aimed_at = _aimed_at(enemies_by_distance(state, actor), every_target)
     candidates: list[Candidate] = []
-    for key in actor.spells:
-        spell = get_spell(key)
-        if spell.generic_counter:
-            continue  # learned, never cast
-        candidates += _casts_of(
-            actor, letter, spell, aimed_at, beyond_purse, casting_failure
-        )
-    true_magic = None if magic is None else magic.true_magic
-    if magic is None or true_magic is None or magic.true_level(actor) <= 0:
+    for spell, as_true in _spells_cast(actor, magic):
+        casts = _casts_of(actor, letter, spell, aimed_at, beyond_purse, casting_failure)
+        if as_true is not None:
+            casts = [_as_true_cast(candidate, as_true) for candidate in casts]
+        candidates += casts
+    true_magic = _true_magic_for(actor, magic)
+    if magic is None or true_magic is None:
         return candidates
-    for spell in magic.true_castable(actor):
-        candidates += [
-            _as_true_cast(candidate, true_magic)
-            for candidate in _casts_of(
-                actor, letter, spell, aimed_at, beyond_purse, casting_failure
-            )
-        ]
-    if actor.crafting is None:
-        candidates += _craft_candidates(
-            state, actor, magic, true_magic, beyond_purse, casting_failure, every_target
-        )
+    candidates += _craft_candidates(
+        state, actor, magic, true_magic, beyond_purse, casting_failure, every_target
+    )
     return candidates
 
 
@@ -968,10 +1002,30 @@ def _craft_mana_bound(
             "the crafts past the purse are listed for the borrowing variants, "
             "and no Borrowing rules are injected to bound them"
         )
-    bound = magic.channel_bound(
-        actor, working, borrowing=True, kind=magic.cast_kind(working)
+    _bound, ceiling = _borrowing_bounds(
+        actor, magic, magic.borrowing, working, magic.cast_kind(working)
     )
-    return magic.borrowing.borrowing_ceiling(actor.mana, actor.debt, bound)
+    return ceiling
+
+
+def _borrowing_bounds(
+    actor: CombatantState,
+    magic: MagicRules,
+    borrowing: BorrowingRules,
+    spell: Spell,
+    kind: str | None,
+) -> tuple[int | None, int]:
+    """What the actor's Channel of ``kind`` lets a borrowing casting of
+    ``spell`` take (:meth:`.magic.MagicRules.channel_bound`, ``None`` where
+    Channel bounds nothing), and the borrowing ceiling within it: the most
+    mana that casting may take, cost and pushed mana together
+    (:meth:`.magic.BorrowingRules.borrowing_ceiling`). The one reading for the
+    crafts a borrowing menu lists (:func:`_craft_mana_bound`), the borrowing
+    variants and their pushes (:func:`_borrow_candidates`) and the casts a
+    counter may meet (:func:`_affordable`).
+    """
+    bound = magic.channel_bound(actor, spell, borrowing=True, kind=kind)
+    return bound, borrowing.borrowing_ceiling(actor.mana, actor.debt, bound)
 
 
 def _craft_tiers(
@@ -1028,30 +1082,53 @@ def _craft_candidates(
             and for ``beyond_purse`` with no Borrowing rules injected.
     """
     candidates: list[Candidate] = []
+    for key in _craft_keys(actor, magic, true_magic, beyond_purse):
+        begun = CraftState(
+            spell_key=key,
+            push_mana=0,
+            borrow=False,
+            turns_done=0,
+            borrowed=0,
+            target_id=None,
+        )
+        candidates += _crafts_of(
+            state,
+            actor,
+            magic,
+            true_magic,
+            begun,
+            casting_failure,
+            every_target,
+            standing=False,
+        )
+    return candidates
+
+
+def _craft_keys(
+    actor: CombatantState,
+    magic: MagicRules,
+    true_magic: TrueMagicRules,
+    beyond_purse: bool,
+) -> Iterator[str]:
+    """The keys of the workings the actor may begin to craft, in the
+    effects' order and then by tier (:func:`_craft_tiers`), an effect that
+    needs a grant only at the keys granted; none while a craft stands, whose
+    continuation is :func:`_score_options`' to offer, and beside which no
+    second craft is begun. The one enumeration for the menu
+    (:func:`_craft_candidates`) and the counter gate (:func:`_castings_open`).
+
+    Raises:
+        ValueError: for a figure granted a working the rules do not build,
+            and for ``beyond_purse`` with no Borrowing rules injected.
+    """
+    if actor.crafting is not None:
+        return
     for effect in true_magic.effects:
         for tier in _craft_tiers(actor, magic, true_magic, effect, beyond_purse):
             key = true_magic.working_key(effect.key, tier)
             if effect.needs_grant and not magic.granted(actor, key):
                 continue
-            begun = CraftState(
-                spell_key=key,
-                push_mana=0,
-                borrow=False,
-                turns_done=0,
-                borrowed=0,
-                target_id=None,
-            )
-            candidates += _crafts_of(
-                state,
-                actor,
-                magic,
-                true_magic,
-                begun,
-                casting_failure,
-                every_target,
-                standing=False,
-            )
-    return candidates
+            yield key
 
 
 @dataclass(frozen=True)
@@ -1171,7 +1248,7 @@ def _crafts_of(
     """
     working = true_magic.working_from_key(craft.spell_key)
     turns = true_magic.turns_for(working.level)
-    turns_left = turns - craft.turns_done
+    turns_left = true_magic.turns_left(craft)
     mana_total = casting_mana(working, craft.push_mana)
     # The roll comes at the end of the Actions phase, after the craft action
     # has spent any off-balance penalty owed: only the injury band is left.
@@ -2605,6 +2682,32 @@ def choose_option(
     the AI's own choice, unchanged, and is one of the candidates. A figure
     in a grapple keeps its fixed menu, but for its casts.
     """
+    counters = [] if magic is None else _counter_candidates(state, actor, magic)
+    decision = _menu(state, actor, magic, every_target, counters)
+    if every_target:
+        # The AI's choice is made on its own menu, so an option it aims
+        # elsewhere can never displace it, whatever it scores.
+        decision.chosen = _the_ais_choice(
+            decision.candidates, _menu(state, actor, magic, False, counters).chosen
+        )
+    return decision
+
+
+def _menu(
+    state: BattleState,
+    actor: CombatantState,
+    magic: MagicRules | None,
+    every_target: bool,
+    counters: list[Candidate],
+) -> Decision:
+    """The menu :func:`choose_option` returns, its choice the AI's own but
+    with ``every_target``, the counters it is handed appended last.
+
+    The counters (:func:`_counter_candidates`) aim at casters, not at the
+    targets ``every_target`` widens, so :func:`choose_option` works them out
+    once and hands the same list to the every-target menu and to the AI's
+    own menu it takes the choice from (tarmar-engine #87).
+    """
     decision = _score_options(state, actor, every_target=every_target, magic=magic)
     if magic is not None and magic.channel is not None:
         decision = _within_channel(actor, decision, magic)
@@ -2631,13 +2734,7 @@ def choose_option(
         )
         if own is not None:
             decision.chosen = own
-        decision.candidates.extend(_counter_candidates(state, actor, magic))
-    if every_target:
-        # The AI's choice is made on its own menu, so an option it aims
-        # elsewhere can never displace it, whatever it scores.
-        decision.chosen = _the_ais_choice(
-            decision.candidates, choose_option(state, actor, magic).chosen
-        )
+        decision.candidates.extend(counters)
     return decision
 
 
@@ -2717,56 +2814,168 @@ def _prone_without_a_cast(figure: CombatantState) -> bool:
 _MET_BY_A_COUNTER: frozenset[str] = actions.CAST_OPTIONS | {actions.CRAFT_OPTION}
 
 
-def _may_be_countered(caster: CombatantState, magic: MagicRules) -> bool:
+def _may_be_countered(
+    state: BattleState, caster: CombatantState, magic: MagicRules
+) -> bool:
     """May a counter name this figure as the caster it opposes: could a cast
-    of its meet the counter this turn (tarmar-engine #79)?
+    of its, or a working it sets off, meet the counter this turn
+    (tarmar-engine #79, #87)?
 
     A counter meets a cast, or a working's completion, and lapses, its mana
     spent, with neither, so it names only a figure with one still open to it
     this turn. A figure that has chosen its action already is not named
-    unless the action is a cast or a craft. Beyond that a figure is named
-    while a craft stands on it, whose continuation it may choose, or when its
-    own menu could offer it a cast (:func:`_may_cast`: something to cast,
-    and mana to begin it, or, with Borrowing rules injected, the debt room
-    the cap still leaves). So no figure is named that knows only generic
-    counters, or only a spell skill with no spell, or has an empty purse and
-    nothing to borrow on.
+    unless the action is a cast, or a craft action that takes its working's
+    last turn (:func:`_craft_action_sets_off`). Beyond that a figure is
+    named when a craft stands on it whose continuation would set it off, or
+    when a cast its own menu builds would meet the counter
+    (:func:`_castings_open`): a cast it can pay for, within its Channel, or
+    a working it may begin that goes off the turn it is begun.
 
     Two places it stands are read off its own fields, as its menu reads
     them (:func:`.actions.legal_actions`). In a grapple, either side of it,
     only a spell known at Spell Mastery 3 is cast
-    (:func:`grapple_allows_casting`), so a figure that knows none is not
-    named. Prone, out of a grapple and out of hand-to-hand, it has no cast
-    letter, only STAND UP, so it is not named (:func:`_prone_without_a_cast`).
+    (:func:`_mastery_three_casts`). Prone, out of a grapple and out of
+    hand-to-hand, it has no cast letter, only STAND UP, so it is not named
+    (:func:`_prone_without_a_cast`).
 
     Hand-to-hand is not asked beyond that: its partner may disengage between
     the counter's choice and the caster's, so a figure in it now may cast or
-    not by then. Nor are its hands in hand-to-hand, or a spell's cost against
-    its purse or its Channel: those are its own menu's to say, and naming a
-    caster builds no menu of its and looks up no spell, so a key the catalog
-    lacks is still refused where its cast letter is built. A counter against
-    such a figure may still lapse.
+    not by then. What it holds (its spells, purse, debt, Channel and craft)
+    is read as it stands when the counter is offered. A figure with
+    something to cast and the mana or debt room to begin it
+    (:func:`_may_cast`) that knows a key the catalog does not hold is named,
+    and none of its spells is looked up: its own cast letter refuses the key
+    where it always did.
     """
-    if (
-        caster.chosen_letter
-        and actions.base_option(caster.chosen_letter) not in _MET_BY_A_COUNTER
+    if caster.chosen_letter:
+        chosen = actions.base_option(caster.chosen_letter)
+        if chosen not in _MET_BY_A_COUNTER:
+            return False
+        if chosen == actions.CRAFT_OPTION:
+            return _craft_action_sets_off(caster, caster.chosen_spell, magic)
+    if caster.crafting is not None and _craft_action_sets_off(
+        caster, caster.crafting.spell_key, magic
     ):
-        return False
-    if caster.crafting is not None:
         # A prone figure may continue its craft beside STAND UP; no craft
         # stands in a grapple, which ends one.
         return True
-    if hexes.figure_locked_by_grapple(caster.grappled_by, caster.grappling):
-        if not any(
-            not _is_generic_counter(key) and grapple_allows_casting(caster, key)
-            for key in caster.spells
-        ):
-            return False
     if _prone_without_a_cast(caster):
         return False
     borrowing = magic.borrowing
     beyond_purse = borrowing is not None and borrowing.leaves_room(caster.debt)
-    return _may_cast(caster, magic, beyond_purse)
+    if not _may_cast(caster, magic, beyond_purse):
+        return False
+    if any(key not in SPELLS for key in caster.spells):
+        return True
+    return any(
+        actions.base_option(casting.letter) in actions.CAST_OPTIONS
+        or _craft_action_sets_off(caster, casting.spell_key, magic)
+        for casting in _castings_open(state, caster, magic, beyond_purse)
+    )
+
+
+def _craft_action_sets_off(
+    caster: CombatantState, spell_key: str, magic: MagicRules
+) -> bool:
+    """Would a craft action on this working take its last turn this turn, so
+    it goes off at the end of the Actions phase, where a counter meets it
+    (tarmar-engine #87)?
+
+    The continuation of the craft standing on the caster does when one turn
+    is left to it (:meth:`.magic.TrueMagicRules.turns_left`) and its share
+    can be paid (:meth:`.magic.TrueMagicRules.share_payable`); a craft begun
+    now does when its working takes a single turn, paid as the menu that
+    offers it pays it.
+
+    With no True Magic rules injected the working cannot be named, so it is
+    taken to go off and nothing of it is looked up: the caster's own menu
+    refuses the craft where it always did (:func:`_score_options`).
+
+    Raises:
+        KeyError: for a key that is not a working the rules build.
+    """
+    true_magic = magic.true_magic
+    if true_magic is None:
+        return True
+    craft = caster.crafting
+    if craft is not None and craft.spell_key == spell_key:
+        return true_magic.turns_left(craft) == 1 and true_magic.share_payable(
+            craft, caster.mana
+        )
+    working = true_magic.working_from_key(spell_key)
+    return true_magic.turns_for(working.level) == 1
+
+
+def _castings_open(
+    state: BattleState,
+    caster: CombatantState,
+    magic: MagicRules,
+    beyond_purse: bool,
+) -> list[Candidate]:
+    """The casts and the new crafts the caster's own menu offers it this
+    turn wherever a cast is offered, plain and unpriced, as a counter may
+    meet them (tarmar-engine #87).
+
+    Listed by the enumerations its menu builds them from: the spells a cast
+    letter casts (:func:`_spells_cast`) where one is open to it
+    (:func:`_cast_open`), and the workings it may begin (:func:`_craft_keys`);
+    in a grapple only those :func:`grapple_allows_casting` lets it make, as
+    :func:`_mastery_three_casts` keeps (hand-to-hand is not asked,
+    :func:`_may_be_countered`); with ``beyond_purse`` (Borrowing rules that
+    leave it debt room), past the purse as well, as
+    :func:`_borrow_candidates` lists them. Then trimmed as the menu trims
+    them: past the Channel the kind of magic counts
+    (:func:`_within_channel`), and past what it can pay for, from its purse
+    or by borrowing (:func:`_affordable`). Nothing is priced: each is a bare
+    candidate carrying its letter, spell key and whether it is a True cast.
+    Pushing adds no casting a plain one does not stand for, so none is
+    listed. Nor is the menu's aiming asked (a damaging cast or working is
+    offered only with an enemy to aim at): a counter names only an enemy of
+    the counterer's, enmity runs both ways and a spell has no range, so the
+    counterer is always there to be aimed at.
+    """
+    castings = [
+        Candidate("r", "", 0.0, "", spell_key=spell.key, true_cast=as_true is not None)
+        for spell, as_true in _spells_cast(caster, magic)
+        if _cast_open(caster, spell, beyond_purse)
+    ]
+    true_magic = _true_magic_for(caster, magic)
+    if true_magic is not None:
+        castings += [
+            Candidate(actions.CRAFT_OPTION, "", 0.0, "", spell_key=key)
+            for key in _craft_keys(caster, magic, true_magic, beyond_purse)
+        ]
+    if hexes.figure_locked_by_grapple(caster.grappled_by, caster.grappling):
+        castings = [
+            casting
+            for casting in castings
+            if grapple_allows_casting(caster, casting.spell_key)
+        ]
+    if castings:
+        castings = _within_channel(
+            caster, Decision(chosen=castings[0], candidates=castings), magic
+        ).candidates
+    return [
+        casting
+        for casting in castings
+        if casting.spell_key and _affordable(caster, casting, magic)
+    ]
+
+
+def _affordable(actor: CombatantState, casting: Candidate, magic: MagicRules) -> bool:
+    """Can the actor pay for this plain casting this turn: its cost from the
+    purse, or with Borrowing rules that leave it debt room, within the
+    borrowing ceiling (:func:`_borrowing_bounds`), as the borrowing
+    variant :func:`_borrow_candidates` would offer?"""
+    spell = spell_for(casting.spell_key, magic)
+    if spell.level <= actor.mana:
+        return True
+    borrowing = magic.borrowing
+    if borrowing is None or not borrowing.leaves_room(actor.debt):
+        return False
+    kind = magic.cast_kind(spell, true_cast=casting.true_cast)
+    _bound, ceiling = _borrowing_bounds(actor, magic, borrowing, spell, kind)
+    return spell.level <= ceiling
 
 
 def _continues_craft(actor: CombatantState, candidate: Candidate) -> bool:
@@ -2858,7 +3067,7 @@ def _counter_candidates(
         # Nothing it can commit: no enemy's cast is looked up for a note.
         return candidates
     for caster in state.enemies_of(actor):
-        if not _may_be_countered(caster, magic):
+        if not _may_be_countered(state, caster, magic):
             continue
         chosen_cast = _chosen_cast(caster, magic)
         familiarity = _familiarity_note(actor, chosen_cast, magic)
@@ -2958,7 +3167,7 @@ def _anchor_candidates(
     Runaway rules in ``magic``.
 
     Its own, when one is running: scored :data:`OWN_RUNAWAY_ANCHOR_SCORE`,
-    and :func:`choose_option` makes it the AI's choice. Another living
+    and :func:`_menu` makes it the AI's choice. Another living
     combatant's, when the actor is a mage (:func:`_is_mage`) and has the
     mana the helper pays: scored
     :data:`PLAYER_ONLY_SCORE`, for a player; the AI anchors only its own
@@ -3313,8 +3522,7 @@ def _borrow_candidates(
         spell = spell_for(candidate.spell_key, magic)
         kind = magic.cast_kind(spell, true_cast=candidate.true_cast)
         channel = magic.channel_for(actor, spell, kind)
-        bound = magic.channel_bound(actor, spell, borrowing=True, kind=kind)
-        ceiling = borrowing.borrowing_ceiling(actor.mana, actor.debt, bound)
+        bound, ceiling = _borrowing_bounds(actor, magic, borrowing, spell, kind)
         if actor.mana < spell.level <= ceiling:
             shortfall = spell.level - actor.mana
             borrowed.append(

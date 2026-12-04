@@ -1684,6 +1684,32 @@ class TrueMagicRules:
         )
         return after - self.gathered(craft)
 
+    def turns_left(self, craft: CraftState) -> int:
+        """The craft actions a craft still takes before its working goes
+        off: the turns its working takes (:meth:`turns_for`) less those
+        taken. 0 once the last is taken, which the end of the Actions phase
+        completes; 1 when the next craft action is the last.
+
+        Raises:
+            KeyError: for a craft whose key is not a working these rules
+                build.
+        """
+        working = self.working_from_key(craft.spell_key)
+        return self.turns_for(working.level) - craft.turns_done
+
+    def share_payable(self, craft: CraftState, mana: int) -> bool:
+        """May the craft's next craft action be paid: does a caster holding
+        ``mana`` hold its share (:meth:`share_due`), or may the craft
+        borrow the rest? A share that cannot be paid loses the working
+        (:attr:`CastingEnding.UNPAID`).
+
+        Raises:
+            KeyError: for a craft whose key is not a working these rules
+                build.
+            ValueError: for one :meth:`share_due` refuses.
+        """
+        return craft.borrow or self.share_due(craft) <= mana
+
     def roll_target(self, caster: CombatantState, true_level: int) -> int:
         """The target of a working's casting roll, before any penalty its
         caster's own state takes off it: the caster's :attr:`roll_attribute`

@@ -1412,17 +1412,26 @@ class VariantsTest(TestCase):
 
 
 class TrueMageCountersAndAnchorsTest(TestCase):
-    """A level in the True skill makes a mage, and something to cast."""
+    """A level in the True skill makes a mage, and something to cast.
 
-    COUNTER_RULES = replace(RULES, counterspell=example_counterspell_rules())
-    FAMILIARITY = replace(RULES, counterspell=FAMILIARITY_RULES)
+    The counter rules craft a tier-1 working in one turn, so a True mage
+    with no spell has a working that goes off the turn it is begun, which a
+    counter meets (tarmar-engine #87); :data:`RULES`' two turns a tier leave
+    it none.
+    """
+
+    ONE_TURN = craft_rules(turns_per_tier=1)
+    COUNTER_RULES = replace(ONE_TURN, counterspell=example_counterspell_rules())
+    FAMILIARITY = replace(ONE_TURN, counterspell=FAMILIARITY_RULES)
     RUNAWAY_RULES = replace(RULES, runaway=example_runaway_rules())
 
     def versus(self, **defender_overrides) -> BattleState:
-        """The crafter, spells unlearned, against a mage (Shield, 6 mana)."""
+        """The crafter, spells unlearned, against a mage (Shield at level 1,
+        within its Channel, and 6 mana)."""
         state = crafter(spells=[])
         defender = state.by_id(2)
         defender.spells = ["shield"]
+        defender.spell_skill_levels = {"shield": 1}
         defender.mana = 6
         for name, value in defender_overrides.items():
             setattr(defender, name, value)
@@ -1438,6 +1447,15 @@ class TrueMageCountersAndAnchorsTest(TestCase):
         self.assertEqual({candidate.target_id for candidate in against}, {1})
         by_it = self.countering(state, 1)
         self.assertEqual({candidate.target_id for candidate in by_it}, {2})
+        # At two craft turns a tier its every working takes two turns or
+        # more, so a counter would lapse before one went off: it is not
+        # named, and may still counter (tarmar-engine #87).
+        slow = replace(RULES, counterspell=example_counterspell_rules())
+        self.assertEqual(self.countering(state, 2, slow), [])
+        self.assertEqual(
+            {candidate.target_id for candidate in self.countering(state, 1, slow)},
+            {2},
+        )
         # With no level in the True skill it is no mage and casts nothing.
         state.by_id(1).skill_levels = {}
         self.assertEqual(self.countering(state, 2), [])
