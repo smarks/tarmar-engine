@@ -205,6 +205,7 @@ def legal_actions(
     with_yields: bool = False,
     in_hth: bool = False,
     can_draw_dagger: bool = False,
+    can_disengage: bool = True,
 ) -> list[str]:
     """The implemented option keys legal for an actor's situation.
 
@@ -234,6 +235,11 @@ def legal_actions(
     * ``with_yields`` — append the yielded variant of every movement option
       on the menu (#819).
 
+    ``can_disengage`` (default True, tarmar-engine #85): n DISENGAGE, "Move 1
+    hex any direction instead of attack", is offered only while a hex beside
+    the figure is clear (``movement.legal_destinations``); without one it
+    would give up the attack and stand still.
+
     ``in_hth`` (tarmar-engine #19): a figure in hand-to-hand is offered
     action-options.md's Hand-to-Hand Combat table and nothing else, standing
     or down: t HTH ATTACK ("Bare hands or dagger"), u DRAW DAGGER when
@@ -262,7 +268,7 @@ def legal_actions(
     if prone:
         return ["p" if engaged else "g"]
     if engaged:
-        letters = ["k", "n"]
+        letters = ["k", "n"] if can_disengage else ["k"]
         if has_melee_weapon:
             letters.insert(0, "j")
         if has_spells:

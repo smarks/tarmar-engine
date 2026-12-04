@@ -14,7 +14,7 @@ targets.
 
 from unittest import TestCase
 
-from tarmar_engine import combat_math, engine, policy
+from tarmar_engine import combat_math, engine, movement, policy
 from tarmar_engine import resolution as combat
 from tarmar_engine.policy import Candidate
 from tarmar_engine.spells import DODGE_DEX_CHECK_PENALTY
@@ -260,7 +260,13 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
             next_turn.bonus, this_turn.bonus + combat_math.OFF_BALANCE_PENALTY
         )
         # The fight in close is counted at next turn's strike.
-        forecast = policy._forecast_break_away(state, figure, [partner], None)
+        forecast = policy._forecast_break_away(
+            state,
+            figure,
+            [partner],
+            None,
+            step=movement.step_away(state, figure, "v"),
+        )
         self.assertEqual(forecast.strike_in_close, next_turn.score)
         self.assertIn(
             f"than in close ({policy.score_text(next_turn.score)} for ",
@@ -279,7 +285,13 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         )[0]
         this_turn = policy._attack_forecast(figure, partner, ranged=False)[0]
         self.assertGreater(next_turn.score, this_turn.score)
-        forecast = policy._forecast_break_away(state, figure, [partner], None)
+        forecast = policy._forecast_break_away(
+            state,
+            figure,
+            [partner],
+            None,
+            step=movement.step_away(state, figure, "v"),
+        )
         self.assertEqual(forecast.first_play.damage, next_turn.score)
         self.assertEqual(forecast.later_play.rate, next_turn.score)
         self.assertIn(

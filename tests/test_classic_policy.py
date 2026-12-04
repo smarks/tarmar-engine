@@ -540,3 +540,81 @@ class TestMoveRows:
         position = red.position
         policy.enact(game, red, hold)
         assert (red.position, red.facing) == (position, 0)
+
+
+def _boxed_in_duel(
+    *, open_direction: int | None = None
+) -> tuple[GameState, object, object]:
+    """Red face to face with Blue, every other hex beside Red held by a friend.
+
+    With ``open_direction`` the friend in that direction is left out, so the
+    one hex there is free.
+    """
+    game, red, blue = _duel(gap=1)
+    layout = game.arena.layout
+    for direction in range(6):
+        hex_position = layout.neighbor(red.position, direction)
+        if hex_position == blue.position or direction == open_direction:
+            continue
+        friend = _fighter(f"Red friend {direction}", "red")
+        friend.position = hex_position
+        game.figures.append(friend)
+    return game, red, blue
+
+
+class TestDisengageRow:
+    """A DISENGAGE with no free hex beside the figure is not offered: it would
+    give up the attack and stand still (tarmar-engine #85)."""
+
+    def test_a_boxed_in_figure_is_not_offered_disengage(self) -> None:
+        game, red, _blue = _boxed_in_duel()
+        assert game.engaged(red)
+        assert Option.DISENGAGE in game.legal_options(red)
+        letters = _letters(game, red)
+        assert Option.DISENGAGE.value not in letters
+        assert Option.SHIFT_ATTACK.value in letters
+        assert game.free_adjacent_hexes(red) == []
+
+    def test_a_figure_with_one_free_hex_is_offered_it_and_steps_there(self) -> None:
+        game, red, _blue = _boxed_in_duel(open_direction=0)
+        free = game.arena.layout.neighbor(red.position, 0)
+        disengage = _offered(game, red)[Option.DISENGAGE.value]
+        policy.enact(game, red, disengage)
+        policy.declare_attacks(game)
+        assert red.position == free
+        assert red.disengaged_this_turn
+
+    def test_a_fallen_body_does_not_stop_the_step(self) -> None:
+        # A fallen body is ground a figure may stand on (p.8), as the engine's
+        # disengage_move holds, so the hex is free for the menu and the step
+        # alike. The step used to refuse an unconscious figure's hex the menu
+        # had counted free, and stood still (#85's class, melee #290).
+        game, red, _blue = _boxed_in_duel(open_direction=0)
+        body = _fighter("Fallen", "red")
+        body.position = game.arena.layout.neighbor(red.position, 0)
+        body.damage_taken = body.strength  # ST 0: unconscious, not dead
+        game.figures.append(body)
+        assert body.collapsed and not body.is_dead
+        disengage = _offered(game, red)[Option.DISENGAGE.value]
+        policy.enact(game, red, disengage)
+        policy.declare_attacks(game)
+        assert red.position == body.position
+
+    def test_the_menu_is_read_as_the_figure_chooses(self) -> None:
+        # The step is taken in the combat phase, but the row goes by the board
+        # the figure chooses on: a hex that would come free later is no offer.
+        game, red, _blue = _boxed_in_duel()
+        assert Option.DISENGAGE.value not in _letters(game, red)
+        game.figures.remove(
+            next(figure for figure in game.figures if figure.name == "Red friend 0")
+        )
+        assert Option.DISENGAGE.value in _letters(game, red)
+
+    def test_the_engine_still_takes_a_disengage_chosen_by_its_own_verbs(
+        self,
+    ) -> None:
+        # As with #73's moves, the menu offers less than the rules allow: the
+        # engine's legality is untouched.
+        game, red, _blue = _boxed_in_duel()
+        game.move(red, Option.DISENGAGE)
+        assert red.current_option == Option.DISENGAGE

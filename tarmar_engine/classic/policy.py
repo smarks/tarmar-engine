@@ -112,17 +112,39 @@ def _moves_nowhere(
     return target is None or ai._closing_move(game, figure, target, option) is None
 
 
+def _steps_nowhere(game: GameState, figure: Figure, option: Option) -> bool:
+    """Whether ``option`` is a DISENGAGE with no free hex beside ``figure``.
+
+    Its step is taken in the combat phase, into one of the free hexes beside
+    the figure (:meth:`GameState.free_adjacent_hexes`, the test the step reads
+    too), so with none it would stand still, its attack given up for nothing
+    (tarmar-engine #85). The board is read as the figure chooses: a hex that
+    comes free before the combat phase does not put the row back.
+
+    Args:
+        game: The game.
+        figure: The figure choosing.
+        option: Any option on the figure's menu.
+
+    Returns:
+        ``True`` for a DISENGAGE with nowhere to step.
+    """
+    return option == Option.DISENGAGE and not game.free_adjacent_hexes(figure)
+
+
 def menu(game: GameState, figure: Figure) -> list[Candidate]:
     """Every option ``figure`` may legally take now and that does something, unscored.
 
     Read off :meth:`GameState.option_availability` — the options it leaves
-    untagged — so the menu offers nothing the engine refuses. One kind of legal
-    option is left out: a MOVE, HALF MOVE or CRAWL that cannot get nearer the
-    foe (:func:`_moves_nowhere`), which :func:`plan_for` would play as standing
-    still (Spencer's ruling on tarmar-engine #73). The engine's legality is
-    untouched; ``move()`` still takes such an option with a path of the
-    caller's own. The order is the catalog's, which is stable, so a replayed
-    menu matches the one a player was shown.
+    untagged — so the menu offers nothing the engine refuses. Two kinds of
+    legal option are left out, each one :func:`plan_for` would play as
+    standing still: a MOVE, HALF MOVE or CRAWL that cannot get nearer the foe
+    (:func:`_moves_nowhere`, Spencer's ruling on tarmar-engine #73), and a
+    DISENGAGE with no free hex beside the figure (:func:`_steps_nowhere`,
+    tarmar-engine #85). The engine's legality is untouched; ``move()`` still
+    takes such an option with a path of the caller's own. The order is the
+    catalog's, which is stable, so a replayed menu matches the one a player
+    was shown.
     """
     target = ai._pick_target(game, figure)
     target_uid = target.uid if target is not None else ""
@@ -133,6 +155,8 @@ def menu(game: GameState, figure: Figure) -> list[Candidate]:
         if option in MOVEMENT_ONLY_OPTIONS and _moves_nowhere(
             game, figure, option, target
         ):
+            continue
+        if _steps_nowhere(game, figure, option):
             continue
         if option == Option.CAST:
             candidates.extend(cast_candidates(game, figure))

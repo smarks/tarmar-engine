@@ -225,6 +225,30 @@ def step_away_from(
     return figures[0] if figures else None
 
 
+def step_away(state: BattleState, actor: CombatantState, letter: str) -> Hex | None:
+    """The hex a step away (``n`` or ``v``) takes when no hex is picked.
+
+    Straight back from :func:`step_away_from`'s figure, then either flank
+    (:func:`step_away_hex`), as the engine steps when the figure acts. The
+    AI takes n DISENGAGE only when this is a hex (tarmar-engine #85), and
+    each step's forecast prints it (#62).
+
+    Args:
+        state: The board as it stands.
+        actor: The figure stepping away.
+        letter: The step option, ``n`` or ``v`` (:data:`STEP_OPTIONS`).
+
+    Returns:
+        The hex, or ``None`` when there is nobody to step away from or no
+        clear hex back or to either flank.
+
+    Raises:
+        ValueError: ``letter`` is not a step option.
+    """
+    threat = step_away_from(state, actor, letter)
+    return None if threat is None else step_away_hex(state, actor, threat)
+
+
 def in_hand_to_hand(state: BattleState, combatant: CombatantState) -> bool:
     """Is the figure in hand-to-hand with an active enemy beside it?
 

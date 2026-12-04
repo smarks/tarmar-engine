@@ -1423,9 +1423,7 @@ def _grappled_decision(
     grappler_id = actor.grappled_by
     # The step the engine expects to take, for the forecast; the engine works
     # it out when the figure acts, so the candidate names no hex (#20).
-    captor = movement.step_away_from(state, actor, "v")
-    escape_to = None if captor is None else movement.step_away_hex(state, actor, captor)
-    where = _step_words(actor, escape_to)
+    where = _step_words(actor, movement.step_away(state, actor, "v"))
     candidates = [
         Candidate(
             "v",
@@ -2511,6 +2509,8 @@ def _forecast_break_away(
     actor: CombatantState,
     partners: list[CombatantState],
     magic: MagicRules | None,
+    *,
+    step: hexes.Hex | None,
 ) -> _BreakAwayForecast:
     """Forecast the fight ``actor`` opens by breaking away from ``partners``.
 
@@ -2518,8 +2518,9 @@ def _forecast_break_away(
     each side does once the figure is free is what its own menu chooses
     (:func:`_menu_play`) on the board as it would then stand
     (:func:`_board_once_parted`): the turn after the figure gets free, with
-    the figure in the hex its step away takes it to
-    (:func:`.movement.step_away_hex`); and on the turns after, where the pair
+    the figure in ``step``, the hex its step away takes it to
+    (:func:`.movement.step_away`), or where it stands with none; and on the
+    turns after, where the pair
     stand now if any of them closed on the first, else still apart. Hand-to-hand
     resumes if the figure's own choice beside its partner is to strike in
     close again, or if a partner's menu offers it that strike: an entry
@@ -2547,7 +2548,6 @@ def _forecast_break_away(
 
     beside_play, partner_beside_plays = plays()
     first_play, partner_first_plays = beside_play, partner_beside_plays
-    step = movement.step_away_hex(state, actor, partner)
     if step is not None:
         figure.position = step
         first_play, partner_first_plays = plays()
@@ -2660,10 +2660,10 @@ def _hth_disengage_candidate(
     forced retreat, which also parts a pair, a fumble and a weapon lost are
     left out.
     """
-    forecast = _forecast_break_away(state, actor, partners, magic)
     # The forecast names the step expected; the engine works it out when the
     # figure acts, so the candidate names no hex (#20).
-    step = movement.step_away_hex(state, actor, partners[0])
+    step = movement.step_away(state, actor, "v")
+    forecast = _forecast_break_away(state, actor, partners, magic, step=step)
     where = _step_words(actor, step)
     return Candidate(
         "v",
@@ -4197,6 +4197,17 @@ def _score_options(
         "m": best_weapon(actor, weapons.carried_hand_weapons(actor)),
         "q": best_weapon(actor, in_reach),
     }
+    # n DISENGAGE, "Move 1 hex any direction instead of attack", is offered
+    # while any hex beside the figure is clear, as the engine places a step
+    # (movement.legal_destinations); with none it would stand still, so it
+    # is left off (tarmar-engine #85). Where it steps with no hex named is
+    # the engine's own step, straight back from the first adjacent enemy,
+    # then either flank; with no such hex, only a hex a player picks moves
+    # the figure, so the AI does not take it.
+    disengage_hexes = (
+        movement.legal_destinations(state, actor, "n") if engaged else frozenset()
+    )
+    disengage_step = movement.step_away(state, actor, "n") if disengage_hexes else None
     letters = attacks.letters(
         has_spells=_may_cast(actor, magic, beyond_purse),
         can_grapple=can_grapple,
@@ -4212,6 +4223,7 @@ def _score_options(
         can_drop=not actor.is_beast,
         with_yields=True,
         can_draw_dagger=dagger is not None,
+        can_disengage=bool(disengage_hexes),
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
@@ -4451,20 +4463,28 @@ def _score_options(
                     f"guarding itself = {score_text(score)}"
                 )
             candidates.append(Candidate(letter, name, score, rationale))
+        elif letter == "n" and disengage_step is None:
+            # Only hexes still beside the enemy are clear: the engine's own
+            # step would stand still, so the hex is the player's to pick
+            # (tarmar-engine #85).
+            candidates.append(
+                Candidate(
+                    letter,
+                    name,
+                    PLAYER_ONLY_SCORE,
+                    "Step away instead of attacking: no hex back or to either "
+                    "flank is clear, so a player picks one of the "
+                    f"{len(disengage_hexes)} clear hexes beside it; the AI does "
+                    f"not = {score_text(PLAYER_ONLY_SCORE)}",
+                )
+            )
         elif letter == "n":
             urgency = 4 if hurt else 1
             score = product_of(DISENGAGE_BASE_SCORE, urgency)
-            # The step the engine expects to take with no hex named, straight
-            # back from the figure it steps away from (#62), then either
-            # flank, printed in the forecast. The engine works it out when the
+            # The step the engine expects to take with no hex named (#62),
+            # printed in the forecast. The engine works it out when the
             # figure acts, so the candidate names no hex (#20).
-            threat = movement.step_away_from(state, actor, letter)
-            step = (
-                movement.step_away_hex(state, actor, threat)
-                if threat is not None
-                else None
-            )
-            where = _step_words(actor, step)
+            where = _step_words(actor, disengage_step)
             candidates.append(
                 Candidate(
                     letter,

@@ -356,7 +356,7 @@ HOUSE_RULINGS += (
         "prints the step it expects. A refused hex leaves the option's move as "
         "it is with none.",
         "stand still",
-        "tarmar_engine/policy.py _score_options; movement.py step_away_hex",
+        "tarmar_engine/policy.py _score_options; movement.py step_away, step_away_hex",
         TACTIC,
         "#20",
     ),

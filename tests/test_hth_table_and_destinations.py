@@ -388,7 +388,9 @@ def break_away_forecast(state, figure_id=1):
     """The forecast the figure's v is scored and explained by."""
     figure = state.by_id(figure_id)
     partners = movement.left_behind(state, figure, "v")
-    return policy._forecast_break_away(state, figure, partners, None)
+    return policy._forecast_break_away(
+        state, figure, partners, None, step=movement.step_away(state, figure, "v")
+    )
 
 
 #: The #38 board's seeded fights (tarmar-engine #64): how many seeds, and the
@@ -2303,3 +2305,124 @@ class StepAwayFromTest(TestCase):
         state = pressed_from_two_sides()
         with self.assertRaises(ValueError):
             movement.step_away_from(state, state.by_id(1), "j")
+
+
+def hemmed_in(*open_directions: int) -> BattleState:
+    """Fighter 1 face to face with enemy 2, teammates on every other hex
+    beside it but those in ``open_directions``."""
+    combatants = [
+        make_combatant(1, q=0, r=0, facing=0, team="near"),
+        make_combatant(2, q=1, r=0, facing=3, team="far"),
+    ]
+    for direction in range(1, 6):  # direction 0 is the enemy
+        if direction in open_directions:
+            continue
+        q, r = hexes.add((0, 0), direction)
+        combatants.append(
+            make_combatant(10 + direction, q=q, r=r, facing=0, team="near")
+        )
+    return BattleState(arena_radius=6, combatants=combatants)
+
+
+class NoStepNoDisengageTest(TestCase):
+    """#85 — n DISENGAGE, "Move 1 hex any direction instead of attack", is
+    offered only while a hex beside the figure is clear
+    (movement.legal_destinations, the hexes the engine lets a step be placed
+    at); with none it gave up the attack and logged "has nowhere to
+    disengage to". The AI takes it only when the engine's own step, with no
+    hex named (movement.step_away), has a hex to go to."""
+
+    #: Fighter 1's back (west) and either flank, away from enemy 2 at east.
+    BACK_AND_FLANKS = (3, 2, 4)
+
+    def letters(self, state: BattleState) -> list[str]:
+        decision = policy.choose_option(state, state.by_id(1))
+        return [candidate.letter for candidate in decision.candidates]
+
+    def test_a_figure_hemmed_in_is_not_offered_disengage(self):
+        state = hemmed_in()
+        figure = state.by_id(1)
+        self.assertTrue(combat_math.is_engaged(state, figure))
+        letters = self.letters(state)
+        self.assertNotIn("n", letters)
+        self.assertIn("j", letters)
+        self.assertIn("k", letters)
+        self.assertIsNone(movement.step_away(state, figure, "n"))
+
+    def test_a_hurt_figure_hemmed_in_does_not_score_a_disengage(self):
+        """The #90 review's case: the row scored 0.4 for a hurt figure."""
+        state = hemmed_in()
+        figure = state.by_id(1)
+        figure.fatigue = 1
+        self.assertLess(policy._hurt_fraction(figure), policy.HURT_THRESHOLD)
+        self.assertNotIn("n", self.letters(state))
+
+    def test_each_hex_back_or_to_a_flank_puts_the_row_back(self):
+        for direction in self.BACK_AND_FLANKS:
+            with self.subTest(direction=direction):
+                state = hemmed_in(direction)
+                figure = state.by_id(1)
+                step = hexes.add(figure.position, direction)
+                self.assertIn("n", self.letters(state))
+                self.assertEqual(movement.step_away(state, figure, "n"), step)
+                figure.chosen_letter = "n"
+                runner_for(state).execute_action(figure)
+                self.assertEqual(figure.position, step)
+
+    def test_a_hex_beside_the_enemy_is_the_players_to_pick(self):
+        """The two hexes left clear here are beside enemy 2 as well. The
+        rules let a DISENGAGE step to any of them, so the row is offered;
+        the engine's own step never goes there, so the AI does not take it,
+        hurt or not, and a player who picks one of them steps there."""
+        state = hemmed_in(1, 5)
+        figure, enemy = state.by_id(1), state.by_id(2)
+        figure.fatigue = 1  # hurt: the issue's 0.4 case
+        free = movement.legal_destinations(state, figure, "n")
+        self.assertEqual(free, {(1, -1), (0, 1)})
+        for cell in free:
+            self.assertTrue(hexes.is_adjacent(cell, enemy.position))
+        decision = policy.choose_option(state, figure)
+        disengage = next(c for c in decision.candidates if c.letter == "n")
+        self.assertEqual(disengage.score, policy.PLAYER_ONLY_SCORE)
+        self.assertIn("a player picks one of the 2 clear hexes", disengage.rationale)
+        self.assertNotEqual(decision.chosen.letter, "n")
+        self.assertIsNone(movement.step_away(state, figure, "n"))
+        figure.chosen_letter, figure.chosen_destination = "n", (0, 1)
+        runner_for(state).execute_action(figure)
+        self.assertEqual(figure.position, (0, 1))
+
+    def test_a_defend_worth_nothing_still_comes_before_a_players_step(self):
+        """When DEFEND also scores 0, the tie keeps the AI off the player's
+        DISENGAGE: k comes before n on the menu, and the pick keeps the first
+        of equal scores. Here the figure is bare-handed, so it has no ATTACK,
+        and enemy 2 holds a bow, so its menu has no blow to defend against:
+        DEFEND is worth exactly 0."""
+        state = hemmed_in(1, 5)
+        figure, enemy = state.by_id(1), state.by_id(2)
+        figure.weapon = replace(figure.weapon, item_id="", name="bare hands")
+        enemy.weapon = replace(SMALL_BOW)
+        decision = policy.choose_option(state, figure)
+        scores = {
+            candidate.letter: candidate.score for candidate in decision.candidates
+        }
+        self.assertEqual(scores, {"k": 0.0, "n": policy.PLAYER_ONLY_SCORE})
+        self.assertEqual(policy.PLAYER_ONLY_SCORE, 0.0)
+        self.assertIn(
+            "(0.000 expected incoming damage", scores_rationale(decision, "k")
+        )
+        self.assertEqual(decision.chosen.letter, "k")
+
+    def test_the_menu_flag_drops_only_the_disengage(self):
+        situation = {
+            "engaged": True,
+            "prone": False,
+            "has_missile": False,
+            "has_spells": False,
+            "has_melee_target": True,
+        }
+        offered = actions.legal_actions(**situation)
+        self.assertIn("n", offered)
+        self.assertEqual(
+            actions.legal_actions(**situation, can_disengage=False),
+            [letter for letter in offered if letter != "n"],
+        )
