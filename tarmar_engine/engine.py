@@ -1757,7 +1757,7 @@ class TurnRunner:
         the one in hand goes back on the figure. Shields are not modelled as
         readied items (a shield's bonus is a standing fact of the snapshot).
         """
-        choice = policy.best_weapon(combatant, combatant.spare_weapons)
+        choice = policy.best_weapon(combatant, weapons.carried_weapons(combatant))
         if choice is None:
             self.emit(
                 "info",
@@ -1781,10 +1781,7 @@ class TurnRunner:
 
     def change_weapon(self, combatant: CombatantState) -> None:
         """CHANGE WEAPON (m): "Drop current, ready new non-missile" (#780)."""
-        choice = policy.best_weapon(
-            combatant,
-            [spare for spare in combatant.spare_weapons if not spare.is_missile],
-        )
+        choice = policy.best_weapon(combatant, weapons.carried_hand_weapons(combatant))
         if choice is None:
             self.emit(
                 "info",
@@ -1805,12 +1802,9 @@ class TurnRunner:
         )
 
     def weapons_in_reach(self, combatant: CombatantState) -> list[GroundWeapon]:
-        """Weapons lying in the figure's hex or an adjacent one."""
-        return [
-            lying
-            for lying in self.state.ground_weapons
-            if hexes.distance(lying.position, combatant.position) <= 1
-        ]
+        """Weapons lying in the figure's hex or an adjacent one
+        (:func:`.weapons.ground_weapons_in_reach`)."""
+        return weapons.ground_weapons_in_reach(self.state, combatant)
 
     def pick_up_weapon(self, combatant: CombatantState) -> None:
         """PICK UP WEAPON (q): "Drop yours, grab from hex/adjacent" (#780)."""
@@ -2354,11 +2348,12 @@ class TurnRunner:
 
         A held figure may not ready a weapon that needs a free hand; the
         dagger is the one it may draw, and whatever it held falls to its hex.
+        Which dagger, and whether there is one to draw, is
+        :func:`.weapons.dagger_to_draw`'s reading, the menu's own. A failed
+        roll leaves the dagger where it is carried and the hand as it was.
         """
-        dagger = next(
-            (spare for spare in combatant.spare_weapons if spare.hth_usable), None
-        )
-        if dagger is None or combatant.weapon.hth_usable:
+        dagger = weapons.dagger_to_draw(combatant)
+        if dagger is None:
             self.emit(
                 "info",
                 f"{combatant.name} has no dagger to draw",

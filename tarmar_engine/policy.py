@@ -36,8 +36,10 @@ with nothing to rearm score 0 and sit after the options the AI scores.
 
 **Inside hand-to-hand the menu is the HTH table** (tarmar-engine #19): t,
 u, v and the casts its condition allows, from :func:`actions.legal_actions`
-with ``in_hth``. The AI scores t and v and the casts; DRAW DAGGER is a
-player's option, as it is in a grapple.
+with ``in_hth``. The AI scores t, u and v and the casts: DRAW DAGGER by
+the fight in close it opens (:func:`_draw_dagger_candidate`, tarmar-engine
+#86), as v is scored by the fight breaking away opens. In a grapple it stays
+a player's option.
 
 **A candidate may carry a hex** (``Candidate.destination``, tarmar-engine
 #20; :mod:`.movement`). The AI names none: its engaged options stand still,
@@ -1434,9 +1436,7 @@ def _grappled_decision(
     # The same page's other two: a dagger to draw (#822), and a spell cast
     # with neither gestures nor words (Spell Mastery 3, #821). Listed for a
     # player to choose; the fixed default above stands.
-    if not actor.weapon.hth_usable and any(
-        spare.hth_usable for spare in actor.spare_weapons
-    ):
+    if weapons.dagger_to_draw(actor) is not None:
         candidates.append(
             Candidate(
                 "u",
@@ -1605,12 +1605,9 @@ def best_weapon(
 
 
 def weapons_in_reach(state: BattleState, actor: CombatantState) -> list[WeaponState]:
-    """Weapons lying in the actor's hex or next to it."""
-    return [
-        lying.weapon
-        for lying in state.ground_weapons
-        if hexes.distance(lying.position, actor.position) <= 1
-    ]
+    """Weapons lying in the actor's hex or next to it
+    (:func:`.weapons.ground_weapons_in_reach`)."""
+    return [lying.weapon for lying in weapons.ground_weapons_in_reach(state, actor)]
 
 
 def _hth_targets(state: BattleState, actor: CombatantState) -> list[CombatantState]:
@@ -1743,10 +1740,12 @@ def _damage_to_fell(combatant: CombatantState) -> int:
     return max(1, combatant.fatigue)
 
 
-def _expected_turns_to_escape(first_chance: float, later_chance: float) -> float:
-    """Expected turns a figure rolling to break away each turn takes to get
-    free, the turn of the roll that frees it included: ``first_chance`` this
-    turn, ``later_chance`` on each turn after; infinite if it never can."""
+def _expected_turns_to_succeed(first_chance: float, later_chance: float) -> float:
+    """Expected turns a figure making a roll each turn until it succeeds
+    takes, the turn of the roll that succeeds included: ``first_chance``
+    this turn, ``later_chance`` on each turn after; infinite if it never
+    can. A break away from hand-to-hand (:class:`_BreakAwayForecast`) and a
+    dagger's draw (:class:`_DrawDaggerForecast`) are both rolled so."""
     held_after_first = 1 - first_chance
     if held_after_first == 0:
         return 1.0
@@ -1861,6 +1860,27 @@ def _menu_play(
     )
 
 
+def _holding(actor: CombatantState, weapon: WeaponState) -> CombatantState:
+    """A copy of ``actor`` with ``weapon`` in hand, at the skill it has with
+    it (``CombatantState.weapon_skills``), as the engine sets it when the
+    weapon is taken up: what a forecast of a weapon not yet in hand strikes
+    with. ``actor`` is not touched."""
+    return replace(
+        actor,
+        weapon=weapon,
+        weapon_skill_level=actor.weapon_skills.get(weapon.item_id, 0),
+    )
+
+
+def _roll_dexterities(actor: CombatantState) -> tuple[int, int]:
+    """The DEX a roll made each turn as the figure's action is made under:
+    this turn's, less its injury band and an owed off-balance, and later
+    turns', less the band alone (the off-balance is spent by this turn's
+    action), as the engine's ``_action_roll_penalty`` takes them."""
+    injury, off_balance = action_roll_penalties(actor)
+    return actor.dexterity - injury - off_balance, actor.dexterity - injury
+
+
 def _has_a_better_weapon_to_free(
     state: BattleState,
     actor: CombatantState,
@@ -1891,15 +1911,7 @@ def _has_a_better_weapon_to_free(
     for weapon in (in_hand, *within_grasp):
         if not weapon.item_id or weapon.hth_usable:
             continue
-        holder = (
-            actor
-            if weapon is in_hand
-            else replace(
-                actor,
-                weapon=weapon,
-                weapon_skill_level=actor.weapon_skills.get(weapon.item_id, 0),
-            )
-        )
+        holder = actor if weapon is in_hand else _holding(actor, weapon)
         blow = _attack_forecast(
             holder, partner, ranged=weapon.is_missile, next_turn=True
         )[0].score
@@ -1979,29 +1991,222 @@ def _dealt_within(stretches: tuple[_Stretch, ...], turns: float) -> float:
 
 
 @dataclass(frozen=True)
-class _BreakAwayForecast:
-    """The fight a break away from hand-to-hand opens, forecast in
-    expectations, and the score and rationale read off it (tarmar-engine
-    #64). Built by :func:`_forecast_break_away`; every figure is held as the
-    rationale prints it."""
+class _FightForecast:
+    """A fight in close forecast in expectations against striking there, turn
+    for turn (tarmar-engine #64, #86): the arithmetic a course that spends
+    turns rolling before it pays is read by. A subclass gives the course's
+    :attr:`stretches`; this reads off them when each side falls, the damage
+    the figure deals and the rate and share its score is made of, against
+    the same figure striking in close (t) every turn instead. Every figure
+    is held as the rationale prints it."""
 
-    #: The figure breaking away, and the partner it fights (its first).
+    #: The figure taking the course, and the partner it fights (its first).
     figure: str
     partner: str
     #: The damage that fells each (:func:`_damage_to_fell`).
     figure_fatigue: int
     partner_fatigue: int
+    #: The figure's strike in close at its partner, a turn.
+    strike_in_close: float
+    #: Each partner's blow in close at the figure, a turn.
+    partner_blows_in_close: tuple[float, ...]
+
+    @property
+    def stretches(self) -> tuple[_Stretch, ...]:
+        """The fight from this turn on the course forecast."""
+        raise NotImplementedError(
+            f"{type(self).__name__} names no stretches of its fight"
+        )
+
+    @property
+    def blows_taken_in_close(self) -> float:
+        """Every partner's blow in close at the figure, a turn."""
+        return round_score(sum(self.partner_blows_in_close))
+
+    @property
+    def turns_to_fell_partner(self) -> float:
+        """Turns from now until the partner falls, on the course forecast."""
+        return _turns_to_reach(self.stretches, self.partner_fatigue, taken=False)
+
+    @property
+    def turns_until_felled(self) -> float:
+        """Turns from now until the figure falls, on the course forecast."""
+        return _turns_to_reach(self.stretches, self.figure_fatigue, taken=True)
+
+    @property
+    def fells_partner_first(self) -> bool:
+        """Does the partner fall no later than the figure, on the course
+        forecast?"""
+        return (
+            not math.isinf(self.turns_to_fell_partner)
+            and self.turns_to_fell_partner <= self.turns_until_felled
+        )
+
+    @property
+    def fight_turns(self) -> float:
+        """Turns the fight lasts on the course forecast: until either falls, or, in a
+        fight the forecast has neither fall in, until the figure's plays stop
+        dealing damage (the turn of its last play that deals any)."""
+        ends = min(self.turns_to_fell_partner, self.turns_until_felled)
+        if not math.isinf(ends):
+            return ends
+        elapsed = last_dealing = 0.0
+        for stretch in self.stretches[:-1]:
+            elapsed += stretch.turns
+            if stretch.dealt > 0:
+                last_dealing = elapsed
+        return round_score(last_dealing)
+
+    @property
+    def damage_dealt(self) -> float:
+        """The damage the figure deals before the fight ends, on the course
+        forecast."""
+        if self.fells_partner_first:
+            return float(self.partner_fatigue)
+        return _dealt_within(self.stretches, self.fight_turns)
+
+    @property
+    def rate(self) -> float:
+        """The damage dealt on the course forecast over the turns that fight
+        lasts."""
+        if self.damage_dealt == 0:
+            return 0.0
+        return round_score(self.damage_dealt / self.fight_turns)
+
+    @property
+    def turns_to_fell_partner_in_close(self) -> float:
+        """Turns until the partner falls to the figure's strikes in close."""
+        if self.strike_in_close == 0:
+            return math.inf
+        return round_score(self.partner_fatigue / self.strike_in_close)
+
+    @property
+    def turns_until_felled_in_close(self) -> float:
+        """Turns until the figure falls to its partners' blows in close."""
+        if self.blows_taken_in_close == 0:
+            return math.inf
+        return round_score(self.figure_fatigue / self.blows_taken_in_close)
+
+    @property
+    def fight_turns_in_close(self) -> float:
+        """Turns the fight in close lasts: until either falls."""
+        return min(
+            self.turns_to_fell_partner_in_close, self.turns_until_felled_in_close
+        )
+
+    @property
+    def damage_dealt_in_close(self) -> float:
+        """The damage the figure deals before the fight in close ends."""
+        if self.strike_in_close == 0:
+            return 0.0
+        if self.turns_to_fell_partner_in_close <= self.turns_until_felled_in_close:
+            return float(self.partner_fatigue)
+        return product_of(self.strike_in_close, self.turns_until_felled_in_close)
+
+    @property
+    def share(self) -> float:
+        """The damage dealt on the course forecast over the damage dealt
+        striking in close, and no more than all of it."""
+        if self.damage_dealt >= self.damage_dealt_in_close:
+            return 1.0
+        return round_score(self.damage_dealt / self.damage_dealt_in_close)
+
+    def _in_close_text(self) -> str:
+        """What striking in close deals, and in how many turns: "40 in
+        126.582 turns"."""
+        if math.isinf(self.fight_turns_in_close):
+            return "nothing, however long it lasts"
+        return (
+            f"{_amount_text(self.damage_dealt_in_close)} in "
+            f"{score_text(self.fight_turns_in_close)} turns"
+        )
+
+    @property
+    def rated_score(self) -> float:
+        """The fight's :attr:`rate` times its :attr:`share`: what the course
+        is worth a turn, as the strike's score is, unless a subclass holds it
+        to something else; 0 for a course that deals nothing."""
+        if self.damage_dealt == 0:
+            return 0.0
+        return product_of(self.rate, self.share)
+
+    def _rate_text(self, course: str, striking: str) -> str:
+        """The forecast's damage over its turns against ``striking``'s
+        ("Striking in close"), ending in the rate times the share
+        (:attr:`rated_score`):
+        ": 40 damage over 31.211 turns = 1.282 a turn. Striking in close
+        deals 40 in 126.582 turns, no more, so the rate stands: 1.282".
+        ``course`` names the course in the share's words ("breaking
+        away")."""
+        text = (
+            f": {_amount_text(self.damage_dealt)} damage over "
+            f"{score_text(self.fight_turns)} turns = {score_text(self.rate)} a "
+            f"turn. {striking} deals {self._in_close_text()}"
+        )
+        if self.share == 1:
+            return (
+                f"{text}, no more, so the rate stands: {score_text(self.rated_score)}"
+            )
+        return (
+            f"{text}, more, so the rate counts for the share of that {course} "
+            f"still deals: {score_text(self.rate)} x "
+            f"{score_text(self.share)} = {score_text(self.rated_score)}"
+        )
+
+
+def _roll_text(
+    roll: str,
+    chance_name: str,
+    done: str,
+    dexterities: tuple[int, int],
+    chances: tuple[float, float],
+) -> str:
+    """A roll made each turn until it succeeds, and the turns it takes, as a
+    rationale prints it: "4d6 ≤ DEX 10 — P(escape) 0.159, free in an expected
+    1 + (1 - 0.159) / 0.159 = 6.289 turns".
+
+    Args:
+        roll: The dice, "4d6".
+        chance_name: What the chance is of, "escape".
+        done: What the figure is once the roll succeeds, "free".
+        dexterities: The DEX this turn's roll is made under, and later
+            turns' (:func:`_roll_dexterities`).
+        chances: The chance of each.
+    """
+    dexterity, later_dexterity = dexterities
+    chance, later_chance = chances
+    turns = _expected_turns_to_succeed(chance, later_chance)
+    text = f"{roll} ≤ DEX {dexterity} — P({chance_name}) {score_text(chance)}"
+    if later_chance != chance:
+        text += (
+            f", {score_text(later_chance)} on later turns at DEX "
+            f"{later_dexterity}, the off-balance spent"
+        )
+    if math.isinf(turns):
+        return f"{text}, so never {done}"
+    if chance == 1:
+        return f"{text}, {done} in {score_text(turns)} turn"
+    return (
+        f"{text}, {done} in an expected 1 + (1 - {score_text(chance)}) / "
+        f"{score_text(later_chance)} = {score_text(turns)} turns"
+    )
+
+
+@dataclass(frozen=True)
+class _BreakAwayForecast(_FightForecast):
+    """The fight a break away from hand-to-hand opens, forecast in
+    expectations, and the score and rationale read off it (tarmar-engine
+    #64). Built by :func:`_forecast_break_away`; every figure is held as the
+    rationale prints it."""
+
+    #: Each partner by name.
+    partners: tuple[str, ...]
     #: The DEX this turn's roll is made under, and later turns' (an owed
     #: off-balance comes off this turn's alone), with P(4d6 ≤ DEX) of each.
     escape_dexterity: int
     later_escape_dexterity: int
     escape_chance: float
     later_escape_chance: float
-    #: The figure's strike in close at its partner, a turn.
-    strike_in_close: float
-    #: Each partner by name, and its blow in close at the figure, a turn.
-    partners: tuple[str, ...]
-    partner_blows_in_close: tuple[float, ...]
     #: What the figure's own menu plays the turn after it gets free, and on
     #: the turns after that.
     first_play: _Play
@@ -2024,19 +2229,14 @@ class _BreakAwayForecast:
     @property
     def turns_to_get_free(self) -> float:
         """Expected turns rolling until free, from this turn."""
-        return _expected_turns_to_escape(self.escape_chance, self.later_escape_chance)
+        return _expected_turns_to_succeed(self.escape_chance, self.later_escape_chance)
 
     @property
     def turns_to_get_free_again(self) -> float:
         """Expected turns rolling until free once hand-to-hand has resumed."""
-        return _expected_turns_to_escape(
+        return _expected_turns_to_succeed(
             self.later_escape_chance, self.later_escape_chance
         )
-
-    @property
-    def blows_taken_in_close(self) -> float:
-        """Every partner's blow in close at the figure, a turn."""
-        return round_score(sum(self.partner_blows_in_close))
 
     @property
     def cycle_turns(self) -> float:
@@ -2099,83 +2299,6 @@ class _BreakAwayForecast:
         )
 
     @property
-    def turns_to_fell_partner(self) -> float:
-        """Turns from now until the partner falls, breaking away."""
-        return _turns_to_reach(self.stretches, self.partner_fatigue, taken=False)
-
-    @property
-    def turns_until_felled(self) -> float:
-        """Turns from now until the figure falls, breaking away."""
-        return _turns_to_reach(self.stretches, self.figure_fatigue, taken=True)
-
-    @property
-    def fells_partner_first(self) -> bool:
-        """Does the partner fall no later than the figure, breaking away?"""
-        return (
-            not math.isinf(self.turns_to_fell_partner)
-            and self.turns_to_fell_partner <= self.turns_until_felled
-        )
-
-    @property
-    def fight_turns(self) -> float:
-        """Turns the fight lasts, breaking away: until either falls, or, in a
-        fight the forecast has neither fall in, until the figure's plays stop
-        dealing damage (the turn of its last play that deals any)."""
-        ends = min(self.turns_to_fell_partner, self.turns_until_felled)
-        if not math.isinf(ends):
-            return ends
-        elapsed = last_dealing = 0.0
-        for stretch in self.stretches[:-1]:
-            elapsed += stretch.turns
-            if stretch.dealt > 0:
-                last_dealing = elapsed
-        return round_score(last_dealing)
-
-    @property
-    def damage_dealt(self) -> float:
-        """The damage the figure deals before the fight ends, breaking away."""
-        if self.fells_partner_first:
-            return float(self.partner_fatigue)
-        return _dealt_within(self.stretches, self.fight_turns)
-
-    @property
-    def rate(self) -> float:
-        """The damage dealt breaking away over the turns that fight lasts."""
-        if self.damage_dealt == 0:
-            return 0.0
-        return round_score(self.damage_dealt / self.fight_turns)
-
-    @property
-    def turns_to_fell_partner_in_close(self) -> float:
-        """Turns until the partner falls to the figure's strikes in close."""
-        if self.strike_in_close == 0:
-            return math.inf
-        return round_score(self.partner_fatigue / self.strike_in_close)
-
-    @property
-    def turns_until_felled_in_close(self) -> float:
-        """Turns until the figure falls to its partners' blows in close."""
-        if self.blows_taken_in_close == 0:
-            return math.inf
-        return round_score(self.figure_fatigue / self.blows_taken_in_close)
-
-    @property
-    def fight_turns_in_close(self) -> float:
-        """Turns the fight in close lasts: until either falls."""
-        return min(
-            self.turns_to_fell_partner_in_close, self.turns_until_felled_in_close
-        )
-
-    @property
-    def damage_dealt_in_close(self) -> float:
-        """The damage the figure deals before the fight in close ends."""
-        if self.strike_in_close == 0:
-            return 0.0
-        if self.turns_to_fell_partner_in_close <= self.turns_until_felled_in_close:
-            return float(self.partner_fatigue)
-        return product_of(self.strike_in_close, self.turns_until_felled_in_close)
-
-    @property
     def trades_worse_free(self) -> bool:
         """Are the blows the figure trades once free (dealt for taken, a
         turn, as the fight settles) worse than those it trades in close?"""
@@ -2215,14 +2338,6 @@ class _BreakAwayForecast:
         )
 
     @property
-    def share(self) -> float:
-        """The damage dealt breaking away over the damage dealt in close, and
-        no more than all of it."""
-        if self.damage_dealt >= self.damage_dealt_in_close:
-            return 1.0
-        return round_score(self.damage_dealt / self.damage_dealt_in_close)
-
-    @property
     def forecast_score(self) -> float:
         """What the forecast fight makes breaking away worth a turn, as the
         strike's score is."""
@@ -2230,7 +2345,7 @@ class _BreakAwayForecast:
             return 0.0
         if self.held_to_the_fight_in_close:
             return round_score(self.counted_damage / self.fight_turns_in_close)
-        return product_of(self.rate, self.share)
+        return self.rated_score
 
     @property
     def lives_to_get_free(self) -> bool:
@@ -2262,29 +2377,6 @@ class _BreakAwayForecast:
         if self.stalls_in_close:
             return max(self.forecast_score, self.stall_score)
         return self.forecast_score
-
-    def _roll_text(self) -> str:
-        """The roll and the turns it takes: "4d6 ≤ DEX 10 — P(escape) 0.159,
-        free in an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns"."""
-        text = (
-            f"4d6 ≤ DEX {self.escape_dexterity} — P(escape) "
-            f"{score_text(self.escape_chance)}"
-        )
-        if self.later_escape_chance != self.escape_chance:
-            text += (
-                f", {score_text(self.later_escape_chance)} on later turns at DEX "
-                f"{self.later_escape_dexterity}, the off-balance spent"
-            )
-        if math.isinf(self.turns_to_get_free):
-            return f"{text}, so never free"
-        if self.escape_chance == 1:
-            return f"{text}, free in {score_text(self.turns_to_get_free)} turn"
-        return (
-            f"{text}, free in an expected 1 + (1 - "
-            f"{score_text(self.escape_chance)}) / "
-            f"{score_text(self.later_escape_chance)} = "
-            f"{score_text(self.turns_to_get_free)} turns"
-        )
 
     def _free_text(self) -> str:
         """What each side's menu plays once the figure is free."""
@@ -2325,16 +2417,6 @@ class _BreakAwayForecast:
         )
         return f"{own}, then {_kept_up_text(self.later_play)}; {theirs}"
 
-    def _in_close_text(self) -> str:
-        """What striking in close deals, and in how many turns: "40 in
-        126.582 turns"."""
-        if math.isinf(self.fight_turns_in_close):
-            return "nothing, however long it lasts"
-        return (
-            f"{_amount_text(self.damage_dealt_in_close)} in "
-            f"{score_text(self.fight_turns_in_close)} turns"
-        )
-
     def rationale(self, opening: str) -> str:
         """The forecast as the candidate prints it, after ``opening`` ("Break
         away to the west"), ending in the score: the forecast's own
@@ -2361,7 +2443,14 @@ class _BreakAwayForecast:
         """The forecast's own working after ``opening``, ending in
         :attr:`forecast_score`."""
         blows = score_text(self.blows_taken_in_close)
-        text = f"{opening}: {self._roll_text()}"
+        roll = _roll_text(
+            "4d6",
+            "escape",
+            "free",
+            (self.escape_dexterity, self.later_escape_dexterity),
+            (self.escape_chance, self.later_escape_chance),
+        )
+        text = f"{opening}: {roll}"
         if math.isinf(self.turns_to_get_free):
             return f"{text} = {score_text(self.forecast_score)}"
         text += f", struck {blows} a turn in close until then. "
@@ -2398,21 +2487,7 @@ class _BreakAwayForecast:
                 f"{score_text(self.fight_turns_in_close)} = "
                 f"{score_text(self.forecast_score)}"
             )
-        text += (
-            f": {_amount_text(self.damage_dealt)} damage over "
-            f"{score_text(self.fight_turns)} turns = {score_text(self.rate)} a "
-            f"turn. Striking in close deals {self._in_close_text()}"
-        )
-        if self.share == 1:
-            return (
-                f"{text}, no more, so the rate stands: "
-                f"{score_text(self.forecast_score)}"
-            )
-        return (
-            f"{text}, more, so the rate counts for the share of that breaking "
-            f"away still deals: {score_text(self.rate)} x "
-            f"{score_text(self.share)} = {score_text(self.forecast_score)}"
-        )
+        return text + self._rate_text("breaking away", "Striking in close")
 
 
 def _forecast_break_away(
@@ -2439,9 +2514,7 @@ def _forecast_break_away(
     at whichever partner it is aimed at, against the first partner's Fatigue.
     """
     partner = partners[0]
-    injury, off_balance = action_roll_penalties(actor)
-    escape_dexterity = actor.dexterity - injury - off_balance
-    later_escape_dexterity = actor.dexterity - injury
+    escape_dexterity, later_escape_dexterity = _roll_dexterities(actor)
     strike_in_close = _hth_strike_forecast(state, actor, partner, next_turn=True)[
         0
     ].score
@@ -2581,6 +2654,155 @@ def _hth_disengage_candidate(
         actions.option_name("v"),
         forecast.score,
         forecast.rationale(f"Break away{where}"),
+    )
+
+
+@dataclass(frozen=True)
+class _DrawDaggerForecast(_FightForecast):
+    """The fight in close DRAW DAGGER (u) opens, forecast in expectations,
+    and the score and rationale read off it (tarmar-engine #86). Built by
+    :func:`_forecast_draw_dagger`."""
+
+    #: The dagger drawn (:func:`.weapons.dagger_to_draw`), by name.
+    dagger: str
+    #: The DEX this turn's roll is made under, and later turns'
+    #: (:func:`_roll_dexterities`), with P(3d6 ≤ DEX) of each.
+    draw_dexterity: int
+    later_draw_dexterity: int
+    draw_chance: float
+    later_draw_chance: float
+    #: The figure's strike in close at its partner with the dagger in hand,
+    #: a turn.
+    dagger_strike: float
+
+    @property
+    def turns_to_draw(self) -> float:
+        """Expected turns rolling until the dagger is in hand, from this
+        turn."""
+        return _expected_turns_to_succeed(self.draw_chance, self.later_draw_chance)
+
+    @property
+    def stretches(self) -> tuple[_Stretch, ...]:
+        """The fight from this turn: rolling to draw, dealing nothing and
+        struck in close; then striking with the dagger, struck the same."""
+        taken = self.blows_taken_in_close
+        rolling = self.turns_to_draw
+        if math.isinf(rolling):
+            return (_Stretch(math.inf, 0.0, taken),)
+        return (
+            _Stretch(rolling, 0.0, taken),
+            _Stretch(math.inf, self.dagger_strike, taken),
+        )
+
+    @property
+    def score(self) -> float:
+        """What the draw is worth a turn, as the strike's score is: the rate
+        of the fight it opens times the share of striking bare-handed's
+        damage that fight still deals (:attr:`rated_score`)."""
+        return self.rated_score
+
+    def rationale(self, opening: str) -> str:
+        """The forecast as the candidate prints it, after ``opening`` ("Draw
+        the Dagger"), ending in :attr:`score`."""
+        roll = _roll_text(
+            "3d6",
+            "draw",
+            "drawn",
+            (self.draw_dexterity, self.later_draw_dexterity),
+            (self.draw_chance, self.later_draw_chance),
+        )
+        text = f"{opening}: {roll}"
+        if math.isinf(self.turns_to_draw):
+            return f"{text} = {score_text(self.score)}"
+        partner_fall = _falls_text(
+            self.partner, self.partner_fatigue, self.turns_to_fell_partner
+        )
+        own_fall = _falls_text(
+            self.figure, self.figure_fatigue, self.turns_until_felled
+        )
+        text += (
+            f", struck {score_text(self.blows_taken_in_close)} a turn in close "
+            f"until then. Then the {self.dagger} strikes {self.partner} for "
+            f"{score_text(self.dagger_strike)} a turn, where bare hands strike "
+            f"for {score_text(self.strike_in_close)}. So {partner_fall} and "
+            f"{own_fall}"
+        )
+        if self.damage_dealt == 0:
+            return f"{text}: {self.figure} deals nothing = {score_text(self.score)}"
+        return text + self._rate_text("drawing", "Striking bare-handed")
+
+
+def _forecast_draw_dagger(
+    state: BattleState,
+    actor: CombatantState,
+    partners: list[CombatantState],
+    dagger: WeaponState,
+) -> _DrawDaggerForecast:
+    """Forecast the fight in close ``actor`` opens by drawing ``dagger``.
+
+    Its blows are the strike forecasts in close (:func:`_hth_strike_forecast`,
+    :func:`_blow_in_close`), next turn's: bare hands now, the dagger at the
+    skill the figure has with it once drawn (:func:`_holding`), each at the
+    first partner, and every partner's blow at the figure. The roll is 3d6 ≤
+    DEX, as the engine rolls it, under :func:`_roll_dexterities`.
+    """
+    partner = partners[0]
+    draw_dexterity, later_draw_dexterity = _roll_dexterities(actor)
+    return _DrawDaggerForecast(
+        figure=actor.name,
+        partner=partner.name,
+        figure_fatigue=_damage_to_fell(actor),
+        partner_fatigue=_damage_to_fell(partner),
+        strike_in_close=_hth_strike_forecast(state, actor, partner, next_turn=True)[
+            0
+        ].score,
+        partner_blows_in_close=tuple(
+            _blow_in_close(state, other, actor) for other in partners
+        ),
+        dagger=dagger.name,
+        draw_dexterity=draw_dexterity,
+        later_draw_dexterity=later_draw_dexterity,
+        draw_chance=round_score(three_d6_at_most(draw_dexterity)),
+        later_draw_chance=round_score(three_d6_at_most(later_draw_dexterity)),
+        dagger_strike=_hth_strike_forecast(
+            state, _holding(actor, dagger), partner, next_turn=True
+        )[0].score,
+    )
+
+
+def _draw_dagger_candidate(
+    state: BattleState,
+    actor: CombatantState,
+    partners: list[CombatantState],
+    dagger: WeaponState,
+) -> Candidate:
+    """u DRAW DAGGER in hand-to-hand: "Roll 3d6 ≤ DEX to ready dagger",
+    scored by what the dagger buys over the rest of the fight in close
+    (tarmar-engine #86).
+
+    Read off the same arithmetic as breaking away (:class:`_FightForecast`):
+    the figure rolls this turn and each turn after until the dagger is in
+    hand (this turn's roll takes an owed off-balance, later ones do not),
+    dealing nothing meanwhile, then strikes with it every turn; it is struck
+    by every partner's blow in close throughout. The score is that fight's
+    rate, the damage the figure deals over the turns until its first partner
+    falls or it does, times its share of what striking bare-handed every
+    turn instead would deal in the fight that course lasts. When both courses
+    fell the partner, drawing scores above the strike exactly when it fells
+    the partner sooner, and above breaking away exactly when it fells the
+    partner sooner than that does.
+
+    A forecast in expectations, not a search: the expected turns to draw
+    stand for the roll, and the weapon the hand holds, which falls to the
+    figure's hex when the draw succeeds, is left out, as breaking away
+    leaves out a weapon lost.
+    """
+    forecast = _forecast_draw_dagger(state, actor, partners, dagger)
+    return Candidate(
+        "u",
+        actions.option_name("u"),
+        forecast.score,
+        forecast.rationale(f"Draw the {forecast.dagger}"),
     )
 
 
@@ -3767,13 +3989,14 @@ def _score_options(
     can_grapple = engaged and bool(grapple_targets)
     melee_weapon = weapons.has_melee_weapon(actor)
     in_reach = weapons_in_reach(state, actor)
-    spares = [spare for spare in actor.spare_weapons if spare.item_id]
+    # What DRAW DAGGER (u) would ready (tarmar-engine #86).
+    dagger = weapons.dagger_to_draw(actor)
     # What each rearming option would take up, the same pick the engine makes
     # when it plays the option; None leaves the option off the menu
     # (tarmar-engine #69).
     rearm_choices = {
-        "e": best_weapon(actor, spares),
-        "m": best_weapon(actor, [spare for spare in spares if not spare.is_missile]),
+        "e": best_weapon(actor, weapons.carried_weapons(actor)),
+        "m": best_weapon(actor, weapons.carried_hand_weapons(actor)),
         "q": best_weapon(actor, in_reach),
     }
     letters = actions.legal_actions(
@@ -3799,8 +4022,7 @@ def _score_options(
         can_drop=not actor.is_beast,
         with_yields=True,
         in_hth=in_hth,
-        can_draw_dagger=not actor.weapon.hth_usable
-        and any(spare.hth_usable for spare in actor.spare_weapons),
+        can_draw_dagger=dagger is not None,
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
@@ -4079,16 +4301,8 @@ def _score_options(
                     magic=magic,
                 )
             )
-        elif letter == "u" and in_hth:
-            candidates.append(
-                Candidate(
-                    letter,
-                    name,
-                    PLAYER_ONLY_SCORE,
-                    "Roll 3d6 ≤ DEX to ready a carried dagger; the AI does not "
-                    f"= {score_text(PLAYER_ONLY_SCORE)}",
-                )
-            )
+        elif letter == "u" and partners and dagger is not None:
+            candidates.append(_draw_dagger_candidate(state, actor, partners, dagger))
         elif letter == "v" and partners:
             candidates.append(_hth_disengage_candidate(state, actor, partners, magic))
         elif letter == "o" and grapple_targets:
