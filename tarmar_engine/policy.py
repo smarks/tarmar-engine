@@ -182,6 +182,16 @@ ANCHOR_OPTION = "anchor"
 #: (tarmar-engine #77).
 TRUE_CAST_MARK = "TRUE CAST"
 
+#: The options that deal a non-ranged blow, which DEFEND's TN bonus is
+#: against: ATTACK, CHARGE ATTACK and HTH ATTACK.
+MELEE_BLOW_OPTIONS: frozenset[str] = frozenset({"j", "b", "t"})
+#: The two of them made with a hand weapon's swing, priced alike: ATTACK,
+#: and CHARGE ATTACK, the same swing after a jog.
+SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
+#: The options that loose a shot, which DODGE's TN bonus is against:
+#: MISSILE ATTACK and ONE LAST SHOT.
+SHOT_OPTIONS: frozenset[str] = frozenset({"f", "l"})
+
 #: Decimal places every score and every factor behind it is printed to.
 #: Scores are *built* from factors already rounded to this precision (see
 #: :func:`product_of`), so a reader who multiplies the printed factors gets
@@ -468,17 +478,23 @@ def four_d6_at_most(target: int) -> float:
 
 
 def _incoming_melee_threat(state: BattleState, actor: CombatantState) -> float:
-    """Expected melee damage per turn from adjacent enemies, if all swing,
-    each roll less the swinging enemy's own penalties (:func:`_rolled_numbers`)."""
+    """Expected melee damage per turn from adjacent enemies, if each makes the
+    blow its own menu would aim at the actor (:func:`_melee_blow_at`): the
+    blow's own forecast, P(hit) times expected damage with the enemy's
+    penalties off the roll. That is the score the enemy's menu prints for
+    the option, but for a wounded beast's, which prints the score its caution
+    has scaled down (:func:`_beast_caution`); the threat is what the blow
+    would do if made. An enemy whose menu holds no such blow adds nothing: a
+    bow or crossbow in hand "is no club" (tarmar-studio #815), and a figure
+    that defended against one guarded against a blow that could not come
+    (tarmar-engine #90)."""
     threat = 0.0
     for enemy in state.enemies_of(actor):
         if not combat_math.figures_adjacent(actor, enemy):
             continue
-        numbers, _penalties = _rolled_numbers(
-            enemy, combat_math.attack_numbers(enemy, actor, ranged=False)
-        )
-        probability = combat.hit_probability(numbers.target_number, numbers.bonus)
-        threat += probability * combat_math.expected_attack_damage(enemy, actor)
+        blow = _melee_blow_at(state, enemy, actor)
+        if blow is not None:
+            threat += blow.score
     return threat
 
 
@@ -2855,6 +2871,190 @@ def _hth_strike_forecast(
     )
 
 
+@dataclass(frozen=True)
+class _AttackFacts:
+    """What decides which attacks a figure's menu holds, and whom each may be
+    aimed at (tarmar-engine #90).
+
+    The one reading of them. :func:`_score_options` builds the figure's own
+    menu from these, and :func:`_melee_blow_at` and :func:`_shoots_at` read
+    an enemy's off the same, so what DEFEND and DODGE guard against is what
+    the enemy's menu offers it and nothing else. Built by
+    :func:`_attack_facts`.
+    """
+
+    #: In an armed enemy's front hex (:func:`.combat_math.is_engaged`).
+    engaged: bool
+    prone: bool
+    #: In hand-to-hand, where the menu is the HTH table (tarmar-engine #19).
+    in_hth: bool
+    #: Held or holding: the menu is the hold's, aimed at its other figure
+    #: (:func:`_grappled_decision`, :func:`_grappler_decision`).
+    in_a_hold: bool
+    #: Can make "Melee attack (non-missile)", options j and b
+    #: (:func:`.weapons.has_melee_weapon`).
+    has_melee_weapon: bool
+    #: Has an enemy to charge and no missile weapon in hand.
+    has_melee_target: bool
+    #: Holds a missile or throwable weapon ready to loose
+    #: (:func:`.weapons.can_shoot`).
+    has_missile: bool
+    #: Engaged with its One Last Shot to take (:func:`.weapons.has_last_shot`).
+    has_last_shot: bool
+    #: May make an HTH ATTACK (t) from outside hand-to-hand: bare hands or a
+    #: dagger, and an enemy an entry condition admits.
+    can_strike_hth: bool
+    #: The closest enemy, or ``None`` with none left.
+    nearest: CombatantState | None
+    #: The enemies beside the figure, whom an ATTACK (j) may be aimed at.
+    adjacent_enemies: list[CombatantState]
+    #: The enemies an HTH entry condition admits (#823), whom an HTH ATTACK
+    #: (t) may be aimed at; none for a beast, which has no hands.
+    hth_targets: list[CombatantState]
+
+    def letters(self, **other_facts: bool) -> list[str]:
+        """The figure's legal options (:func:`.actions.legal_actions`):
+        these facts, and whatever else the caller knows of the figure
+        (``has_spells`` at the least)."""
+        return actions.legal_actions(
+            engaged=self.engaged,
+            prone=self.prone,
+            has_missile=self.has_missile,
+            has_melee_target=self.has_melee_target,
+            has_melee_weapon=self.has_melee_weapon,
+            has_last_shot=self.has_last_shot,
+            can_strike_hth=self.can_strike_hth,
+            in_hth=self.in_hth,
+            **other_facts,
+        )
+
+    def attack_letters(self) -> frozenset[str]:
+        """The attacks on the figure's menu: its melee blows
+        (:data:`MELEE_BLOW_OPTIONS`) and its shots (:data:`SHOT_OPTIONS`).
+        None for a figure in a hold, whose menu is the hold's."""
+        if self.in_a_hold:
+            return frozenset()
+        return (MELEE_BLOW_OPTIONS | SHOT_OPTIONS) & frozenset(
+            self.letters(has_spells=False)
+        )
+
+    def last_shot_targets(self) -> list[CombatantState]:
+        """Whom ONE LAST SHOT (l) may be aimed at, lowest id first: the
+        enemies beside the figure, or with none beside it the closest."""
+        nearest = [] if self.nearest is None else [self.nearest]
+        return sorted(
+            self.adjacent_enemies or nearest,
+            key=lambda other: other.combatant_id,
+        )
+
+
+def _attack_facts(state: BattleState, figure: CombatantState) -> _AttackFacts:
+    """:class:`_AttackFacts` for ``figure`` on the board as it stands."""
+    engaged = combat_math.is_engaged(state, figure)
+    nearest = nearest_enemy(state, figure)
+    # Beasts have no hands to grapple or strike in close with. Any HTH needs
+    # one of "Entering Hand-to-Hand"'s conditions against its target (#823).
+    hth_targets = [] if figure.is_beast else _hth_targets(state, figure)
+    return _AttackFacts(
+        engaged=engaged,
+        prone=figure.prone,
+        in_hth=movement.in_hand_to_hand(state, figure),
+        in_a_hold=hexes.figure_locked_by_grapple(figure.grappled_by, figure.grappling),
+        has_melee_weapon=weapons.has_melee_weapon(figure),
+        has_melee_target=nearest is not None and not figure.weapon.is_missile,
+        has_missile=weapons.can_shoot(figure),
+        has_last_shot=engaged and weapons.has_last_shot(figure),
+        can_strike_hth=bool(hth_targets)
+        and (figure.weapon.item_id == "" or figure.weapon.hth_usable),
+        nearest=nearest,
+        adjacent_enemies=[
+            other
+            for other in state.enemies_of(figure)
+            if combat_math.figures_adjacent(figure, other)
+        ],
+        hth_targets=hth_targets,
+    )
+
+
+def _is_among(figure: CombatantState, figures: list[CombatantState]) -> bool:
+    """Is ``figure`` one of ``figures``, by its id?"""
+    return any(other.combatant_id == figure.combatant_id for other in figures)
+
+
+def _melee_blow_at(
+    state: BattleState, striker: CombatantState, target: CombatantState
+) -> Forecast | None:
+    """The non-ranged blow ``striker``'s menu would aim at ``target``, an
+    enemy beside it, this turn; ``None`` when it holds none, and for a
+    target not beside it (tarmar-engine #90).
+
+    Read off the facts the striker's own menu is built from
+    (:class:`_AttackFacts`), and priced as that menu prices it: an ATTACK
+    (j), or for a striker not engaged a CHARGE ATTACK (b), by
+    :func:`_attack_forecast`; an HTH ATTACK (t) at an enemy an entry
+    condition admits, by :func:`_hth_strike_forecast`. A figure with a swing
+    and a strike in close to choose between makes one of them, and the one
+    forecasting more is returned.
+
+    A CHARGE ATTACK from further off, whose jog would end beside the target,
+    is on the striker's menu and is not read here: the one reader,
+    :func:`_incoming_melee_threat`, counts the enemies beside a figure.
+
+    It does not ask the striker's :func:`choose_option`, whose DEFEND would
+    ask the target's in turn.
+
+    Args:
+        state: The board as it stands.
+        striker: The figure whose menu is read.
+        target: An enemy of the striker's.
+
+    Returns:
+        The blow's forecast, as the striker's menu carries it.
+    """
+    facts = _attack_facts(state, striker)
+    letters = facts.attack_letters()
+    blows: list[Forecast] = []
+    if letters & SWING_OPTIONS and _is_among(target, facts.adjacent_enemies):
+        blows.append(_attack_forecast(striker, target, ranged=False)[0])
+    if "t" in letters and _is_among(target, facts.hth_targets):
+        blows.append(_hth_strike_forecast(state, striker, target)[0])
+    return max(blows, key=lambda blow: blow.score, default=None)
+
+
+def _shoots_at(
+    state: BattleState, shooter: CombatantState, target: CombatantState
+) -> bool:
+    """Has ``shooter``'s menu a shot it may aim at ``target`` this turn
+    (tarmar-engine #90)?
+
+    Read off :class:`_AttackFacts` as :func:`_melee_blow_at` is: a MISSILE
+    ATTACK (f), which may be aimed at any enemy, or a ONE LAST SHOT (l) at
+    one of :meth:`_AttackFacts.last_shot_targets`. A weapon not loaded, a
+    last shot spent, an engaged archer with none, and a figure prone, in
+    hand-to-hand or in a hold have neither.
+
+    Only a missile weapon in hand counts. A hand weapon its holder may throw
+    (a dagger, a spear) puts MISSILE ATTACK on the menu too, and is left
+    out: DODGE is a flat score for each enemy counted, at any range, so
+    three spearmen who will never throw outscored every MOVE and CHARGE and
+    a fight of teams in plate stood still. Thrown hand weapons stay
+    uncounted, as they were, until DODGE is priced by each shot's forecast
+    (tarmar-engine #100).
+
+    Args:
+        state: The board as it stands.
+        shooter: The figure whose menu is read.
+        target: An enemy of the shooter's.
+    """
+    if not shooter.weapon.is_missile:
+        return False
+    facts = _attack_facts(state, shooter)
+    letters = facts.attack_letters()
+    return "f" in letters or (
+        "l" in letters and _is_among(target, facts.last_shot_targets())
+    )
+
+
 def choose_option(
     state: BattleState,
     actor: CombatantState,
@@ -3967,13 +4167,12 @@ def _score_options(
         return _grappler_decision(
             state, actor, beyond_purse, casting_failure, every_target, magic=magic
         )
-    engaged = combat_math.is_engaged(state, actor)
-    enemy = nearest_enemy(state, actor)
-    adjacent_enemies = [
-        other
-        for other in state.enemies_of(actor)
-        if combat_math.figures_adjacent(actor, other)
-    ]
+    # The attacks on the menu and whom each may be aimed at, read where an
+    # enemy pricing its DEFEND or DODGE reads them (tarmar-engine #90).
+    attacks = _attack_facts(state, actor)
+    engaged = attacks.engaged
+    enemy = attacks.nearest
+    adjacent_enemies = attacks.adjacent_enemies
     # Beasts land here with no missile weapon and no spells (adaptation gives
     # them neither), so their legal letters are the melee-only subset —
     # a/b/c plus j/k/n when engaged.
@@ -3981,13 +4180,12 @@ def _score_options(
     # already excludes them from missiles/spells for the same reason. A
     # grapple, like any HTH, needs one of "Entering Hand-to-Hand"'s
     # conditions against its target (#823).
-    hth_targets = [] if actor.is_beast else _hth_targets(state, actor)
+    hth_targets = attacks.hth_targets
     grapple_targets = _grapple_targets(hth_targets)
     # Inside hand-to-hand the HTH table is the whole menu (tarmar-engine #19).
-    in_hth = movement.in_hand_to_hand(state, actor)
+    in_hth = attacks.in_hth
     partners = movement.left_behind(state, actor, "v") if in_hth else []
     can_grapple = engaged and bool(grapple_targets)
-    melee_weapon = weapons.has_melee_weapon(actor)
     in_reach = weapons_in_reach(state, actor)
     # What DRAW DAGGER (u) would ready (tarmar-engine #86).
     dagger = weapons.dagger_to_draw(actor)
@@ -3999,19 +4197,11 @@ def _score_options(
         "m": best_weapon(actor, weapons.carried_hand_weapons(actor)),
         "q": best_weapon(actor, in_reach),
     }
-    letters = actions.legal_actions(
-        engaged=engaged,
-        prone=actor.prone,
-        has_missile=weapons.can_shoot(actor),
+    letters = attacks.letters(
         has_spells=_may_cast(actor, magic, beyond_purse),
-        has_melee_target=enemy is not None and not actor.weapon.is_missile,
         can_grapple=can_grapple,
         can_run=actor.move_run > 0,
         can_sprint=actor.move_sprint > 0,
-        has_melee_weapon=melee_weapon,
-        has_last_shot=engaged and weapons.has_last_shot(actor),
-        can_strike_hth=bool(hth_targets)
-        and (actor.weapon.item_id == "" or actor.weapon.hth_usable),
         can_pick_up=not actor.is_beast and rearm_choices["q"] is not None,
         can_change_weapon=engaged
         and not actor.is_beast
@@ -4021,7 +4211,6 @@ def _score_options(
         and rearm_choices["e"] is not None,
         can_drop=not actor.is_beast,
         with_yields=True,
-        in_hth=in_hth,
         can_draw_dagger=dagger is not None,
     )
     # A figure left without the weapon its fighting needs — bare hands after
@@ -4148,8 +4337,14 @@ def _score_options(
                         )
                     )
         elif letter == "c":
+            # The enemies with a missile weapon in hand whose own menus
+            # hold a shot at the actor this turn, not every one of them: an
+            # unloaded crossbow and an engaged archer whose last shot is
+            # spent loose nothing (tarmar-engine #90).
             missile_threats = [
-                other for other in state.enemies_of(actor) if other.weapon.is_missile
+                other
+                for other in state.enemies_of(actor)
+                if _shoots_at(state, other, actor)
             ]
             score = product_of(DODGE_BASE_SCORE, len(missile_threats))
             # DODGE moves "Jog or less" (movement.md, #819): the AI closes on
@@ -4245,9 +4440,11 @@ def _score_options(
                 f"({score_text(incoming)} expected incoming damage / 2, "
                 f"capped at 1.000) = {score_text(score)}"
             )
-            if actor.is_beast and hurt:
+            if actor.is_beast and hurt and incoming > 0:
                 # The one exception to the no-turtling stance above: a
-                # badly wounded beast (body gauge) guards itself.
+                # badly wounded beast (body gauge) guards itself, against a
+                # blow that can come. With none coming, the guard is worth
+                # what anyone's is (tarmar-engine #90).
                 score = round_score(score + WOUNDED_BEAST_DEFEND_BONUS)
                 rationale += (
                     f", + {score_text(WOUNDED_BEAST_DEFEND_BONUS)} wounded beast "
@@ -4376,10 +4573,7 @@ def _score_options(
         elif letter == "l" and enemy is not None:
             # The AI shoots the adjacent enemy with the lowest id; the
             # every-target menu each adjacent enemy.
-            shot_targets = sorted(
-                adjacent_enemies or [enemy],
-                key=lambda other: other.combatant_id,
-            )
+            shot_targets = attacks.last_shot_targets()
             for shot_target in _aimed_at(shot_targets, every_target):
                 forecast, rationale = _attack_forecast(actor, shot_target, ranged=True)
                 candidates.append(
