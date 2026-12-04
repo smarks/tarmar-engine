@@ -3,9 +3,9 @@
 The True Magic work (tarmar-engine #77) rebuilds a cast out of pieces a
 working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
-narrower counter menu); each is run here on the current engine and
-compared event for event, a decision's whole menu included, and by the state
-it ends in.
+narrower counter menu, #92's compass points and #90's DEFEND and DODGE
+threats); each is run here on the current engine and compared event for
+event, a decision's whole menu included, and by the state it ends in.
 """
 
 import json

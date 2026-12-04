@@ -26,6 +26,27 @@ battles shifts or disengages from hand-to-hand, no other event and no final
 state changed. Run on the engine before and after, every battle's events
 and final state are equal but for those words.
 
+Re-recorded again for tarmar-engine #90, which prices DEFEND by the melee
+blows the adjacent enemies' own menus would aim at the figure, and DODGE by
+the shots the menus of enemies with a missile weapon in hand would. Five of
+the 22 battles changed, in sixteen decisions between them, each in the one
+candidate named here:
+
+* skirmish on seeds 1 and 2 and standoff-mages on seed 2, twelve decisions:
+  a figure beside an archer carries DEFEND at 0.000 where it carried a score
+  for the bow swung as a club;
+* standoff on seed 1, three decisions: Blade's DEFEND counts the Caster's
+  swing alone (2.940, then 2.572) where it added a swing for the Bowman,
+  who has lost its bow and, bare-handed with no way into hand-to-hand, has
+  no strike on its menu. The score stays at its cap, 0.300;
+* skirmish-mages on seed 3, one decision: the Mage's DODGE, and the yielded
+  copy of it, score 0.000 with nobody to close on where they scored 0.300
+  against an Archer ten hexes off that is engaged, and so has only a One
+  Last Shot at the enemies beside it.
+
+No other candidate changed, no choice, no other event and no final state.
+The other 17 battles replay as they were recorded for #92.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
