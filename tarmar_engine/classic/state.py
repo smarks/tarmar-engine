@@ -1292,6 +1292,25 @@ class _MovementMixin:
             self.log.append(narrate_ready(attacker, attacker.ready_weapon))
 
     # ---- general disengage (option n, p.19) ----
+    def free_adjacent_hexes(self, figure: Figure) -> list[Hex]:
+        """The free, on-arena hexes beside ``figure``, in the arena's order.
+
+        The one test of "a free hex to step to" for a one-hex step out of
+        contact: the hexes a DISENGAGE (n) may step into
+        (:meth:`disengage_destinations`), the one the classic menu offers a
+        DISENGAGE for only when there is one (tarmar-engine #85), and where a
+        figure that breaks out of hand-to-hand slips to
+        (:meth:`attempt_hth_disengage`). Empty for a figure off the board.
+        """
+        if figure.position is None:
+            return []
+        held = set(self.occupied(exclude=figure))
+        return [
+            hex_position
+            for hex_position in self.arena.neighbors(figure.position)
+            if self.arena.contains(hex_position) and hex_position not in held
+        ]
+
     def disengage_destinations(self, figure: Figure) -> list[Hex]:
         """Adjacent hexes a disengaging figure may step into (p.19).
 
@@ -1307,12 +1326,7 @@ class _MovementMixin:
             or figure.position is None
         ):
             return []
-        held = set(self.occupied(exclude=figure))
-        free = [
-            hex_position
-            for hex_position in self.arena.neighbors(figure.position)
-            if self.arena.contains(hex_position) and hex_position not in held
-        ]
+        free = self.free_adjacent_hexes(figure)
         hth = [
             enemy.position
             for enemy in self.enemies_of(figure)
@@ -1637,15 +1651,7 @@ class _HthMixin:
             return False
         self._clear_hth(figure)
         figure.posture = Posture.STANDING
-        held = set(self.occupied(exclude=figure))
-        dest = next(
-            (
-                h
-                for h in self.arena.neighbors(figure.position)
-                if self.arena.contains(h) and h not in held
-            ),
-            None,
-        )
+        dest = next(iter(self.free_adjacent_hexes(figure)), None)
         if dest is not None:
             figure.position = dest
         self.log.append(narrate_hth_disengage(figure, True))

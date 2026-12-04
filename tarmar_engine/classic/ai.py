@@ -293,18 +293,6 @@ def _turn_in_place_facing(
     return facing if state.turn_in_place_fits(figure, facing) else None
 
 
-def _has_free_adjacent_hex(state: GameState, figure: Figure) -> bool:
-    """Whether a free (unoccupied, on-arena) hex adjoins ``figure`` — somewhere
-    a disengage could step into."""
-    if figure.position is None:
-        return False
-    held = set(state.occupied(exclude=figure))
-    return any(
-        state.arena.contains(hex_position) and hex_position not in held
-        for hex_position in state.arena.neighbors(figure.position)
-    )
-
-
 def _travel_facing(layout, figure: Figure, dest, target: Figure) -> int | None:
     """Facing to set when ``figure`` moves along a path ending on ``dest``.
 
@@ -416,9 +404,8 @@ def _rearm_or_close(state: GameState, figure: Figure, target: Figure) -> Plan:
                 ready=max(dropped_melee, key=_weapon_power).name,
                 target_uid=target.uid,
             )
-        if state.dropped_in_reach(figure, engaged=False) and _has_free_adjacent_hex(
-            state, figure
-        ):
+        missile_in_reach = state.dropped_in_reach(figure, engaged=False)
+        if missile_in_reach and state.free_adjacent_hexes(figure):
             # Only a missile weapon lies in reach — useless to pick up while
             # engaged. Disengage toward it (the step happens in the combat
             # phase), then ready it once free next turn.
@@ -635,11 +622,11 @@ def _disengage_step(state: GameState, figure: Figure) -> None:
     next turn. Among those it prefers the hex furthest from the foes engaging
     it. A boxed-in figure (no free step) keeps its held no-op.
     """
+    # Free hexes only, no grapple: the hexes the menu offered the DISENGAGE for.
+    free = state.free_adjacent_hexes(figure)
     destinations = [
-        dest
-        for dest in state.disengage_destinations(figure)
-        if state.figure_at(dest) is None
-    ]  # free hexes only, no grapple
+        dest for dest in state.disengage_destinations(figure) if dest in free
+    ]
     if not destinations:
         return
     layout = state.arena.layout

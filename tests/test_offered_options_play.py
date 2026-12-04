@@ -12,6 +12,8 @@ also change what the figure holds, played the moment it is chosen; whether a
 pick-up still finds its weapon after other figures act first is the game's
 business, not the menu's. A classic MOVE, HALF MOVE or CRAWL must move the
 figure, and the AI's own pick must be a row the menu offers (tarmar-engine #73).
+A DISENGAGE must step the figure in either profile, unless the board has filled
+every hex it could step to by the time it steps (tarmar-engine #85).
 """
 # pyright: reportArgumentType=false, reportOptionalMemberAccess=false
 # (classic figures are placed then used, as in the ported classic suites)
@@ -26,7 +28,7 @@ import pytest
 from hexarena.dice import Dice
 from hexarena.hex import Hex
 
-from tarmar_engine import engine, policy
+from tarmar_engine import engine, movement, policy
 from tarmar_engine.classic import policy as classic_policy
 from tarmar_engine.classic.arena import Arena
 from tarmar_engine.classic.data import NO_ARMOR, STAFF, WEAPONS, WeaponKind
@@ -40,7 +42,7 @@ from tarmar_engine.classic.options import (
 from tarmar_engine.classic.spells import SPELLS
 from tarmar_engine.classic.state import GameState
 from tarmar_engine.magic import MagicRules
-from tarmar_engine.policy import Decision
+from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.profile import TarmarProfile
 from tarmar_engine.state import BattleState, CombatantState, GroundWeapon
 
@@ -145,15 +147,40 @@ def _classic_board(seed: int) -> GameState:
     return game
 
 
-def _finish_classic_turn(game: GameState) -> None:
-    """The rest of the turn with every remaining figure on the AI."""
+def _finish_classic_selection(game: GameState) -> None:
+    """The rest of the selection with every remaining figure on the AI, and
+    the attacks declared: a DISENGAGE steps here."""
     while (figure := game.active_character()) is not None:
         classic_policy.enact(
             game, figure, classic_policy.choose_option(game, figure).chosen
         )
     classic_policy.declare_attacks(game)
+
+
+def _finish_classic_turn(game: GameState) -> None:
+    """The rest of the turn with every remaining figure on the AI."""
+    _finish_classic_selection(game)
     game.resolve_combat()
     game.end_turn()
+
+
+def _room_to_step(game: GameState, figure: Figure) -> bool:
+    """Whether a hex beside ``figure`` is on the field and held by no
+    conscious figure: somewhere a disengage may step (p.19; a fallen body is
+    ground to stand on, p.8). Stated from the rules, not read from the engine."""
+    layout = game.arena.layout
+    held = {
+        cell
+        for other in game.figures
+        if other is not figure
+        and other.position is not None
+        and not (other.is_dead or other.collapsed)
+        for cell in other.footprint(layout)
+    }
+    return any(
+        game.arena.contains(cell) and cell not in held
+        for cell in game.arena.neighbors(figure.position)
+    )
 
 
 def _classic_hand_problems(
@@ -207,6 +234,19 @@ def _rehearse_classic(game: GameState, figure: Figure, where: str) -> list[str]:
                 # A move row moves: one that would stand still is not offered
                 # (tarmar-engine #73).
                 problems.append(f"{where} {candidate.letter}: stood still")
+            if candidate.letter == Option.DISENGAGE.value:
+                # A DISENGAGE steps in the combat phase. One offered with no
+                # hex to step to stood still (tarmar-engine #85); one with a
+                # hex left when it steps must take it. A board filled since
+                # the choice is no fault of the menu's.
+                if not _room_to_step(game, figure):
+                    problems.append(f"{where} {candidate.letter}: nowhere to step")
+                _finish_classic_selection(trial)
+                if actor.position == position and _room_to_step(trial, actor):
+                    problems.append(f"{where} {candidate.letter}: stood still")
+                trial.resolve_combat()
+                trial.end_turn()
+                continue
             _finish_classic_turn(trial)
         except Exception as error:  # every failure is collected and asserted
             problems.append(f"{where} {candidate.letter}: {error!r}")
@@ -303,10 +343,11 @@ class _TarmarRehearsal:
         """The AI's choice under the same rules."""
         return policy.choose_option(state, combatant, self.magic)
 
-    def run_turn(self, state: BattleState, seed: int, choose) -> None:
-        engine.run_turn(
-            state, SeededStubRoller(seed), lambda _event: None, choose, self.profile
-        )
+    def run_turn(
+        self, state: BattleState, seed: int, choose, events: list | None = None
+    ) -> None:
+        emit = (lambda _event: None) if events is None else events.append
+        engine.run_turn(state, SeededStubRoller(seed), emit, choose, self.profile)
 
     def weapon_row_problem(
         self, state: BattleState, combatant: CombatantState, letter: str
@@ -349,13 +390,49 @@ class _TarmarRehearsal:
                 problem = self.weapon_row_problem(current, combatant, picked.letter)
                 if problem is not None:
                     problems.append(f"{where} {problem}")
-                return Decision(chosen=picked, candidates=decision.candidates)
+                return Decision(
+                    chosen=_as_a_player_picks(current, combatant, picked),
+                    candidates=decision.candidates,
+                )
 
+            events: list[dict] = []
             try:
-                self.run_turn(deepcopy(state), seed, choose)
+                self.run_turn(deepcopy(state), seed, choose, events)
             except Exception as error:  # every failure is collected and asserted
                 problems.append(f"{where} {letters}: {error!r}")
+            name = state.by_id(actor_id).name
+            if letters[:1] == ["n"] and _disengaged_nowhere(events, name):
+                # A DISENGAGE offered with no hex to step to gave up its
+                # attack and stood still (tarmar-engine #85).
+                problems.append(f"{where} n: stood still")
         return problems
+
+
+def _as_a_player_picks(
+    state: BattleState, combatant: CombatantState, picked: Candidate
+) -> Candidate:
+    """``picked`` as a player plays it. A DISENGAGE whose own step has no hex
+    (only hexes beside the enemy are clear) is offered for a player to pick
+    one of them (tarmar-engine #85), so the first, in sorted order, is named.
+    With no clear hex at all there is none to name: the row is played as it
+    is, and :func:`_disengaged_nowhere` reports it standing still."""
+    if picked.letter != "n" or movement.step_away(state, combatant, "n") is not None:
+        return picked
+    hexes_offered = sorted(movement.legal_destinations(state, combatant, "n"))
+    if not hexes_offered:
+        return picked
+    return replace(picked, destination=hexes_offered[0])
+
+
+def _disengaged_nowhere(events: list[dict], name: str) -> bool:
+    """Whether the turn's log says ``name``'s DISENGAGE (n) found no hex to
+    step to."""
+    return any(
+        event["event_type"] == "info"
+        and event["actor"] == name
+        and event["message"].endswith("has nowhere to disengage to")
+        for event in events
+    )
 
 
 @pytest.mark.parametrize("magic_name", sorted(TARMAR_MAGIC))
