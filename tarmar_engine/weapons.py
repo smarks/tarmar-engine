@@ -13,7 +13,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .state import CombatantState, WeaponState
+from . import hexes
+from .state import BattleState, CombatantState, GroundWeapon, WeaponState
 
 _DOUBLE_SHOT = re.compile(r"2 shots/turn if adjDEX (\d+)\+")
 _CYCLE_WORDS = {"every": 1, "every other": 2, "every 3rd": 3}
@@ -128,10 +129,91 @@ def throw_leaves_no_hand_weapon(combatant: CombatantState) -> bool:
     return (
         weapon.is_thrown
         and not weapon.is_missile
-        and not any(
-            spare.item_id and not spare.is_missile for spare in combatant.spare_weapons
-        )
+        and not carried_hand_weapons(combatant)
     )
+
+
+def carried_weapons(combatant: CombatantState) -> list[WeaponState]:
+    """The weapons the figure carries besides the one in hand.
+
+    action-options.md: "e | READY WEAPON | ... | Re-sling current, ready new
+    weapon". Every carried weapon, in the order carried; an empty entry is
+    no weapon. The one reading for the menu that offers e, the engine that
+    plays it, and :func:`carried_hand_weapons` (tarmar-engine #86).
+
+    Args:
+        combatant: The figure whose carried weapons are read.
+
+    Returns:
+        The carried weapons READY WEAPON may take up; which one it takes is
+        ``policy.best_weapon``'s pick.
+    """
+    return [spare for spare in combatant.spare_weapons if spare.item_id]
+
+
+def carried_hand_weapons(combatant: CombatantState) -> list[WeaponState]:
+    """The hand weapons the figure carries besides the one in hand.
+
+    action-options.md: "m | CHANGE WEAPON | ... | Drop current, ready new
+    non-missile". Every carried weapon (:func:`carried_weapons`) that is no
+    missile weapon, in the order carried. The one reading for the menu that
+    offers m, the engine that plays it, and
+    :func:`throw_leaves_no_hand_weapon` (tarmar-engine #86).
+
+    Args:
+        combatant: The figure whose carried weapons are read.
+
+    Returns:
+        The carried weapons CHANGE WEAPON may take up; which one it takes is
+        ``policy.best_weapon``'s pick.
+    """
+    return [spare for spare in carried_weapons(combatant) if not spare.is_missile]
+
+
+def ground_weapons_in_reach(
+    state: BattleState, combatant: CombatantState
+) -> list[GroundWeapon]:
+    """The weapons lying in the figure's hex or one next to it.
+
+    action-options.md: "q | PICK UP WEAPON | Still | Drop yours, grab from
+    hex/adjacent". The one reading for the menu that offers q and the
+    engine that plays it (tarmar-engine #86).
+
+    Args:
+        state: The board, whose ``ground_weapons`` are read.
+        combatant: The figure reaching for them.
+
+    Returns:
+        Each weapon within reach where it lies, in the order they fell.
+    """
+    return [
+        lying
+        for lying in state.ground_weapons
+        if hexes.distance(lying.position, combatant.position) <= 1
+    ]
+
+
+def dagger_to_draw(combatant: CombatantState) -> WeaponState | None:
+    """The dagger DRAW DAGGER (u) would ready, or ``None`` with none to draw.
+
+    action-options.md's Hand-to-Hand Combat table: "u | DRAW DAGGER | Roll
+    3d6 ≤ DEX to ready dagger". A dagger only (``WeaponState.hth_usable``):
+    no other weapon is drawn in hand-to-hand, and none is picked up there. A
+    figure with hands (no beast) whose hand holds no dagger already may draw
+    the first dagger it carries; whatever its hand holds falls to its hex
+    when the draw succeeds. The one reading for the hand-to-hand menu, a held
+    figure's menu, the AI that scores the draw and the engine that plays it
+    (tarmar-engine #86).
+
+    Args:
+        combatant: The figure whose hand and carried weapons are read.
+
+    Returns:
+        The dagger the draw would ready, or ``None``.
+    """
+    if combatant.is_beast or combatant.weapon.hth_usable:
+        return None
+    return next((spare for spare in combatant.spare_weapons if spare.hth_usable), None)
 
 
 def has_melee_weapon(combatant: CombatantState) -> bool:

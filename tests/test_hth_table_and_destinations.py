@@ -14,7 +14,15 @@ from pathlib import Path
 from unittest import TestCase
 
 import tarmar_engine
-from tarmar_engine import actions, combat_math, engine, hexes, movement, policy
+from tarmar_engine import (
+    actions,
+    combat_math,
+    engine,
+    hexes,
+    movement,
+    policy,
+    weapons,
+)
 from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.state import BattleState, GroundWeapon, WeaponState
 
@@ -834,10 +842,11 @@ class HthBreakAwayTest(TestCase):
         knife_and_slung_sword = held_pair({**knife, "spare_weapons": [sword]}, bare)
         self.assertEqual(chosen_by(knife_and_slung_sword), (False, "t"))
         # Nor is any blade usable in close, however heavy: slung behind an
-        # empty hand it can be drawn where the figure stands (DRAW DAGGER).
+        # empty hand it can be drawn where the figure stands (DRAW DAGGER),
+        # and the AI draws it (tarmar-engine #86).
         heavy_knife = replace(DAGGER, name="Heavy Knife", damage="3d6")
         slung_knife = held_pair({**bare, "spare_weapons": [heavy_knife]}, bare)
-        self.assertEqual(chosen_by(slung_knife), (False, "t"))
+        self.assertEqual(chosen_by(slung_knife), (False, "u"))
 
     def test_a_dagger_in_hand_with_a_sword_slung_does_not_dance(self):
         """tarmar-engine #64 review: the AI never readies a slung weapon
@@ -1460,6 +1469,204 @@ class HthBreakAwayTest(TestCase):
         before = state.to_dict()
         policy.choose_option(state, state.by_id(1))
         self.assertEqual(state.to_dict(), before)
+
+
+class DrawDaggerInHandToHandTest(TestCase):
+    """tarmar-engine #86 — action-options.md's Hand-to-Hand Combat table: "u |
+    DRAW DAGGER | Roll 3d6 ≤ DEX to ready dagger". A figure held in close with
+    a dagger carried and none in hand may draw it, and the AI weighs the draw
+    by the fight in close it opens, as it weighs breaking away. A dagger
+    only: nothing else is drawn or picked up in hand-to-hand."""
+
+    BARE = {"weapon": WeaponState()}
+
+    def test_the_page_names_the_draw(self):
+        self.assertIn(
+            "| u      | DRAW DAGGER | Roll 3d6 ≤ DEX to ready dagger           |",
+            OPTIONS_PAGE,
+        )
+
+    def test_one_reading_of_the_dagger_to_draw(self):
+        sword = make_combatant().weapon
+        cases = (
+            (
+                "empty hand, dagger carried",
+                {**self.BARE, "spare_weapons": [DAGGER]},
+                True,
+            ),
+            ("sword in hand, dagger carried", {"spare_weapons": [DAGGER]}, True),
+            (
+                "dagger in hand, dagger carried",
+                {"weapon": DAGGER, "spare_weapons": [DAGGER]},
+                False,
+            ),
+            (
+                "empty hand, sword carried",
+                {**self.BARE, "spare_weapons": [sword]},
+                False,
+            ),
+            ("empty hand, nothing carried", self.BARE, False),
+            (
+                "a beast",
+                {**self.BARE, "is_beast": True, "spare_weapons": [DAGGER]},
+                False,
+            ),
+        )
+        for label, figure, draws in cases:
+            with self.subTest(label):
+                state = held_pair(figure, self.BARE)
+                held = state.by_id(1)
+                self.assertEqual(weapons.dagger_to_draw(held) is not None, draws)
+                if not held.is_beast:
+                    # The hand-to-hand menu offers it exactly then.
+                    self.assertEqual("u" in letters(state, 1), draws)
+                    # So does a held figure's.
+                    held.hth_with, state.by_id(2).hth_with = [], []
+                    held.grappled_by, state.by_id(2).grappling = 2, 1
+                    self.assertEqual("u" in letters(state, 1), draws)
+
+    def test_the_engine_refuses_what_the_menu_does_not_offer(self):
+        state = held_pair({"weapon": DAGGER, "spare_weapons": [DAGGER]}, self.BARE)
+        held = state.by_id(1)
+        events = []
+        runner_for(state, [], events).draw_dagger(held)
+        self.assertIn(
+            "has no dagger to draw", events_of_type(events, "info")[0]["message"]
+        )
+        self.assertEqual(held.spare_weapons, [DAGGER])
+
+    def test_a_failed_draw_leaves_the_hand_and_the_dagger(self):
+        state = held_pair({"spare_weapons": [DAGGER]}, self.BARE)
+        held = state.by_id(1)
+        sword = held.weapon
+        events = []
+        runner_for(state, [[6, 6, 6]], events).draw_dagger(held)
+        self.assertEqual(held.weapon, sword)
+        self.assertEqual(held.spare_weapons, [DAGGER])
+        self.assertEqual(state.ground_weapons, [])
+        self.assertIn("fails to draw", events_of_type(events, "info")[0]["message"])
+
+    def test_an_empty_hand_draws_its_dagger_and_shows_the_working(self):
+        # Two bare-handed figures in close; one carries a dagger. P(3d6 ≤ 12)
+        # = 160/216; drawn in 1 + 0.259 / 0.741 = 1.350 turns, then 1.872 a
+        # turn against 1.100 bare-handed: the partner falls in 1.350 + 40 /
+        # 1.872 = 22.718 turns, against 36.364 striking bare-handed.
+        state = held_pair({**self.BARE, "spare_weapons": [DAGGER]}, self.BARE)
+        decision = policy.choose_option(state, state.by_id(1))
+        self.assertEqual(decision.chosen.letter, "u")
+        self.assertEqual(scores(decision), {"t": 1.1, "u": 1.761, "v": 0.0})
+        self.assertEqual(
+            decision.chosen.rationale,
+            "Draw the Dagger: 3d6 ≤ DEX 12 — P(draw) 0.741, drawn in an expected "
+            "1 + (1 - 0.741) / 0.741 = 1.350 turns, struck 1.100 a turn in close "
+            "until then. Then the Dagger strikes Partner for 1.872 a turn, where "
+            "bare hands strike for 1.100. So Partner (40 Fatigue) falls in 22.718 "
+            "turns and Figure (40 Fatigue) falls in 36.364 turns: 40 damage over "
+            "22.718 turns = 1.761 a turn. Striking bare-handed deals 40 in 36.364 "
+            "turns, no more, so the rate stands: 1.761",
+        )
+
+    def test_the_roll_takes_the_band_and_an_owed_off_balance(self):
+        # Off-balance comes off this turn's roll alone, as the engine rolls it.
+        state = held_pair(
+            {**self.BARE, "spare_weapons": [DAGGER], "off_balance": True}, self.BARE
+        )
+        rationale = scores_rationale(policy.choose_option(state, state.by_id(1)), "u")
+        self.assertIn(
+            "3d6 ≤ DEX 10 — P(draw) 0.500, 0.741 on later turns at DEX 12, the "
+            "off-balance spent",
+            rationale,
+        )
+
+    def test_a_dagger_no_better_than_fists_stays_sheathed(self):
+        blunt = replace(DAGGER, name="Blunt Knife", damage="1d6-5")
+        state = held_pair({**self.BARE, "spare_weapons": [blunt]}, self.BARE)
+        decision = policy.choose_option(state, state.by_id(1))
+        self.assertEqual(decision.chosen.letter, "t")
+        self.assertLess(scores(decision)["u"], scores(decision)["t"])
+
+    def test_the_archer_draws_rather_than_punch(self):
+        """The #38 board's archer, held by the swordsman, its bow useless in
+        close: with a dagger carried it draws it."""
+        state = fighter_and_archer(fighter_dexterity=10)
+        archer = state.by_id(2)
+        archer.spare_weapons = [replace(DAGGER)]
+        decision = policy.choose_option(state, archer)
+        self.assertEqual(decision.chosen.letter, "u")
+        self.assertGreater(decision.chosen.score, scores(decision)["t"])
+
+    def test_no_bare_handed_strike_with_a_dagger_carried_over_whole_fights(self):
+        """Over :data:`SEEDED_FIGHTS` whole fights on the #38 board, the AI on
+        both sides and the archer carrying a dagger, no figure strikes
+        bare-handed in close with a dagger it could draw (373 at DEX 10
+        before tarmar-engine #86, every one the archer's)."""
+        strikes = draws = 0
+        for seed in range(SEEDED_FIGHTS):
+            state = fighter_and_archer(fighter_dexterity=10)
+            state.by_id(2).spare_weapons = [replace(DAGGER)]
+            first, second = state.by_id(1), state.by_id(2)
+            roller = SeededStubRoller(seed)
+
+            def choose(board, actor):
+                nonlocal strikes, draws
+                decision = policy.choose_option(board, actor)
+                letter = decision.chosen.letter
+                drawable = weapons.dagger_to_draw(actor) is not None
+                strikes += actor.hth_with != [] and letter == "t" and drawable
+                draws += letter == "u"
+                return decision
+
+            turns = 0
+            while first.active and second.active and turns < SEEDED_FIGHT_TURNS:
+                turns += 1
+                engine.run_turn(state, roller, lambda _event: None, choose)
+        self.assertEqual(strikes, 0)
+        self.assertGreater(draws, 0)
+
+
+class OneReadingOfWhatAHandMayTakeUpTest(TestCase):
+    """tarmar-engine #86's sweep: the menu and the engine read one answer to
+    what CHANGE WEAPON (m) and PICK UP WEAPON (q) may take up."""
+
+    def test_ready_weapon_chooses_among_the_carried_weapons(self):
+        # An empty entry among the spares is no weapon, on the menu and in
+        # the engine alike: both read weapons.carried_weapons.
+        sword = make_combatant().weapon
+        figure = make_combatant(
+            1, q=-5, r=0, weapon=WeaponState(), spare_weapons=[WeaponState(), sword]
+        )
+        state = BattleState(
+            arena_radius=8, combatants=[figure, make_combatant(2, q=5, r=0)]
+        )
+        self.assertEqual(weapons.carried_weapons(figure), [sword])
+        offered = next(
+            candidate
+            for candidate in policy.choose_option(state, figure).candidates
+            if candidate.letter == "e"
+        )
+        self.assertIn(f"the {sword.name}", offered.rationale)
+        events = []
+        runner_for(state, [], events).ready_weapon(figure)
+        self.assertEqual(figure.weapon, sword)
+        self.assertEqual(figure.spare_weapons, [WeaponState()])
+
+    def test_change_weapon_chooses_among_the_carried_hand_weapons(self):
+        sword = make_combatant().weapon
+        figure = make_combatant(
+            weapon=WeaponState(), spare_weapons=[SMALL_BOW, sword, WeaponState()]
+        )
+        self.assertEqual(weapons.carried_hand_weapons(figure), [sword])
+        self.assertFalse(weapons.throw_leaves_no_hand_weapon(figure))
+
+    def test_pick_up_reaches_the_hex_and_its_neighbours(self):
+        state = duel_state()
+        figure = state.by_id(1)
+        near = GroundWeapon(q=-1, r=0, weapon=DAGGER)
+        far = GroundWeapon(q=-2, r=0, weapon=SMALL_BOW)
+        state.ground_weapons = [near, far]
+        self.assertEqual(weapons.ground_weapons_in_reach(state, figure), [near])
+        self.assertEqual(policy.weapons_in_reach(state, figure), [DAGGER])
+        self.assertEqual(runner_for(state).weapons_in_reach(figure), [near])
 
 
 class MenuPlayTest(TestCase):
