@@ -92,7 +92,8 @@ class TarmarReactions(InjuryReactions):
         return worst_penalty
 
     def survival_save_target(self, combatant: CombatantState) -> int:
-        """The save rolls 3d6 at or under CON."""
+        """The save rolls :data:`tarmar_engine.engine.SURVIVAL_SAVE_DICE` at
+        or under CON."""
         return combatant.constitution
 
     def injury_penalty(self, combatant: CombatantState) -> int:

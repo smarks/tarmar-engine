@@ -9,6 +9,7 @@ battle through the real ``Roller`` lives in ``test_services``.
 import random
 from dataclasses import dataclass
 from unittest import TestCase
+from unittest.mock import patch
 
 from tarmar_engine import combat_math, engine, policy
 from tarmar_engine.state import BattleState, WeaponState
@@ -452,6 +453,21 @@ class UnconsciousnessAndDeathTest(TestCase):
         runner.survival_saves()
         self.assertTrue(defender.alive)
         self.assertIn("clings to life", events_of_type(events, "info")[0]["message"])
+
+    def test_the_save_rolls_the_survival_save_dice(self):
+        # tarmar-studio #168: the save throws the one constant the studio's
+        # sheet and prompt read, not dice written inline.
+        state = duel_state()
+        defender = state.by_id(2)
+        defender.fatigue = -25
+        defender.conscious = False
+        events = []
+        with patch.object(engine, "SURVIVAL_SAVE_DICE", "4d6"):
+            runner = engine.TurnRunner(state, ScriptedRoller(), events.append)
+            runner.survival_saves()
+        save = events_of_type(events, "roll")[0]
+        self.assertEqual(save["payload"]["purpose"], "survival")
+        self.assertEqual(save["payload"]["specification"], "4d6")
 
     def test_save_past_negative_max_is_penalized(self):
         state = duel_state()

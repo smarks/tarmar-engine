@@ -70,6 +70,16 @@ class TurnSequenceDriftGuard(TestCase):
         self.assertNotIn("Winner chooses", markdown)
 
 
+class SurvivalSaveDriftGuard(TestCase):
+    def test_survival_save_dice_match_injury_thresholds_death_md(self):
+        # tarmar-studio #168: the engine's one constant for the save's dice
+        # is the dice the injury table's row names.
+        markdown = (RULES / "characters" / "injury-thresholds-death.md").read_text()
+        self.assertIn(
+            f"Survival save each turn ({engine.SURVIVAL_SAVE_DICE} ≤ CON)", markdown
+        )
+
+
 class ActionOptionsDriftGuard(TestCase):
     def _lettered_options(self, heading: str) -> dict[str, str]:
         markdown = (COMBAT / "action-options.md").read_text()
