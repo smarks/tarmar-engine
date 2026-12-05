@@ -114,6 +114,11 @@ from .state import (
 #: The dice every casting roll throws, a catalog spell's and a working's
 #: alike (casting-spells.md: "3d6 ≤ INT or WIS").
 CASTING_DICE = "3d6"
+#: The dice a survival save throws, at or under CON
+#: (injury-thresholds-death.md: "Survival save each turn (3d6 ≤ CON)").
+#: :meth:`TurnRunner.survival_saves` rolls them, and tarmar-studio's sheet,
+#: help and Games Master prompt read them from here (tarmar-studio #168).
+SURVIVAL_SAVE_DICE = "3d6"
 #: Who settles a severe critical's bleeding, as its status line says: the
 #: engine marks it and does not tick it (tarmar-studio #198 named the Game
 #: Master here, where the line said "GM-adjudicated").
@@ -858,7 +863,8 @@ class TurnRunner:
         )
 
     def survival_saves(self) -> None:
-        """3d6 ≤ CON for every combatant deep below zero; failure is death.
+        """:data:`SURVIVAL_SAVE_DICE` ≤ CON for every combatant deep below
+        zero; failure is death.
 
         Threshold arithmetic is the reactions seam's call
         (``profile.reactions`` — tarmar-studio's
@@ -876,7 +882,7 @@ class TurnRunner:
                 continue
             save_target = self.profile.reactions.survival_save_target(combatant)
             record, sequence = self.roll(
-                "3d6",
+                SURVIVAL_SAVE_DICE,
                 purpose="survival",
                 actor=combatant.name,
                 modifier=worst_penalty,
