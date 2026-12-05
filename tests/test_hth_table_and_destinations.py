@@ -913,6 +913,7 @@ class HthBreakAwayTest(TestCase):
                 )
                 forecast = break_away_forecast(state)
                 self.assertEqual(forecast.strike_in_close, 0.316)
+                self.assertEqual(forecast.weapon_blow_once_free, blow)
                 self.assertEqual(forecast.better_weapon_to_free, better)
                 self.assertEqual(forecast.stalls_in_close, better)
                 # The blow weighed is next turn's, as the strike is: the
@@ -935,28 +936,185 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(scores(decision), {"t": 0.0, "v": 0.0})
         self.assertEqual(decision.chosen.letter, "t")
 
-    def test_a_crossbow_held_in_close_breaks_away_and_a_bow_stays(self):
+    def test_a_crossbow_held_in_close_breaks_away_and_so_does_a_bow(self):
         """tarmar-engine #64 review: in plate, held by an archer in plate, a
         crossbowman punched for 34 turns a fight where it used to break away
         and shoot in 20, because the bound left every missile weapon out.
         Even at one shot in three turns a crossbow forecasts many times its
         holder's strike through plate, so it is worth getting free for, and
-        the bound sends it rolling; a bow's shot does not, and its holder
-        stays where its forecast says."""
+        the bound sends it rolling. A bow's shot does not, and until
+        tarmar-engine #89 its holder stayed and punched; it leaves now on
+        the other ground, that it gives up nothing by parting."""
         archer = {**PLATE, "weapon": SMALL_BOW}
-        for weapon, better, chosen in (
-            (LIGHT_CROSSBOW, True, "v"),
-            (SMALL_BOW, False, "t"),
-        ):
+        for weapon, better in ((LIGHT_CROSSBOW, True), (SMALL_BOW, False)):
             with self.subTest(weapon=weapon.name):
                 state = held_pair({**PLATE, "weapon": weapon, "dexterity": 10}, archer)
                 forecast = break_away_forecast(state)
                 self.assertGreater(forecast.fight_turns_in_close, 1000)
                 self.assertLess(forecast.forecast_score, forecast.strike_in_close)
                 self.assertEqual(forecast.better_weapon_to_free, better)
-                self.assertEqual(forecast.stalls_in_close, better)
+                self.assertTrue(forecast.gives_up_nothing_by_parting)
+                self.assertTrue(forecast.stalls_in_close)
+                decision = policy.choose_option(state, state.by_id(1))
+                self.assertEqual(decision.chosen.letter, "v")
+                self.assertEqual(
+                    "worth twice its strike" in decision.chosen.rationale, better
+                )
+
+    def test_an_archer_in_plate_leaves_fists_that_cannot_get_through(self):
+        """tarmar-engine #89: an archer in plate held by a faster unarmed
+        partner in plate. Bare hands (1d6-2) get through five stops on no
+        ordinary hit, so each side's strike is a natural 20's extra roll and
+        the fight in close would last thousands of turns. The bow forecasts
+        less than twice that strike, so the archer stayed and punched: over
+        30 seeded fights of 150 turns it struck bare-handed, bow in hand,
+        for all 150 turns of one. It gives up nothing by parting: rolling
+        costs it no blow that lands, and its partner, unarmed, has nothing
+        for it once free but the strike it has in close. So a bow that can
+        hurt at all is worth getting free for, and it breaks away."""
+        brawler = {**PLATE, "weapon": WeaponState(), "movement_modifier": 1}
+
+        def build():
+            return held_pair({**PLATE, "weapon": SMALL_BOW, "dexterity": 13}, brawler)
+
+        state = build()
+        archer, partner = state.by_id(1), state.by_id(2)
+        forecast = break_away_forecast(state)
+        self.assertEqual(forecast.strike_in_close, 0.017)
+        self.assertFalse(forecast.strike_gets_through)
+        self.assertEqual(forecast.weapon_blow_once_free, 0.004)
+        self.assertFalse(forecast.better_weapon_to_free)
+        self.assertGreater(forecast.fight_turns_in_close, 2000)
+        self.assertEqual(forecast.forecast_score, 0.0)
+        # The partner may take it back in close, for the blow it has there.
+        self.assertTrue(forecast.resumes)
+        self.assertEqual(
+            forecast.partner_resuming_blows, forecast.partner_blows_in_close
+        )
+        self.assertTrue(forecast.free_blows_no_more_than_in_close)
+        self.assertTrue(forecast.gives_up_nothing_by_parting)
+        self.assertTrue(forecast.weapon_worth_getting_free_for)
+        self.assertTrue(forecast.stalls_in_close)
+        decision = policy.choose_option(state, archer)
+        self.assertEqual(decision.chosen.letter, "v")
+        self.assertEqual(
+            decision.chosen.score,
+            policy.round_score(forecast.strike_in_close + policy.BREAK_AWAY_STALL_EDGE),
+        )
+        self.assertIn(
+            "But the fight in close would last 2352.941 turns, past 40, and "
+            "Figure gives up nothing by parting (no ordinary hit of its strike "
+            "gets through Partner's armour, and no partner has more for it "
+            "once free than in close) and has a weapon that can hurt (0.004 a "
+            "turn), so breaking away is put just above its strike: 0.017 + "
+            "0.050 = 0.067",
+            decision.chosen.rationale,
+        )
+        # The partner has no weapon to bring, and strikes.
+        self.assertFalse(break_away_forecast(state, 2).weapon_worth_getting_free_for)
+        self.assertEqual(policy.choose_option(state, partner).chosen.letter, "t")
+        longest_run, _most_turns = armed_strike_runs(build, 30, 150)
+        self.assertLess(longest_run, policy.BREAK_AWAY_STALL_TURNS)
+
+    def test_a_strike_that_gets_through_is_not_left_for_a_weak_bow(self):
+        """The same archer against partners its fists do hurt. One in light
+        armour, which bare hands get through on a five or a six: 0.347 a
+        turn, 115 turns to fell it, past the bound, and the bow is not twice
+        that. A strong archer (STR 15, 1d6) against plate, which a six gets
+        through. Rolling would cost each the blows it lands meanwhile, so
+        each is left to its forecast, and strikes."""
+        archer = {**PLATE, "weapon": SMALL_BOW, "dexterity": 13}
+        brawler = {"weapon": WeaponState(), "movement_modifier": 1}
+        light = {"armour_tier": "Light", "stops": 2}
+        for name, figure, partner in (
+            ("light armour", archer, {**light, **brawler}),
+            ("strong archer", {**archer, "strength": 15}, {**PLATE, **brawler}),
+        ):
+            with self.subTest(name):
+                state = held_pair(figure, partner)
+                forecast = break_away_forecast(state)
+                self.assertGreater(
+                    forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS
+                )
+                self.assertGreater(forecast.weapon_blow_once_free, 0)
+                self.assertTrue(forecast.strike_gets_through)
+                self.assertTrue(forecast.free_blows_no_more_than_in_close)
+                self.assertFalse(forecast.gives_up_nothing_by_parting)
+                self.assertFalse(forecast.stalls_in_close)
+                decision = policy.choose_option(state, state.by_id(1))
+                self.assertEqual(decision.chosen.letter, "t")
+
+    def test_a_partner_whose_weapon_parting_frees_is_not_left(self):
+        """The same archer held by a swordsman in plate, or by a crossbowman
+        in plate. Its fists do as little, but hand-to-hand keeps the sword
+        and the crossbow from it: free, the partner's own menu swings or
+        looses for many times its blow in close. So the archer stays, and it
+        is the partner that breaks away. A knife fighter's dagger does no
+        more out of close than in it, and an archer's bow less than its
+        fists, so those partners are left."""
+        archer = {**PLATE, "weapon": SMALL_BOW, "dexterity": 13}
+        for name, weapon, freed_play, shelters, chosen in (
+            ("sword", make_combatant().weapon, "ATTACK", True, "t"),
+            ("crossbow", LIGHT_CROSSBOW, "ONE LAST SHOT", True, "t"),
+            ("dagger", DAGGER, "DISENGAGE", False, "v"),
+            ("bow", SMALL_BOW, "DISENGAGE", False, "v"),
+        ):
+            with self.subTest(name):
+                state = held_pair(
+                    archer, {**PLATE, "weapon": weapon, "movement_modifier": 1}
+                )
+                forecast = break_away_forecast(state)
+                self.assertFalse(forecast.strike_gets_through)
+                self.assertFalse(forecast.better_weapon_to_free)
+                later = forecast.partner_later_plays[0]
+                self.assertEqual(later.option, freed_play)
+                self.assertEqual(
+                    later.damage > forecast.partner_blows_in_close[0], shelters
+                )
+                self.assertEqual(
+                    forecast.free_blows_no_more_than_in_close, not shelters
+                )
+                self.assertEqual(forecast.stalls_in_close, not shelters)
                 decision = policy.choose_option(state, state.by_id(1))
                 self.assertEqual(decision.chosen.letter, chosen)
+
+    def test_every_partner_is_asked_what_parting_frees(self):
+        """Two partners in close with the archer in plate, the first
+        unarmed. A second unarmed partner frees nothing on it either, and it
+        leaves; a second with a sword does, and it stays."""
+        for weapon, shelters in ((WeaponState(), False), (GREATSWORD, True)):
+            with self.subTest(weapon=weapon.name or "bare hands"):
+                state = held_pair(
+                    {**PLATE, "weapon": SMALL_BOW, "dexterity": 13},
+                    {**PLATE, "weapon": WeaponState(), "team": "theirs"},
+                )
+                second = make_combatant(
+                    3, name="Second", q=0, r=1, facing=4, team="theirs", **PLATE
+                )
+                second.weapon = weapon
+                state.combatants.append(second)
+                state.by_id(1).hth_with.append(3)
+                second.hth_with.append(1)
+                forecast = break_away_forecast(state)
+                self.assertEqual(forecast.partners, ("Partner", "Second"))
+                self.assertEqual(
+                    forecast.free_blows_no_more_than_in_close, not shelters
+                )
+                self.assertEqual(forecast.stalls_in_close, not shelters)
+
+    def test_an_ordinary_hit_gets_through_when_one_roll_can_pass_the_stops(self):
+        # 1d6-2 tops out at 4: nothing through 5 stops, a 4 through 3.
+        for stops, through in ((5, False), (4, False), (3, True)):
+            with self.subTest(stops=stops):
+                forecast = policy.Forecast(
+                    hit_chance=0.35,
+                    damage_expression="1d6-2",
+                    armour_stops=stops,
+                    expected_damage=0.049,
+                )
+                self.assertEqual(
+                    policy._an_ordinary_hit_gets_through(forecast), through
+                )
 
     def test_a_crossbow_is_weighed_at_the_rate_it_keeps_up(self):
         """A crossbowman in plate held by a faster knife fighter in light

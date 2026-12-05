@@ -153,7 +153,10 @@ BREAK_AWAY_STALL_TURNS = 40
 # fists do in that time, and their holders are left to the forecast, which
 # has the shots of an archer an armed partner closes on right (archers sent
 # rolling by the bound lost 16 fights in 100 more). The factor draws that
-# line by what the weapon does, not by its kind.
+# line by what the weapon does, not by its kind. It is asked of a figure that
+# gives something up by rolling. One that gives up nothing is asked for less:
+# any weapon that can hurt (tarmar-engine #89,
+# _BreakAwayForecast.gives_up_nothing_by_parting).
 BREAK_AWAY_BETTER_WEAPON_FACTOR = 2.0
 # What a break away from a fight in close past that bound scores above the
 # figure's strike there: enough to be chosen over it, and no claim that the
@@ -1922,18 +1925,17 @@ def _roll_dexterities(actor: CombatantState) -> tuple[int, int]:
     return actor.dexterity - injury - off_balance, actor.dexterity - injury
 
 
-def _has_a_better_weapon_to_free(
-    state: BattleState,
-    actor: CombatantState,
-    partner: CombatantState,
-    strike_in_close: float,
-) -> bool:
-    """Has the figure a weapon worth getting out of hand-to-hand for: one
-    whose blows at ``partner`` forecast, a turn, at least
-    :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` times ``strike_in_close``, and
-    something at all? A hand weapon swings every turn; a missile weapon is
-    taken at the rate it keeps up (:func:`_missile_damage`), so a crossbow
-    loaded every third turn counts a third of its shot.
+def _blow_of_a_weapon_to_free(
+    state: BattleState, actor: CombatantState, partner: CombatantState
+) -> float:
+    """What the best weapon hand-to-hand keeps from the figure forecasts at
+    ``partner``, a turn, once it is free: 0 with no such weapon, or none that
+    can hurt. A hand weapon swings every turn; a missile weapon is taken at
+    the rate it keeps up (:func:`_missile_damage`), so a crossbow loaded
+    every third turn counts a third of its shot. What makes the weapon worth
+    getting free for is the forecast's to say
+    (:attr:`_BreakAwayForecast.better_weapon_to_free`,
+    :attr:`_BreakAwayForecast.gives_up_nothing_by_parting`).
 
     The weapon in hand counts unless it is the dagger the figure strikes
     with in close. One carried, or lying in reach (:func:`weapons_in_reach`),
@@ -1949,6 +1951,7 @@ def _has_a_better_weapon_to_free(
     within_grasp = (
         (*actor.spare_weapons, *weapons_in_reach(state, actor)) if rearms else ()
     )
+    best = 0.0
     for weapon in (in_hand, *within_grasp):
         if not weapon.item_id or weapon.hth_usable:
             continue
@@ -1958,9 +1961,21 @@ def _has_a_better_weapon_to_free(
         )[0].score
         if weapon.is_missile:
             _volley, blow = _missile_damage(weapon, actor.dexterity, blow)
-        if blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * strike_in_close:
-            return True
-    return False
+        best = max(best, blow)
+    return best
+
+
+def _an_ordinary_hit_gets_through(forecast: Forecast) -> bool:
+    """Does a hit that is no natural 20 deal the forecast attack's target
+    anything: can one roll of its damage dice exceed the armour stops? When
+    none can, the attack's whole expected damage is the natural 20's extra
+    roll (:func:`.combat_math.expected_landed_damage`): bare hands through
+    plate, of which hand-to-hand-and-grappling.md says "against Heavy
+    armour's stops, most of them do nothing"."""
+    return (
+        combat_math.expected_damage(forecast.damage_expression, forecast.armour_stops)
+        > 0
+    )
 
 
 def _board_once_parted(
@@ -2263,9 +2278,12 @@ class _BreakAwayForecast(_FightForecast):
     play_before_resuming: float
     free_turns_before_resuming: int
     partner_resuming_blows: tuple[float, ...]
-    #: Has the figure a weapon worth getting out of hand-to-hand for
-    #: (:func:`_has_a_better_weapon_to_free`)?
-    better_weapon_to_free: bool
+    #: What the best weapon hand-to-hand keeps from the figure forecasts at
+    #: its partner, a turn (:func:`_blow_of_a_weapon_to_free`): 0 with none.
+    weapon_blow_once_free: float
+    #: Does an ordinary hit of the figure's strike in close get through its
+    #: partner's armour (:func:`_an_ordinary_hit_gets_through`)?
+    strike_gets_through: bool
 
     @property
     def turns_to_get_free(self) -> float:
@@ -2394,13 +2412,62 @@ class _BreakAwayForecast(_FightForecast):
         return self.turns_until_felled > self.turns_to_get_free
 
     @property
+    def better_weapon_to_free(self) -> bool:
+        """Has the figure a weapon whose blows forecast, a turn, at least
+        :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` times its strike in close,
+        and something at all?"""
+        blow = self.weapon_blow_once_free
+        return (
+            blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * self.strike_in_close
+        )
+
+    @property
+    def free_blows_no_more_than_in_close(self) -> bool:
+        """Has no partner a blow for the figure once it is free that is more
+        than its blow in close: none of its menu's plays on the first free
+        turn or after, nor its strike as hand-to-hand resumes? A partner
+        whose weapon hand-to-hand keeps from it, a sword or a loaded
+        crossbow, has one; an unarmed partner, or one whose dagger does no
+        more out of close than in it, has none."""
+        resuming = self.partner_resuming_blows or (0.0,) * len(self.partners)
+        return all(
+            max(first.damage, later.damage, resumed) <= in_close
+            for first, later, resumed, in_close in zip(
+                self.partner_first_plays,
+                self.partner_later_plays,
+                resuming,
+                self.partner_blows_in_close,
+                strict=True,
+            )
+        )
+
+    @property
+    def gives_up_nothing_by_parting(self) -> bool:
+        """Does the figure leave nothing behind in close (tarmar-engine #89)?
+        Its strike there gets through its partner's armour on no ordinary
+        hit, so the turns it spends rolling cost it only a natural 20's
+        chances; and no partner has more for it once it is free than in
+        close, so hand-to-hand shelters it from nothing."""
+        return not self.strike_gets_through and self.free_blows_no_more_than_in_close
+
+    @property
+    def weapon_worth_getting_free_for(self) -> bool:
+        """Has the figure a weapon worth leaving a fight that stalls in close
+        for? One clearly better than its strike there
+        (:attr:`better_weapon_to_free`); or, where parting costs it nothing
+        (:attr:`gives_up_nothing_by_parting`), any that can hurt."""
+        return self.better_weapon_to_free or (
+            self.weapon_blow_once_free > 0 and self.gives_up_nothing_by_parting
+        )
+
+    @property
     def stalls_in_close(self) -> bool:
         """Is the fight in close one to leave whatever the forecast makes of
         the fight free? It would last past :data:`BREAK_AWAY_STALL_TURNS`
-        (or for ever), the figure has a weapon worth getting free for, and
-        it lives to get free."""
+        (or for ever), the figure has a weapon worth getting free for
+        (:attr:`weapon_worth_getting_free_for`), and it lives to get free."""
         return (
-            self.better_weapon_to_free
+            self.weapon_worth_getting_free_for
             and self.lives_to_get_free
             and self.fight_turns_in_close > BREAK_AWAY_STALL_TURNS
         )
@@ -2471,12 +2538,24 @@ class _BreakAwayForecast(_FightForecast):
             if math.isinf(self.fight_turns_in_close)
             else f"would last {score_text(self.fight_turns_in_close)} turns"
         )
+        if self.better_weapon_to_free:
+            weapon = (
+                f"{self.figure} has a weapon worth "
+                f"{_multiple_text(BREAK_AWAY_BETTER_WEAPON_FACTOR, 'its strike')} "
+                "or more a turn"
+            )
+        else:
+            weapon = (
+                f"{self.figure} gives up nothing by parting (no ordinary hit of "
+                f"its strike gets through {self.partner}'s armour, and no "
+                "partner has more for it once free than in close) and has a "
+                f"weapon that can hurt ({score_text(self.weapon_blow_once_free)} "
+                "a turn)"
+            )
         return (
             f"{text}. But the fight in close {lasts}, past "
-            f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a weapon worth "
-            f"{_multiple_text(BREAK_AWAY_BETTER_WEAPON_FACTOR, 'its strike')} or more "
-            "a turn, so breaking away is put just above its strike: "
-            f"{score_text(self.strike_in_close)} + "
+            f"{BREAK_AWAY_STALL_TURNS}, and {weapon}, so breaking away is put "
+            f"just above its strike: {score_text(self.strike_in_close)} + "
             f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
         )
 
@@ -2559,9 +2638,8 @@ def _forecast_break_away(
     """
     partner = partners[0]
     escape_dexterity, later_escape_dexterity = _roll_dexterities(actor)
-    strike_in_close = _hth_strike_forecast(state, actor, partner, next_turn=True)[
-        0
-    ].score
+    strike = _hth_strike_forecast(state, actor, partner, next_turn=True)[0]
+    strike_in_close = strike.score
 
     board = _board_once_parted(state, actor, partners)
     figure = board.by_id(actor.combatant_id)
@@ -2615,9 +2693,8 @@ def _forecast_break_away(
             if resumes
             else ()
         ),
-        better_weapon_to_free=_has_a_better_weapon_to_free(
-            state, actor, partner, strike_in_close
-        ),
+        weapon_blow_once_free=_blow_of_a_weapon_to_free(state, actor, partner),
+        strike_gets_through=_an_ordinary_hit_gets_through(strike),
     )
 
 
@@ -2657,13 +2734,25 @@ def _hth_disengage_candidate(
 
     And whatever the forecast makes of it, a fight in close that would last
     past :data:`BREAK_AWAY_STALL_TURNS` is left by a figure that has a weapon
-    worth getting free for (:func:`_has_a_better_weapon_to_free`: its blows
+    worth getting free for (:func:`_blow_of_a_weapon_to_free`: its blows
     forecast, a turn, :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` strikes in
     close or more, a missile weapon's shots at the rate it keeps them up)
     and lives to get free: breaking away then scores no less than
     :data:`BREAK_AWAY_STALL_EDGE` above its strike. An armed figure punching
     for dozens of turns is the defect #64 names, and where a safe win by it
     and a fight worth watching disagree, the fight worth watching governs.
+
+    The factor is what a figure is asked for the damage its strike deals
+    while it would be rolling, and for the shelter hand-to-hand is from a
+    partner's own weapon. A figure with neither to lose is asked only for a
+    weapon that can hurt (tarmar-engine #89,
+    :attr:`_BreakAwayForecast.gives_up_nothing_by_parting`): no ordinary hit
+    of its strike gets through its partner's armour, and no partner's play
+    once it is free, nor its strike as hand-to-hand resumes, deals it more
+    than that partner's blow in close. So an archer in plate held by an
+    unarmed partner in plate breaks away to its bow, where it punched for
+    over a hundred turns; held by a swordsman, whose sword parting frees, or
+    by a partner its fists do hurt, it stays where its forecast says.
 
     Because the plays are the menus' own, a weapon is credited only with
     what its holder would do with it. An archer whose partner closes again
@@ -2675,7 +2764,8 @@ def _hth_disengage_candidate(
 
     So a figure whose weapon outclasses what it strikes with in close breaks
     away, at any chance of getting free that leaves the fight shorter. One
-    whose weapon is no better never does. One that would be cut down on the
+    whose weapon is no better does not, unless the fight in close stalls and
+    it gives up nothing by parting. One that would be cut down on the
     way out stays, and so does one, like an archer held by a swordsman, that
     hand-to-hand shelters from the weapon parting would free; a partner
     close to falling is struck rather than escaped.
