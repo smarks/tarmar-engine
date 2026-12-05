@@ -56,9 +56,41 @@ menus only the menus changed, but for two (teams-mages on seed 4,
 standoff-mages on seed 2) where an armed blow landed with the bonus. Six
 battles end in a different state: skirmish on seeds 1 and 2,
 standoff on seeds 1 and 2, and those two. Run with the STR term held at 0
-(``replay_scenarios.without_strength_damage``), every battle logs what the
-#90 recording held, event for event, and ends in the same state;
-``test_event_stream_regression`` checks it against that recording's hash.
+(``replay_scenarios.without_strength_damage``), every battle logged what the
+#90 recording held, event for event, and ended in the same state.
+
+Re-recorded again for tarmar-engine #88, which scores MOVE at nothing where
+the menu's own CHARGE ATTACK reaches the enemy the move would close on, and
+scales DISENGAGE by the melee threat DEFEND is scaled by for a figure with a
+blow of its own to give up for the step. All 22 battles changed, in 254
+decisions between them, each in the candidates named here and nowhere else:
+
+* MOVE and its yielded copy, 162 decisions in 19 battles: 0.000, "a CHARGE
+  ATTACK jogs to [the enemy] and strikes this turn, so moving gains nothing
+  over it", where they scored 0.500 (160 decisions) or 1.000 (2) for
+  closing on an enemy the figure's charge reached;
+* DISENGAGE, 92 decisions in 11 battles: its working gains the threat scale
+  DEFEND prints beside it. In 51 of them the threat is 2 or more a turn
+  (2.087 to 3.757), the scale is 1.000 and the score is what it was (0.100,
+  or 0.400 for a hurt figure); in the other 41 it is less (0.100 becomes
+  0.000 to 0.094, 0.400 becomes 0.000 to 0.374).
+
+No other candidate changed. No choice changed either: in the four battles
+the AI plays (71 of the 254 decisions) the option it chose is in every one
+a candidate that did not change, and in the 18 drawn from the menu the draw
+does not read the scores, so it lands on the option it landed on (six times
+a MOVE or DISENGAGE with a changed score). No other event and no final
+state changed.
+
+Those counts are against the recording for tarmar-rules#4, the STR term on.
+With the term held at 0 the same change is 257 decisions against the #90
+recording (MOVE in 162, DISENGAGE in 95, the threats without the bonus),
+again with no choice, no other event and no final state changed. #88
+recorded that on the engine before the bonus, and
+``test_event_stream_regression`` checks every battle, run with the term at
+0, against that recording's hash. So the chain to the #90 recording holds
+through both re-records: these two scores alone on one side, the STR term
+alone on the other.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

@@ -4,9 +4,9 @@ The True Magic work (tarmar-engine #77) rebuilds a cast out of pieces a
 working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
-threats and tarmar-rules#4's STR damage bonus); each is run here on the
-current engine and compared event for event, a decision's whole menu
-included, and by the state it ends in.
+threats, tarmar-rules#4's STR damage bonus and #88's MOVE and DISENGAGE
+scores); each is run here on the current engine and compared event for
+event, a decision's whole menu included, and by the state it ends in.
 """
 
 import hashlib
@@ -18,11 +18,14 @@ from .replay_scenarios import without_strength_damage
 
 RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
-#: SHA-256 of the #90 recording, every battle's recording keyed by battle and
-#: serialized as :func:`recordings_hash` does, taken before the fixture was
-#: re-recorded for tarmar-rules#4's STR damage bonus.
+#: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
+#: battle's recording keyed by battle and serialized as
+#: :func:`recordings_hash` does: the #90 recording as tarmar-engine #88's
+#: MOVE and DISENGAGE scores changed it, taken from the fixture #88 recorded
+#: on the engine before the bonus. (The #90 recording itself hashed to
+#: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5"
+    "b98aaf61308d00440018e13428284331372741bc3091945390a4185b3dd2f070"
 )
 
 
@@ -58,12 +61,13 @@ class EventStreamRegressionTest(TestCase):
                     first_divergence(RECORDED[battle.key], recording(battle))
                 )
 
-    def test_with_the_strength_term_at_zero_the_battles_log_the_90_recording(
+    def test_with_the_strength_term_at_zero_the_battles_log_the_recording_before_it(
         self,
     ):
         # The re-record for tarmar-rules#4 changed the STR damage term and
-        # nothing else: held at 0, every battle logs what the #90 recording
-        # held, event for event, and ends as it did.
+        # nothing else: held at 0, every battle logs what the recording
+        # before the bonus held (the #90 recording with #88's MOVE and
+        # DISENGAGE scores), event for event, and ends as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(
