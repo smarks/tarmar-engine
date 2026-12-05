@@ -110,6 +110,10 @@ MOVE_BASE_SCORE = 1.0
 DODGE_BASE_SCORE = 0.3
 DEFEND_BASE_SCORE = 0.3
 DISENGAGE_BASE_SCORE = 0.1
+# The expected melee damage a turn from the enemies beside a figure at which
+# guarding against it, or stepping out of it, counts in full; under it
+# DEFEND and DISENGAGE count by the share of it there is.
+FULL_MELEE_THREAT = 2.0
 STAND_UP_SCORE = 5.0
 HURT_THRESHOLD = 0.5  # fraction of the hurt gauge below which caution kicks in
 BUFF_SCORE = 1.2  # flat value of a defensive continuing spell
@@ -704,6 +708,29 @@ def _charge(
         target_id=target.combatant_id,
         forecast=forecast,
     )
+
+
+def _charge_target(
+    state: BattleState, actor: CombatantState, nearest: CombatantState
+) -> tuple[CombatantState | None, int]:
+    """The enemy the AI's CHARGE ATTACK (b) strikes, and how far from
+    ``nearest``, the nearest enemy, a jog at it would end.
+
+    The charge's reach is where the engine's own approach ends, so a figure
+    blocked short of the nearest enemy is not sent at it turn after turn to
+    fall short; it charges the nearest enemy it can reach (tarmar-engine
+    #37), and ``None`` is returned with every enemy out of reach.
+    """
+    distance = combat_math.figure_distance(actor, nearest)
+    if distance <= movement.CHARGE_REACH:
+        return nearest, distance
+    arrival = distance
+    for index, (other, _now, approach) in enumerate(_approaches(state, actor, "b")):
+        if index == 0:
+            arrival = approach.distance
+        if movement.charge_reaches(approach):
+            return other, arrival
+    return None, arrival
 
 
 def _one_casting_failure(
@@ -4232,6 +4259,23 @@ def _score_options(
     )
 
     hurt = _hurt_fraction(actor) < HURT_THRESHOLD
+    # Whom the AI's CHARGE ATTACK (b) strikes, read once for the charge and
+    # for the MOVE (a) it leaves nothing to gain by.
+    charged, charge_arrival = (
+        _charge_target(state, actor, enemy)
+        if "b" in letters and enemy is not None
+        else (None, 0)
+    )
+    # What DEFEND (k) and DISENGAGE (n) are both priced by: the blows the
+    # adjacent enemies' own menus would aim at the figure, read once.
+    incoming = (
+        _incoming_melee_threat(state, actor) if {"k", "n"} & set(letters) else 0.0
+    )
+    threat_scale = min(1.0, incoming / FULL_MELEE_THREAT)
+    threat_words = (
+        f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
+        f"expected incoming damage / {FULL_MELEE_THREAT:g}, capped at 1.000)"
+    )
     candidates: list[Candidate] = []
     for letter in letters:
         name = actions.option_name(letter)
@@ -4278,6 +4322,19 @@ def _score_options(
                         f"no clear path within {combat_math.hex_span_text(run)} run "
                         "gets nearer to any enemy, so moving gains nothing"
                     )
+                elif charged is target:
+                    # The flat scores below stand for the blow a move sets
+                    # up. The CHARGE ATTACK on this menu makes that blow this
+                    # turn, at a jog that costs no Fatigue, where MOVE runs
+                    # for one and strikes nothing; left at its flat score
+                    # MOVE outranked every swing that forecast less, and a
+                    # figure in plate ran at its enemy turn after turn
+                    # without a blow (tarmar-engine #88).
+                    score = 0.0
+                    band = (
+                        f"a CHARGE ATTACK jogs to {target.name} and strikes this "
+                        "turn, so moving gains nothing over it"
+                    )
                 elif distance <= jog:
                     score = round_score(MOVE_BASE_SCORE / 2)
                     band = (
@@ -4303,28 +4360,14 @@ def _score_options(
         elif letter == "b" and enemy is not None:
             distance = combat_math.figure_distance(actor, enemy)
             jog = movement.option_allowance(actor, letter)
-            # The charge's reach is where the engine's own approach ends, so a
-            # figure blocked short of its target is not sent at it turn after
-            # turn to fall short; it charges the nearest enemy it can reach
-            # (#37).
-            target = enemy if distance <= movement.CHARGE_REACH else None
-            arrival = distance
-            if target is None:
-                for index, (other, _now, approach) in enumerate(
-                    _approaches(state, actor, letter)
-                ):
-                    if index == 0:
-                        arrival = approach.distance
-                    if movement.charge_reaches(approach):
-                        target = other
-                        break
+            target = charged
             if target is None:
                 target = enemy
                 score = 0.0
                 rationale = (
                     f"{enemy.name} is {combat_math.hexes_text(distance)} away and "
                     f"{combat_math.hex_span_text(jog)} jog along a clear path ends "
-                    f"{combat_math.hexes_text(arrival)} from it, out of charge "
+                    f"{combat_math.hexes_text(charge_arrival)} from it, out of charge "
                     f"reach, as is every other enemy = {score_text(score)}"
                 )
                 score, rationale = _beast_caution(actor, hurt, score, rationale)
@@ -4443,14 +4486,10 @@ def _score_options(
             # mutual turtling is a stalemate machine. Against opponents who
             # can barely dent you, defending is worth almost nothing and the
             # AI keeps swinging instead.
-            incoming = _incoming_melee_threat(state, actor)
-            threat_scale = min(1.0, incoming / 2.0)
             score = product_of(DEFEND_BASE_SCORE, threat_scale)
             rationale = (
                 f"+4 TN vs melee; {score_text(DEFEND_BASE_SCORE)} base "
-                f"x {score_text(threat_scale)} threat scale "
-                f"({score_text(incoming)} expected incoming damage / 2, "
-                f"capped at 1.000) = {score_text(score)}"
+                f"x {threat_words} = {score_text(score)}"
             )
             if actor.is_beast and hurt and incoming > 0:
                 # The one exception to the no-turtling stance above: a
@@ -4480,7 +4519,25 @@ def _score_options(
             )
         elif letter == "n":
             urgency = 4 if hurt else 1
-            score = product_of(DISENGAGE_BASE_SCORE, urgency)
+            factors = [DISENGAGE_BASE_SCORE, urgency]
+            working = (
+                f"{score_text(DISENGAGE_BASE_SCORE)} base x {urgency} "
+                f"({'hurt' if hurt else 'unhurt'})"
+            )
+            if MELEE_BLOW_OPTIONS & frozenset(letters):
+                # A figure with a blow to make where it stands gives that
+                # blow up for the step, and what the step buys it is being
+                # out of the enemies' blows: scaled by the same threat as
+                # DEFEND, and worth nothing against enemies who can barely
+                # dent it. Flat, it outranked every swing that forecast
+                # less, and a figure stepped away from a knife its plate
+                # turns instead of swinging (tarmar-engine #88). A figure
+                # with no blow there (a bow in hand, bare hands and no way
+                # into close) gives up nothing, and the step frees it to
+                # shoot or rearm whatever the threat: the flat score stands.
+                factors.append(threat_scale)
+                working += f" x {threat_words}"
+            score = product_of(*factors)
             # The step the engine expects to take with no hex named (#62),
             # printed in the forecast. The engine works it out when the
             # figure acts, so the candidate names no hex (#20).
@@ -4490,9 +4547,8 @@ def _score_options(
                     letter,
                     name,
                     score,
-                    f"Step away{where} instead of attacking: "
-                    f"{score_text(DISENGAGE_BASE_SCORE)} base x {urgency} "
-                    f"({'hurt' if hurt else 'unhurt'}) = {score_text(score)}",
+                    f"Step away{where} instead of attacking: {working} "
+                    f"= {score_text(score)}",
                 )
             )
         elif letter == "r" and in_hth:

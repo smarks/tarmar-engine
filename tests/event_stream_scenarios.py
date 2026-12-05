@@ -47,6 +47,27 @@ candidate named here:
 No other candidate changed, no choice, no other event and no final state.
 The other 17 battles replay as they were recorded for #92.
 
+Re-recorded again for tarmar-engine #88, which scores MOVE at nothing where
+the menu's own CHARGE ATTACK reaches the enemy the move would close on, and
+scales DISENGAGE by the melee threat DEFEND is scaled by for a figure with a
+blow of its own to give up for the step. All 22 battles changed, in 257
+decisions between them, each in the candidates named here and nowhere else:
+
+* MOVE and its yielded copy, 162 decisions in 19 battles: 0.000, "a CHARGE
+  ATTACK jogs to [the enemy] and strikes this turn, so moving gains nothing
+  over it", where they scored 0.500 (160 decisions) or 1.000 (2) for
+  closing on an enemy the figure's charge reached;
+* DISENGAGE, 95 decisions in 11 battles: its working gains the threat scale
+  DEFEND prints beside it. In 53 of them the threat is 2 or more a turn
+  (2.205 to 3.308), the scale is 1.000 and the score is what it was (0.100,
+  or 0.400 for a hurt figure); in the other 42 it is less (0.100 becomes
+  0.000 to 0.073, 0.400 becomes 0.000 or 0.294).
+
+No other candidate changed. No choice changed either: in the four battles
+the AI plays (74 of the 257 decisions) the option it chose is in every one
+a candidate that did not change, and in the 18 drawn from the menu the draw
+does not read the scores. No other event and no final state changed.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

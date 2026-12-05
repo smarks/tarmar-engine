@@ -1010,11 +1010,17 @@ class HthBreakAwayTest(TestCase):
     def test_two_hurt_swordsmen_in_plate_do_not_punch_it_out(self):
         """tarmar-engine #64 review: two swordsmen in plate with 12 Fatigue
         each. Fists do next to nothing through plate, and free, each one's
-        own menu would step away rather than swing, so the forecast makes
+        own menu stepped away rather than swing, so the forecast made
         breaking away worth nothing and both stayed: 101 turns a fight,
         every fight with a run of a dozen bare-handed strikes. The fight in
         close would last hundreds of turns, so both roll, and no seeded
-        fight has an armed figure strike bare-handed twelve turns running."""
+        fight has an armed figure strike bare-handed twelve turns running.
+
+        Free, each one's menu now charges and then swings (tarmar-engine
+        #88). The quicker of the two fells the other first, and its break
+        away is worth those swings. The slower trades worse blows free than
+        in close, so its forecast stays under its strike and it rolls on the
+        bound, as both did."""
 
         def build():
             return held_pair(
@@ -1025,24 +1031,37 @@ class HthBreakAwayTest(TestCase):
         state = build()
         for figure in state.combatants:
             forecast = break_away_forecast(state, figure.combatant_id)
-            self.assertEqual(forecast.forecast_score, 0.0)
+            self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
+            self.assertEqual(forecast.later_play.option, "ATTACK")
+            self.assertGreater(forecast.later_play.rate, 0.0)
             self.assertTrue(forecast.stalls_in_close)
             decision = policy.choose_option(state, figure)
             self.assertEqual(decision.chosen.letter, "v")
+        slower, quicker = (
+            break_away_forecast(state, figure_id) for figure_id in (1, 2)
+        )
+        self.assertTrue(quicker.fells_partner_first)
+        self.assertEqual(quicker.score, quicker.forecast_score)
+        self.assertGreater(quicker.forecast_score, quicker.stall_score)
+        self.assertTrue(slower.held_to_the_fight_in_close)
+        self.assertLess(slower.forecast_score, slower.strike_in_close)
+        self.assertEqual(slower.score, slower.stall_score)
         longest_run, most_turns = armed_strike_runs(build, 30)
         self.assertLess(longest_run, 12)
         self.assertLess(most_turns, SEEDED_FIGHT_TURNS)
 
-    def test_a_swing_its_own_menu_would_not_take_is_worth_nothing(self):
+    def test_a_swing_through_plate_counts_once_its_own_menu_makes_it(self):
         """tarmar-engine #64 review: a hurt swordsman in plate held by a
         knife fighter in plate. Its swing forecasts so little that, free,
-        its own menu moves and then steps away instead, so the forecast
-        makes breaking away worth nothing. Unhurt, its menu does swing once
-        it is beside the knife fighter again, and one swing for each stretch
-        of rolling is more than fists that do next to nothing through plate.
-        Either way the fight in close would last hundreds of turns, so it
-        breaks away: hurt, on the bound alone."""
-        for fatigue, later in ((12, "DISENGAGE"), (40, "ATTACK")):
+        its own menu moved and then stepped away instead, so the forecast
+        made breaking away worth nothing and it left on the bound alone.
+
+        Its menu now charges from the hex it steps to, hurt or not
+        (tarmar-engine #88). The knife fighter's menu offers the strike in
+        close again, so the forecast is one swing for each stretch of
+        rolling, and that is more than fists that do next to nothing
+        through plate: it breaks away on the forecast's own figure."""
+        for fatigue in (12, 40):
             with self.subTest(fatigue=fatigue):
                 state = held_pair(
                     {**PLATE, "dexterity": 13, "fatigue": fatigue},
@@ -1055,10 +1074,16 @@ class HthBreakAwayTest(TestCase):
                 )
                 decision = policy.choose_option(state, state.by_id(1))
                 forecast = break_away_forecast(state)
-                self.assertEqual(forecast.first_play.option, "MOVE")
-                self.assertEqual(forecast.later_play.option, later)
-                self.assertEqual(forecast.free_turns_before_resuming, 2)
-                self.assertEqual(forecast.forecast_score == 0.0, later == "DISENGAGE")
+                self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
+                self.assertGreater(forecast.first_play.damage, 0.0)
+                self.assertTrue(forecast.resumes)
+                self.assertEqual(forecast.free_turns_before_resuming, 1)
+                self.assertEqual(
+                    forecast.play_before_resuming, forecast.first_play.damage
+                )
+                self.assertTrue(forecast.fells_partner_first)
+                self.assertGreater(forecast.forecast_score, forecast.strike_in_close)
+                self.assertEqual(forecast.score, forecast.forecast_score)
                 self.assertTrue(forecast.stalls_in_close)
                 self.assertEqual(decision.chosen.letter, "v")
 
@@ -1371,8 +1396,10 @@ class HthBreakAwayTest(TestCase):
         falls first once free, but in close it deals nothing for ever, so it
         breaks away as the stronger does: an end to the fight is preferred
         to none. (Accepted in review of tarmar-engine #64.) So does one whose
-        maul its own menu would not swing, on the bound alone. A figure with
-        no weapon at all deals nothing either way, and stays."""
+        maul its own menu swings once, on the charge, and then guards
+        behind (tarmar-engine #88; before it, its menu moved and never
+        swung): on the bound alone. A figure with no weapon at all deals
+        nothing either way, and stays."""
         armour = {"armour_tier": "Heavy", "stops": 20}
 
         def maul(bonus):
@@ -1394,11 +1421,15 @@ class HthBreakAwayTest(TestCase):
         for figure in state.combatants:
             decision = policy.choose_option(state, figure)
             self.assertEqual(decision.chosen.letter, "v")
-        # Its maul scarcely dents the armour: its menu moves and defends.
+        # Its maul scarcely dents the armour: its menu charges, and beside
+        # the stronger maul defends.
         state.by_id(1).weapon = maul(6)
         decision = policy.choose_option(state, state.by_id(1))
         forecast = break_away_forecast(state)
-        self.assertEqual(forecast.forecast_score, 0.0)
+        self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
+        self.assertEqual(forecast.later_play.option, "DEFEND")
+        self.assertEqual(forecast.damage_dealt, forecast.first_play.damage)
+        self.assertLess(forecast.forecast_score, policy.BREAK_AWAY_STALL_EDGE)
         self.assertEqual(forecast.fight_turns_in_close, math.inf)
         self.assertEqual(
             scores(decision), {"t": 0.0, "v": policy.BREAK_AWAY_STALL_EDGE}
