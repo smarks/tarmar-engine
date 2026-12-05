@@ -1403,6 +1403,79 @@ no choice and no event.
   multiple is named from `BREAK_AWAY_BETTER_WEAPON_FACTOR`: twice, three
   times, or the number for any other factor ("2.5 times its strike").
 
+## Menus that offer only what can happen (v0.9.27)
+
+A second pass on the menus after 0.9.25: a row the engine offers now leads
+somewhere, and the AI prices it by what the board lets the figures do. Some
+AI scores and choices change, and so do a few words in the battle log; the
+recorded event streams are re-recorded for both.
+
+- **DISENGAGE needs a hex to step to (#85).** With no free hex beside it, a
+  figure was offered DISENGAGE, which played as standing still; the Tarmar
+  engine logged "has nowhere to disengage to", and the AI went on scoring the
+  row (0.1, or 0.4 when hurt), so a cornered figure took it turn after turn.
+  Tarmar's `legal_actions` takes a new `can_disengage` (default True) and
+  offers n only when it is true; the policy passes whether any hex beside the
+  figure is clear. The AI takes n only when `movement.step_away`, the step the
+  engine makes with no hex named, finds one; when only hexes beside the enemy
+  are clear the row is left for a player to place, scored 0. In classic,
+  `GameState.free_adjacent_hexes` is the one free-hex test for the menu, the
+  AI's plan and the step itself, which used to refuse an unconscious figure's
+  hex that the plan counted as free.
+- **A counter names only a caster that can cast (#87).** A counter lapses,
+  its mana spent, unless the caster it names casts or completes a working
+  this turn. The menu offered counters against casters whose Channel fits
+  none of their spells, who can pay for none of them, or whose only castings
+  are crafts that cannot go off this turn; over 60 seeded boards a third of
+  the counter targets offered could only lapse. A caster is now named only
+  when its own menu would offer it a cast it can make and pay for, or a craft
+  action that sets a working off this turn: the last turn of the working it
+  is crafting, with a share it can pay, or a new working that takes a single
+  turn.
+  `TrueMagicRules.turns_left` and `TrueMagicRules.share_payable` are the one
+  reading of a craft's remaining turns and next share, for this check and
+  the engine. A caller that relied on a counter's being offered against such
+  a caster gets no counter row.
+- **DRAW DAGGER in hand-to-hand (#86).** A figure held in hand-to-hand with
+  a dagger carried was offered DRAW DAGGER, but the AI scored it 0 and
+  punched until the fight ended: on the #38 board an archer carrying a
+  dagger struck bare-handed 373 times over 100 seeded fights at DEX 10. The
+  AI now prices the draw over the fight in close it opens, on the same
+  arithmetic as breaking away, and that archer no longer strikes bare-handed
+  with a dagger it could draw. Only a dagger is drawn, as the rules say.
+  `weapons.dagger_to_draw` is the one reading of which dagger, and READY
+  WEAPON, CHANGE WEAPON and PICK UP WEAPON each read one function the menu
+  and the engine share (`weapons.carried_weapons`,
+  `weapons.carried_hand_weapons`, `weapons.ground_weapons_in_reach`).
+- **DEFEND and DODGE priced by the enemies' own menus (#90).** DEFEND was
+  priced by the melee damage of every adjacent enemy "if all swing", which
+  swung a bow or crossbow as a club, so two figures side by side, each
+  holding one and neither able to land a blow, defended until the turn
+  limit. DEFEND's threat is now the blow each adjacent enemy's own menu would
+  aim at the figure, at that blow's forecast. DODGE counts only the enemies
+  with a missile weapon in hand whose menus hold a shot at it; a hand weapon
+  its holder may throw stays uncounted (#100). On the 384-matchup grid with
+  the AI on both sides, unfinished fights fell from 837 to 115 and none ends
+  in that stand-off.
+- **A one-hex step named by compass point (#92).** The break-away, DISENGAGE
+  and Struggle Free forecasts and the battle log's one-hex shift and
+  hand-to-hand disengage named the hex as axial coordinates ("shifts one hex
+  to (0, 1)"), a pair the board never prints. They now say "to the west" and
+  the like: `hexes.DIRECTION_NAMES` holds the six words,
+  `hexes.direction_name` reads them and refuses a hex that is not a
+  neighbour, and `hexes.step_text` writes the phrase. A consumer that matched
+  the old log text must match the new.
+- **One home for One Last Shot (#71).** The menu and the engine each had a
+  copy of the test for whether an engaged archer may take option l;
+  `weapons.has_last_shot` is now the one. The private
+  `TurnRunner._has_last_shot` is gone.
+- **The survival save's dice exported (tarmar-studio #168).** The survival
+  save rolls `engine.SURVIVAL_SAVE_DICE` ("3d6"), declared beside
+  `CASTING_DICE`, so a consuming game can print the dice the engine rolls
+  instead of writing them again.
+- **Formatting checked in CI (#70).** The code is formatted with ruff and CI
+  runs `ruff format --check`. No behaviour changed.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
