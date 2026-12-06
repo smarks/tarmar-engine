@@ -1,0 +1,49 @@
+grid,variant,missile_policy,figure_strength,figure_weapon,figure_armour,figure_dexterity,figure_beast,partner_strength,partner_weapon,partner_armour,partner_dexterity,partner_beast,start,fights,seed_first,seed_last,wins,losses,draws,unfinished,turns_sum,turns_squared_sum,finished_turns_sum,fingerprint
+beasts,today,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,174,325,0,1,18006,747450,17856,3192715492
+beasts,full,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,174,325,0,1,18006,747450,17856,3192715492
+beasts,half,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,174,325,0,1,18006,747450,17856,3192715492
+beasts,today,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,371,128,0,1,14156,529028,14006,1397228060
+beasts,full,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,371,128,0,1,14156,529028,14006,1397228060
+beasts,half,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,371,128,0,1,14156,529028,14006,1397228060
+beasts,today,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,418,82,0,0,13598,458458,13598,4120500886
+beasts,full,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,455,45,0,0,11276,335924,11276,1327651246
+beasts,half,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,438,62,0,0,12292,387604,12292,1687812256
+beasts,today,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,439,61,0,0,13115,412903,13115,706604647
+beasts,full,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,481,19,0,0,8916,215032,8916,1640598447
+beasts,half,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Gray Wolf,adjacent,500,0,499,467,33,0,0,10979,300451,10979,1320339187
+beasts,today,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,75,425,0,0,13794,496510,13794,3749203457
+beasts,full,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,75,425,0,0,13794,496510,13794,3749203457
+beasts,half,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,75,425,0,0,13794,496510,13794,3749203457
+beasts,today,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,204,296,0,0,12168,346402,12168,2590987775
+beasts,full,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,204,296,0,0,12168,346402,12168,2590987775
+beasts,half,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,204,296,0,0,12168,346402,12168,2590987775
+beasts,today,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,221,279,0,0,12430,354954,12430,1152323119
+beasts,full,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,331,169,0,0,10858,272660,10858,1668894784
+beasts,half,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,276,224,0,0,11707,316045,11707,1646436793
+beasts,today,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,246,254,0,0,12819,374897,12819,2906405327
+beasts,full,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,413,87,0,0,8708,180178,8708,764843892
+beasts,half,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Black Bear,adjacent,500,0,499,352,148,0,0,11018,279782,11018,627418966
+beasts,today,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,1,499,0,0,10183,233283,10183,1491007481
+beasts,full,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,1,499,0,0,10183,233283,10183,1491007481
+beasts,half,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,1,499,0,0,10183,233283,10183,1491007481
+beasts,today,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,91,409,0,0,9977,221097,9977,3696519064
+beasts,full,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,91,409,0,0,9977,221097,9977,3696519064
+beasts,half,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,91,409,0,0,9977,221097,9977,3696519064
+beasts,today,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,102,398,0,0,10446,242028,10446,2741382797
+beasts,full,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,162,338,0,0,9744,210812,9744,2831619639
+beasts,half,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,131,369,0,0,10085,225175,10085,2153708554
+beasts,today,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,116,384,0,0,10901,261653,10901,907220385
+beasts,full,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,249,251,0,0,9123,186609,9123,3205028025
+beasts,half,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Lion,adjacent,500,0,499,170,330,0,0,10177,229369,10177,1829311442
+beasts,today,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,0,500,0,0,10178,233136,10178,1149157165
+beasts,full,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,0,500,0,0,10178,233136,10178,1149157165
+beasts,half,bows_and_slings,9,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,0,500,0,0,10178,233136,10178,1149157165
+beasts,today,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,72,428,0,0,10105,226525,10105,3025528471
+beasts,full,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,72,428,0,0,10105,226525,10105,3025528471
+beasts,half,bows_and_slings,12,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,72,428,0,0,10105,226525,10105,3025528471
+beasts,today,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,82,418,0,0,10585,247981,10585,2080851320
+beasts,full,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,145,355,0,0,9910,217220,9910,2124924247
+beasts,half,bows_and_slings,15,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,121,379,0,0,10272,233348,10272,85037888
+beasts,today,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,96,404,0,0,11104,271268,11104,228686105
+beasts,full,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,244,256,0,0,9188,189780,9188,3163507656
+beasts,half,bows_and_slings,18,broadsword,leather_armor,12,,0,,,12,Tiger,adjacent,500,0,499,161,339,0,0,10348,236782,10348,564153743

@@ -1,0 +1,6 @@
+beasts: 48 cells, 24000 fights -> probes/str_damage/results/beasts.csv
+missile: 140 cells, 70000 fights -> probes/str_damage/results/missile.csv
+armour: 96 cells, 48000 fights -> probes/str_damage/results/armour.csv
+weapons: 162 cells, 81000 fights -> probes/str_damage/results/weapons.csv
+builds: 252 cells, 75600 fights -> probes/str_damage/results/builds.csv
+mirror: 1008 cells, 201600 fights -> probes/str_damage/results/mirror.csv
