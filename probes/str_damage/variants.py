@@ -1,14 +1,17 @@
 """STR-to-damage variants for the analysis probes: a probe-level patch, nothing in the engine.
 
-Four rules for what Strength adds to a weapon's damage:
+Five rules for what Strength adds to a weapon's damage:
 
 * ``today``    : nothing (attack-rolls.md as published).
 * ``full``     : variant A, the whole attribute modifier.
 * ``half``     : variant B, half the modifier, rounded toward zero.
 * ``positive`` : variant C, the modifier when it is above 0, else nothing.
 * ``half_floor``: variant D, B's half with C's floor: ``max(0, int(modifier / 2))``.
+* ``dex_ladder``: variant E, DEX's to-hit ladder applied to STR:
+  ``tarmar_rules.combat.dex_modifier(strength)``, ``floor((STR - 10) / 2)``,
+  unclamped, negative below 10. It ignores the attribute modifier table.
 
-The modifier is read from the canon's ``skill-rules.json`` (``attribute_modifier``,
+A to D read the modifier from the canon's ``skill-rules.json`` (``attribute_modifier``,
 the table attributes.md prints, clamped at 3 and 18), the same table
 tarmar-studio's ``calculate_attribute_modifier`` reads; set ``TARMAR_CANON_DIR``
 to point at a canon checkout other than ``/Users/sam/dev/tarmar-canon``.
@@ -47,6 +50,8 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
+from tarmar_rules.combat import dex_modifier
+
 from tarmar_engine import engine, policy
 from tarmar_engine.dice import parse_dice_expression
 from tarmar_engine.state import CombatantState, WeaponState
@@ -58,13 +63,14 @@ _MODIFIER_TABLE = json.loads((CANON_DIRECTORY / "skill-rules.json").read_text())
 LOWEST_SCORE: int = _MODIFIER_TABLE["lowest_score"]
 MODIFIERS: tuple[int, ...] = tuple(_MODIFIER_TABLE["modifiers"])
 
-VARIANTS = ("today", "full", "half", "positive", "half_floor")
+VARIANTS = ("today", "full", "half", "positive", "half_floor", "dex_ladder")
 VARIANT_LABELS = {
     "today": "today (no STR)",
     "full": "A: full modifier",
     "half": "B: half, toward zero",
     "positive": "C: positive side only",
     "half_floor": "D: half of the positive side",
+    "dex_ladder": "E: DEX's ladder",
 }
 MISSILE_POLICIES = ("bows_and_slings", "all_missiles", "no_missiles")
 BOW_CLASS = "Missile — Bows"
@@ -79,9 +85,11 @@ def attribute_modifier(score: int) -> int:
 
 def variant_bonus(variant: str, strength: int) -> int:
     """The damage a variant adds for ``strength``, before asking whether the weapon takes it."""
-    modifier = attribute_modifier(strength)
     if variant == "today":
         return 0
+    if variant == "dex_ladder":
+        return dex_modifier(strength)  # DEX's to-hit ladder, from the rules package
+    modifier = attribute_modifier(strength)
     if variant == "full":
         return modifier
     if variant == "half":

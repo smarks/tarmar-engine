@@ -22,10 +22,18 @@ PROBE_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROBE_DIRECTORY))
 
 import variants  # noqa: E402
+from grids import MAIN_VARIANTS  # noqa: E402
 
 RESULTS = PROBE_DIRECTORY / "results"
-SHORT = {"today": "today", "full": "A", "half": "B", "positive": "C", "half_floor": "D"}
-MIRROR_VARIANTS = ("today", "full", "half", "half_floor")
+SHORT = {
+    "today": "today",
+    "full": "A",
+    "half": "B",
+    "positive": "C",
+    "half_floor": "D",
+    "dex_ladder": "E",
+}
+MIRROR_VARIANTS = ("today", "full", "half", "half_floor", "dex_ladder")
 ARMOUR_NAMES = {"none": "none", "leather_armor": "leather", "chainmail": "chain", "plate_armor": "plate"}
 
 
@@ -113,7 +121,15 @@ def damage_tables() -> str:
                 else:
                     cells.append("")
                 body.append(cells)
-        out.append(f"#### Against {label}\n\nE[damage of an ordinary hit] / P(it gets through)\n\n" + table(["weapon", "STR", "today", "A full", "B half", "C positive", "D half floor", "A, crossbows too"], body))
+        header = [
+            "weapon", "STR", "today", "A full", "B half", "C positive",
+            "D half floor", "E DEX ladder", "A, crossbows too",
+        ]
+        out.append(
+            f"#### Against {label}\n\n"
+            "E[damage of an ordinary hit] / P(it gets through)\n\n"
+            + table(header, body)
+        )
     return "\n\n".join(out)
 
 
@@ -126,10 +142,15 @@ def per_swing_table() -> str:
         for strength in ("12", "16", "18"):
             cells = [weapon if strength == "12" else "", strength]
             for armour in ("leather_armor", "plate_armor"):
-                for variant in ("today", "full", "half"):
+                for variant in MAIN_VARIANTS:
                     cells.append(f"{float(index[(weapon, strength, variant, armour)]['per_swing']):.2f}")
             body.append(cells)
-    return table(["weapon", "STR", "leather today", "leather A", "leather B", "plate today", "plate A", "plate B"], body)
+    header = ["weapon", "STR"] + [
+        f"{ARMOUR_NAMES[armour]} {SHORT[variant]}"
+        for armour in ("leather_armor", "plate_armor")
+        for variant in MAIN_VARIANTS
+    ]
+    return table(header, body)
 
 
 # ------------------------------------------------------------------ mirror grid
@@ -146,7 +167,11 @@ def mirror_tables() -> str:
         for variant in MIRROR_VARIANTS:
             cells.append(by_difference[(variant, difference)].win_text())
         body.append(cells)
-    out.append("#### Win rate of the stronger side by STR difference (all weapons and armour, both sides STR 6-18)\n\n" + table(["STR difference", "today", "A", "B", "D"], body))
+    out.append(
+        "#### Win rate of the stronger side by STR difference"
+        " (all weapons and armour, both sides STR 6-18)\n\n"
+        + table(["STR difference", "today", "A", "B", "D", "E"], body)
+    )
 
     body = []
     pairs = tally(rows, lambda row: (row["variant"], row["figure_strength"], row["partner_strength"]))
@@ -155,7 +180,10 @@ def mirror_tables() -> str:
         for variant in MIRROR_VARIANTS:
             cells.append(pairs[(variant, first, second)].win_text())
         body.append(cells)
-    out.append("#### Selected pairings (pooled over weapons and armour)\n\n" + table(["STR figure v partner", "today", "A", "B", "D"], body))
+    out.append(
+        "#### Selected pairings (pooled over weapons and armour)\n\n"
+        + table(["STR figure v partner", "today", "A", "B", "D", "E"], body)
+    )
 
     body = []
     groups = tally(rows, lambda row: (row["variant"], row["figure_armour"], row["figure_weapon"]))
@@ -166,12 +194,16 @@ def mirror_tables() -> str:
                 group = groups[(variant, armour, weapon)]
                 cells.append(f"{group.turns_text()} / {group.unfinished_text()}")
             body.append(cells)
-    out.append("#### Fight length (mean turns) / share unfinished at 150 turns, mirror matchups\n\n" + table(["armour", "weapon", "today", "A", "B", "D"], body))
+    out.append(
+        "#### Fight length (mean turns) / share unfinished at 150 turns,"
+        " mirror matchups\n\n"
+        + table(["armour", "weapon", "today", "A", "B", "D", "E"], body)
+    )
 
     body = []
     for armour in ("none", "leather_armor", "plate_armor"):
         cells = [ARMOUR_NAMES[armour]]
-        for strength_band in ((15, 18), (18,)):
+        for strength_band in ((12,), (15, 18), (18,)):
             for variant in MIRROR_VARIANTS:
                 group = Tally()
                 for row in rows:
@@ -179,7 +211,13 @@ def mirror_tables() -> str:
                         group.add(row)
                 cells.append(f"{group.turns_text()} / {group.unfinished_text()}")
         body.append(cells)
-    out.append("#### Fight length / unfinished when both sides are strong (pooled over weapons)\n\n" + table(["armour", "STR 15-18 today", "A", "B", "D", "STR 18 v 18 today", "A", "B", "D"], body))
+    header = ["armour"]
+    for band in ("STR 12 v 12", "STR 15-18", "STR 18 v 18"):
+        header += [f"{band} today", "A", "B", "D", "E"]
+    out.append(
+        "#### Fight length / unfinished at STR 12 against 12 and when both sides"
+        " are strong (pooled over weapons)\n\n" + table(header, body)
+    )
 
     body = []
     sixes = tally([row for row in rows if 6 in (row["figure_strength"], row["partner_strength"])], lambda row: (row["variant"], row["figure_strength"], row["partner_strength"]))
@@ -188,8 +226,35 @@ def mirror_tables() -> str:
         for variant in variants.VARIANTS:
             cells.append(sixes[(variant, first, second)].win_text())
         body.append(cells)
-    out.append("#### Weak figures: STR 6 (modifier −2), where A and C part (pooled over weapons and armour)\n\n" + table(["STR figure v partner", "today", "A", "B", "C", "D"], body))
+    out.append(
+        "#### Weak figures: STR 6 (modifier −2), where A and C part"
+        " (pooled over weapons and armour)\n\n"
+        + table(["STR figure v partner", "today", "A", "B", "C", "D", "E"], body)
+    )
     return "\n\n".join(out)
+
+
+def strength_eight_table() -> str:
+    """STR 8 against STR 12 (``grids.mirror_str8``): only E gives a side a bonus."""
+    rows = load("mirror_str8")
+    played = ("today", "dex_ladder")
+    groups = tally(
+        rows, lambda row: (row["variant"], row["figure_armour"], row["figure_weapon"])
+    )
+    pooled = tally(rows, lambda row: row["variant"])
+    body = [["all", "pooled"] + [pooled[variant].win_text() for variant in played]]
+    for armour in ("none", "leather_armor", "plate_armor"):
+        for weapon in ("dagger", "broadsword", "great_sword", "halberd"):
+            cells = [ARMOUR_NAMES[armour], weapon]
+            cells += [
+                groups[(variant, armour, weapon)].win_text() for variant in played
+            ]
+            body.append(cells)
+    return (
+        "#### STR 8 against STR 12, mirror weapons and armour: the STR 8 side's"
+        " win rate (200 fights a cell; A to D are today here)\n\n"
+        + table(["armour", "weapon", "today", "E"], body)
+    )
 
 
 def armour_table() -> str:
@@ -201,11 +266,15 @@ def armour_table() -> str:
         for strength in (9, 12, 15, 18):
             for armour in ("none", "chainmail", "plate_armor"):
                 cells = [str(strength) if armour == "none" else "", ARMOUR_NAMES[armour]]
-                for variant in ("today", "full", "half"):
+                for variant in MAIN_VARIANTS:
                     group = groups.get((variant, strength, armour, broadsword))
                     cells.append(f"{group.win:.0%} / {group.losses / group.fights:.0%} / {group.unfinished_text()}" if group else "(same as broadsword)")
                 body.append(cells)
-        out.append(f"#### The figure against an equal partner in leather ({label}): won / lost / unfinished, 500 fights a cell\n\n" + table(["STR both", "figure wears", "today", "A", "B"], body))
+        out.append(
+            f"#### The figure against an equal partner in leather ({label}):"
+            " won / lost / unfinished, 500 fights a cell\n\n"
+            + table(["STR both", "figure wears", "today", "A", "B", "E"], body)
+        )
     return "\n\n".join(out)
 
 
@@ -218,10 +287,17 @@ def weapons_table() -> str:
         for weapon in ("dagger", "shortsword", "broadsword", "morningstar", "two_handed_sword", "battle_axe", "great_sword", "halberd", "pike_axe"):
             cells = [weapon]
             for strength in (12, 15, 18):
-                for variant in ("today", "full", "half"):
+                for variant in MAIN_VARIANTS:
                     cells.append(f"{groups[(variant, strength, armour, weapon)].win:.0%}")
             body.append(cells)
-        out.append(f"#### Win rate against a STR 12 broadsword, both in {ARMOUR_NAMES[armour]} (each cell 500 fights, margin about ±4%)\n\n" + table(["weapon", "STR 12 today", "A", "B", "STR 15 today", "A", "B", "STR 18 today", "A", "B"], body))
+        header = ["weapon"]
+        for strength in (12, 15, 18):
+            header += [f"STR {strength} today", "A", "B", "E"]
+        out.append(
+            "#### Win rate against a STR 12 broadsword, both in"
+            f" {ARMOUR_NAMES[armour]} (each cell 500 fights, margin about ±4%)\n\n"
+            + table(header, body)
+        )
     return "\n\n".join(out)
 
 
@@ -232,12 +308,18 @@ def missile_table() -> str:
     for weapon in ("sling", "small_bow", "longbow", "light_crossbow", "heavy_crossbow"):
         for strength in (9, 12, 15, 18):
             cells = [weapon if strength == 9 else "", str(strength), f"{groups[('today', 'bows_and_slings', strength, weapon)].win:.0%}"]
-            for variant in ("full", "half"):
+            for variant in MAIN_VARIANTS[1:]:
                 for policy in ("bows_and_slings", "all_missiles", "no_missiles"):
                     cells.append(f"{groups[(variant, policy, strength, weapon)].win:.0%}")
             body.append(cells)
     return "#### Missile figure's win rate against a broadsword of its own STR, 6 hexes apart, both in leather (500 fights a cell, margin about ±4%)\n\n" + table(
-        ["weapon", "STR both", "today", "A bows+slings", "A all", "A none", "B bows+slings", "B all", "B none"], body
+        ["weapon", "STR both", "today"]
+        + [
+            f"{SHORT[variant]} {policy}"
+            for variant in MAIN_VARIANTS[1:]
+            for policy in ("bows+slings", "all", "none")
+        ],
+        body,
     )
 
 
@@ -255,10 +337,14 @@ def builds_table() -> str:
         for strength, dexterity in ((18, 8), (16, 10), (14, 12), (13, 13), (12, 14), (10, 16), (8, 18)):
             fit = next(row["figure_weapon"] for row in rows if row["figure_strength"] == strength and not all_broadsword(row))
             cells = [f"STR {strength} / DEX {dexterity}", "" if broadsword else fit]
-            for variant in ("today", "full", "half"):
+            for variant in MAIN_VARIANTS:
                 cells.append(groups[(variant, broadsword, strength, dexterity)].win_text())
             body.append(cells)
-        out.append(f"#### Round robin of 26-point STR/DEX builds in leather, {label}: each build's win rate against the other six\n\n" + table(["build", "weapon", "today", "A", "B"], body))
+        out.append(
+            f"#### Round robin of 26-point STR/DEX builds in leather, {label}:"
+            " each build's win rate against the other six\n\n"
+            + table(["build", "weapon", "today", "A", "B", "E"], body)
+        )
     return "\n\n".join(out)
 
 
@@ -269,11 +355,15 @@ def beasts_table() -> str:
     for creature in ("Gray Wolf", "Black Bear", "Lion", "Tiger"):
         for strength in (9, 12, 15, 18):
             cells = [creature if strength == 9 else "", str(strength)]
-            for variant in ("today", "full", "half"):
+            for variant in MAIN_VARIANTS:
                 group = groups[(variant, creature, strength)]
                 cells.append(f"{group.win_text()} ({group.turns_text()})")
             body.append(cells)
-    return "#### A broadsword figure in leather against bestiary creatures: win rate (mean turns); natural attacks take no bonus\n\n" + table(["creature", "figure STR", "today", "A", "B"], body)
+    return (
+        "#### A broadsword figure in leather against bestiary creatures:"
+        " win rate (mean turns); natural attacks take no bonus\n\n"
+        + table(["creature", "figure STR", "today", "A", "B", "E"], body)
+    )
 
 
 def ladder_table() -> str:
@@ -282,12 +372,17 @@ def ladder_table() -> str:
     from tarmar_engine.state import bare_handed_damage
 
     body = []
-    for strength in (3, 5, 7, 8, 12, 13, 14, 15, 16, 17, 18, 19, 21, 24, 25, 30):
+    strengths = (3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 24, 25)
+    strengths += (30,)
+    for strength in strengths:
         cells = [str(strength), f"{variants.attribute_modifier(strength):+d}"]
-        cells += [f"{variants.variant_bonus(variant, strength):+d}" for variant in ("full", "half", "positive", "half_floor")]
+        cells += [
+            f"{variants.variant_bonus(variant, strength):+d}"
+            for variant in ("full", "half", "positive", "half_floor", "dex_ladder")
+        ]
         cells.append(bare_handed_damage(strength))
         body.append(cells)
-    return table(["STR", "modifier", "A", "B", "C", "D", "bare hands today"], body)
+    return table(["STR", "modifier", "A", "B", "C", "D", "E", "bare hands today"], body)
 
 
 SECTIONS = {
@@ -295,6 +390,7 @@ SECTIONS = {
     "damage_per_hit": damage_tables,
     "per_swing": per_swing_table,
     "mirror": mirror_tables,
+    "mirror_str8": strength_eight_table,
     "armour": armour_table,
     "weapons": weapons_table,
     "missile": missile_table,

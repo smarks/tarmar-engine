@@ -10,6 +10,8 @@ Grids:
 * ``mirror``  : both sides the same weapon and armour, STR 6/9/12/15/18 a side.
 * ``mirror_half_floor`` : the mirror grid's cells under variant D (``half_floor``),
   every STR pair played, none taken from B by identity.
+* ``mirror_str8`` : STR 8 against STR 12 on the mirror grid's weapons and
+  armour, today and variant E only (added with E).
 * ``armour``  : the figure's armour (none/leather/chainmail/plate) against a
   partner in leather, same weapon, same STR both sides.
 * ``weapons`` : the figure's weapon at STR 12/15/18 against a STR 12 broadsword,
@@ -20,6 +22,10 @@ Grids:
   other, with a broadsword or the heaviest sword-line weapon it can wield.
 * ``beasts``  : a broadsword figure in leather at STR 9-18 against four bestiary
   creatures; natural attacks never take the bonus.
+
+Variant E (``dex_ladder``) is one of the main variants: it is played in every
+cell of every grid (and, in the missile grid, under each missile policy), because
+it changes damage at every STR except 10 and 11, the STR 12 partners included.
 
 Variant C (``positive``) differs from A (``full``) only for a score whose
 modifier is negative, below 8; a cell whose figures are all STR 8 or more would
@@ -40,7 +46,7 @@ APART = ((-3, 0), 0, (3, 0), 3)
 ARENA_RADIUS = 8
 
 STRENGTHS = (6, 9, 12, 15, 18)
-MAIN_VARIANTS = ("today", "full", "half")
+MAIN_VARIANTS = ("today", "full", "half", "dex_ladder")
 DEFAULT_MISSILE_POLICY = "bows_and_slings"
 #: The sword line by STR requirement: a figure's "fit" weapon is the heaviest it meets.
 SWORD_LINE = (
@@ -121,6 +127,32 @@ def mirror_half_floor(fights: int) -> list[Cell]:
     ]
 
 
+def mirror_str8(fights: int) -> list[Cell]:
+    """STR 8 against STR 12 on the mirror grid's weapons and armour, today and E.
+
+    Added with variant E: STR 8 is the lowest score E penalises that A to D leave
+    at 0, and the mirror grid has no STR 8. A to D give neither side a bonus here,
+    so they would replay today's fights and are not played.
+    """
+    loadouts = itertools.product(
+        ("dagger", "broadsword", "great_sword", "halberd"),
+        ("none", "leather_armor", "plate_armor"),
+    )
+    return [
+        Cell(
+            "mirror_str8",
+            variant,
+            DEFAULT_MISSILE_POLICY,
+            Side(8, weapon, worn),
+            Side(12, weapon, worn),
+            "adjacent",
+            fights,
+        )
+        for weapon, worn in loadouts
+        for variant in ("today", "dex_ladder")
+    ]
+
+
 def armour(fights: int) -> list[Cell]:
     cells = []
     for worn, loadout, strength in itertools.product(
@@ -154,7 +186,9 @@ def missile(fights: int) -> list[Cell]:
         ("sling", "small_bow", "longbow", "light_crossbow", "heavy_crossbow"), (9, 12, 15, 18)
     ):
         rules = [("today", DEFAULT_MISSILE_POLICY)] + [
-            (variant, policy) for variant in ("full", "half") for policy in ("bows_and_slings", "all_missiles", "no_missiles")
+            (variant, policy)
+            for variant in ("full", "half", "dex_ladder")
+            for policy in ("bows_and_slings", "all_missiles", "no_missiles")
         ]
         for variant, policy in rules:
             cells.append(
@@ -194,6 +228,7 @@ def beasts(fights: int) -> list[Cell]:
 GRIDS = {
     "mirror": (mirror, 200),
     "mirror_half_floor": (mirror_half_floor, 200),
+    "mirror_str8": (mirror_str8, 200),
     "armour": (armour, 500),
     "weapons": (weapons, 500),
     "missile": (missile, 500),
