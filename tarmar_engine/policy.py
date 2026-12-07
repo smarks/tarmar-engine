@@ -962,6 +962,7 @@ def _disarmed_move(
     actor: CombatantState,
     letter: str,
     dodge_jog: _Jog | None,
+    dodge_closes_on: int | None,
 ) -> Candidate:
     """MOVE (a) for a figure with no weapon in hand, priced by what the run
     carries it to (tarmar-engine #115).
@@ -976,10 +977,11 @@ def _disarmed_move(
     close. A weapon is worth a run's Fatigue to have a turn sooner: the run
     keeps the flat score unless the jog of the figure's DODGE gets as near
     to it. A fight with bare hands is not: where that jog is closing on the
-    enemy at all, the run gains nothing over it, and where it is not (a
-    missile threat names the jog) the run keeps the flat score only if the
-    strike in close can hurt. A run that gains nothing over the jog comes
-    after its equals, and with nothing to run to it scores nothing.
+    enemy at all, as it does on an archer it is dodging, the run gains
+    nothing over it, and where it is not (the jog is dodging another
+    enemy's shot) the run keeps the flat score only if the strike in close
+    can hurt. A run that gains nothing over the jog comes after its equals,
+    and with nothing to run to it scores nothing.
 
     Args:
         state: The board.
@@ -988,6 +990,9 @@ def _disarmed_move(
         dodge_jog: Where the figure's DODGE jogs for a weapon or an enemy
             this turn, or ``None`` when it does not (a missile threat names
             its jog, or there is nothing to jog to).
+        dodge_closes_on: The enemy the DODGE's jog gets nearer to, the
+            missile threat it dodges or the one ``dodge_jog`` names, or
+            ``None``.
     """
     name = actions.option_name(letter)
     run = _disarmed_jog(state, actor, letter)
@@ -1010,7 +1015,7 @@ def _disarmed_move(
                 "a DODGE jogs as near for no Fatigue, so moving gains nothing over it"
             )
             yields_ties = True
-    elif dodge_jog is not None and dodge_jog.target_id == run.target_id:
+    elif dodge_closes_on == run.target_id:
         score = 0.0
         band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
         yields_ties = True
@@ -4632,6 +4637,20 @@ def _score_options(
         if "c" in letters
         else []
     )
+    # DODGE moves "Jog or less" (movement.md, #819): the AI closes on the
+    # nearest missile threat while dodging it, where a clear jog gets nearer
+    # (#37).
+    dodged = min(
+        missile_threats,
+        key=lambda other: (
+            combat_math.figure_distance(actor, other),
+            other.combatant_id,
+        ),
+        default=None,
+    )
+    dodge_nears_it = dodged is not None and movement.default_approach(
+        state, actor, "c", dodged
+    ).distance < combat_math.figure_distance(actor, dodged)
     # With no missile threat to close on, the DODGE of a figure with no weapon
     # in hand jogs to a weapon or into a foe (tarmar-engine #115); read once
     # for the DODGE and for the MOVE (a) it may leave nothing to gain by.
@@ -4639,6 +4658,14 @@ def _score_options(
         _disarmed_jog(state, actor, "c")
         if bare_handed and "c" in letters and not missile_threats
         else None
+    )
+    # The enemy the DODGE's jog closes on, by either rule.
+    dodge_closes_on = (
+        dodged.combatant_id
+        if dodged is not None and dodge_nears_it
+        else None
+        if dodge_jog is None
+        else dodge_jog.target_id
     )
     candidates: list[Candidate] = []
     for letter in letters:
@@ -4653,7 +4680,9 @@ def _score_options(
                 )
             )
         elif letter == "a" and bare_handed and enemy is not None:
-            candidates.append(_disarmed_move(state, actor, letter, dodge_jog))
+            candidates.append(
+                _disarmed_move(state, actor, letter, dodge_jog, dodge_closes_on)
+            )
         elif letter == "a":
             if enemy is None:
                 candidates.append(
@@ -4774,30 +4803,16 @@ def _score_options(
                     )
         elif letter == "c":
             score = product_of(DODGE_BASE_SCORE, len(missile_threats))
-            # DODGE moves "Jog or less" (movement.md, #819): the AI closes on
-            # the nearest missile threat while dodging it.
-            closing_on = min(
-                missile_threats,
-                key=lambda other: (
-                    combat_math.figure_distance(actor, other),
-                    other.combatant_id,
-                ),
-                default=None,
-            )
             # The move it says it makes is the one the engine will make: a
             # threat no clear jog gets nearer to is dodged standing (#37).
             movement_note = ""
-            if closing_on is not None:
-                nearer = movement.default_approach(
-                    state, actor, letter, closing_on
-                ).distance < combat_math.figure_distance(actor, closing_on)
+            if dodged is not None:
                 movement_note = (
-                    f", jogging toward {closing_on.name}"
-                    if nearer
-                    else f", standing, since no clear jog gets nearer to "
-                    f"{closing_on.name}"
+                    f", jogging toward {dodged.name}"
+                    if dodge_nears_it
+                    else f", standing, since no clear jog gets nearer to {dodged.name}"
                 )
-            dodge_target = None if closing_on is None else closing_on.combatant_id
+            dodge_target = None if dodged is None else dodged.combatant_id
             destination = None
             if dodge_jog is not None:
                 # The jog of a figure with no weapon in hand, to a weapon or

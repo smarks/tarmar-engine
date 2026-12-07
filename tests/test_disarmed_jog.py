@@ -132,6 +132,11 @@ def letters(state: BattleState, figure_id: int = 1) -> list[str]:
     return [candidate.letter for candidate in decision.candidates]
 
 
+def chosen(state: BattleState, figure_id: int = 1) -> str:
+    """The option the AI takes for the figure."""
+    return policy.choose_option(state, state.by_id(figure_id)).chosen.letter
+
+
 def play_turn(state: BattleState, seed: int = 0) -> None:
     engine.run_turn(
         state, SeededStubRoller(seed), lambda _event: None, policy.choose_option
@@ -443,24 +448,49 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         self.assertEqual(figure.position, stood_at)
         self.assertEqual(figure.fatigue, fatigue)
 
-    def test_a_run_at_a_foe_the_jog_is_not_closing_on_is_priced_by_the_strike(self):
+    def test_an_archer_it_is_dodging_is_jogged_at_and_not_run_at(self):
         """An archer with a shot at the figure names the jog of its DODGE,
-        so no jog is closing on the archer to fight it. Slower than the
-        figure, it may be taken into hand-to-hand, and the run keeps its
-        score while the strike there can hurt; through armour no strike
-        gets through it scores nothing."""
+        which closes on the archer as it dodges. Slower than the figure, the
+        archer may be taken into hand-to-hand, but the run gains nothing
+        over that jog: a disarmed brawler ran at a bowman with its last
+        Fatigue and fell to the run."""
         quicker = {**self.DISARMED, "movement_modifier": 1}
+        state = apart(8, quicker, {"weapon": SMALL_BOW})
+        dodge = option(state, DODGE)
+        self.assertGreater(dodge.score, 0.0)
+        self.assertEqual(dodge.target_id, 2)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertIn(
+            "run toward Partner to fight in close (they are slower): a DODGE "
+            "jogs at it for no Fatigue, so moving gains nothing over it",
+            move.rationale,
+        )
+        self.assertEqual(chosen(state), DODGE)
+
+    def test_a_run_at_a_foe_no_jog_is_closing_on_is_priced_by_the_strike(self):
+        """A disarmed enemy three hexes one way and an archer eight the
+        other: the figure's DODGE jogs at the archer whose shot it dodges,
+        so no jog is closing on the enemy it may fight in close. The run at
+        that enemy keeps its score while the strike there can hurt, and
+        through armour no strike gets through it scores nothing."""
         for label, armour, score, words in (
             ("no armour", {}, policy.MOVE_BASE_SCORE, "no jog closes on it"),
             ("proof", PROOF, 0.0, "its strike in close does nothing through"),
         ):
-            with self.subTest(archer=label):
-                state = apart(8, quicker, {"weapon": SMALL_BOW, **armour})
-                self.assertGreater(option(state, DODGE).score, 0.0)
+            with self.subTest(enemy=label):
+                state = apart(3, self.DISARMED, {**self.DISARMED, **armour})
+                state.combatants.append(
+                    make_combatant(3, name="Archer", q=-8, r=0, weapon=SMALL_BOW)
+                )
+                self.assertEqual(option(state, DODGE).target_id, 3)
                 move = option(state, MOVE)
                 self.assertEqual(move.score, score)
                 self.assertEqual(move.target_id, 2)
-                self.assertIn("to fight in close (they are slower)", move.rationale)
+                self.assertIn(
+                    "run toward Partner to fight in close (both bare-handed)",
+                    move.rationale,
+                )
                 self.assertIn(words, move.rationale)
 
     def test_the_disarmed_archer_spends_no_fatigue_running(self):
