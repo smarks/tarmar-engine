@@ -820,6 +820,106 @@ def _why_closing_gains_a_shooter_nothing(
     )
 
 
+@dataclass(frozen=True)
+class _Jog:
+    """Where a disarmed figure's DODGE jogs, with no missile threat to close
+    on and no Run to MOVE at (:func:`_disarmed_jog`).
+
+    Attributes:
+        destination: The hex it jogs to, for a weapon lying on the ground;
+            ``None`` when it closes on an enemy.
+        target_id: The enemy it closes on, to fight in close; ``None`` when
+            it makes for ``destination``.
+        note: What the DODGE's rationale says of the move.
+    """
+
+    destination: hexes.Hex | None
+    target_id: int | None
+    note: str
+
+
+def _beside(actor: CombatantState, target: CombatantState) -> CombatantState:
+    """A copy of ``actor`` standing in the hex beside ``target`` nearest to
+    where it stands now, the side a walk straight at ``target`` comes up
+    on: whom ``combat_math.hth_entry_reason`` is asked about before the walk
+    is made. ``actor`` is not touched."""
+    q, r = min(
+        hexes.neighbors(target.position),
+        key=lambda cell: hexes.distance(cell, actor.position),
+    )
+    return replace(actor, q=q, r=r)
+
+
+def _disarmed_jog(
+    state: BattleState, actor: CombatantState, option_key: str
+) -> _Jog | None:
+    """Where the "Jog or less" of ``option_key`` takes a figure with no
+    weapon in hand, or ``None`` when no jog brings it nearer to anything it
+    can fight with (tarmar-engine #115).
+
+    A figure that may not run has no MOVE (action-options.md: "a | MOVE |
+    Run/Sprint"), and bare hands make no CHARGE ATTACK. Its DODGE and DROP
+    still move at "Jog or less", but the AI's DODGE jogged only at a missile
+    threat, so two figures whose weapons had broken stood two and three
+    hexes apart and dodged nothing for the rest of the fight.
+
+    A weapon lying on the ground comes first: the nearest one a clear jog
+    gets nearer to, as far as the hex it can be picked up from ("q | PICK UP
+    WEAPON | Still | Drop yours, grab from hex/adjacent"). With none, the
+    nearest enemy it may fight in close once beside it, by the entry
+    condition that holds on the side it would come up on
+    (:func:`combat_math.hth_entry_reason` of :func:`_beside`). An armed enemy
+    that no condition admits is left to come to it.
+
+    Args:
+        state: The board.
+        actor: The figure, bare-handed.
+        option_key: The jogging option the move is made with.
+    """
+    here = actor.position
+    lying = sorted(
+        state.ground_weapons,
+        key=lambda weapon: hexes.distance(weapon.position, here),
+    )
+    if lying and hexes.distance(lying[0].position, here) <= weapons.PICK_UP_REACH:
+        # PICK UP WEAPON is on the menu, and takes it up from here.
+        return None
+    reachable = movement.legal_destinations(state, actor, option_key) if lying else ()
+    for weapon in lying:
+        off = hexes.distance(weapon.position, here)
+        # The first hex the weapon can be picked up from, else the hex nearest
+        # it; of equals the shortest jog, then the lowest hex.
+        cell = min(
+            reachable,
+            key=lambda cell, at=weapon.position: (
+                max(hexes.distance(cell, at), weapons.PICK_UP_REACH),
+                hexes.distance(cell, here),
+                cell,
+            ),
+            default=None,
+        )
+        if cell is not None and hexes.distance(cell, weapon.position) < off:
+            return _Jog(
+                destination=cell,
+                target_id=None,
+                note=(
+                    f", jogging to {cell} for the {weapon.weapon.name} lying "
+                    f"{combat_math.hexes_text(off)} off"
+                ),
+            )
+    for enemy, now, approach in _approaches(state, actor, option_key):
+        if approach.distance >= now:
+            continue
+        reason = combat_math.hth_entry_reason(state, _beside(actor, enemy), enemy)
+        if reason is not None:
+            return _Jog(
+                destination=None,
+                target_id=enemy.combatant_id,
+                note=f", jogging toward {enemy.name} to fight in close ({reason})",
+            )
+    return None
+
+
 def _one_casting_failure(
     magic: MagicRules | None, casting_failure: CastingFailureRules | None
 ) -> CastingFailureRules | None:
@@ -4378,8 +4478,9 @@ def _score_options(
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
-    needs_weapon = not actor.is_beast and (
-        actor.weapon.item_id == "" or (engaged and actor.weapon.is_missile)
+    bare_handed = not actor.is_beast and actor.weapon.item_id == ""
+    needs_weapon = bare_handed or (
+        not actor.is_beast and engaged and actor.weapon.is_missile
     )
 
     hurt = _hurt_fraction(actor) < HURT_THRESHOLD
@@ -4564,6 +4665,17 @@ def _score_options(
                     else f", standing, since no clear jog gets nearer to "
                     f"{closing_on.name}"
                 )
+            dodge_target = None if closing_on is None else closing_on.combatant_id
+            destination = None
+            if closing_on is None and bare_handed and "a" not in letters:
+                # With no missile threat to close on, a disarmed figure that
+                # has no MOVE to close with jogs to a weapon or into a foe
+                # (tarmar-engine #115). The score is the dodge's own.
+                jog = _disarmed_jog(state, actor, letter)
+                if jog is not None:
+                    dodge_target = jog.target_id
+                    destination = jog.destination
+                    movement_note = jog.note
             candidates.append(
                 Candidate(
                     letter,
@@ -4572,7 +4684,8 @@ def _score_options(
                     f"+4 TN vs missiles; {len(missile_threats)} missile "
                     f"threat(s) x {score_text(DODGE_BASE_SCORE)} each "
                     f"= {score_text(score)}{movement_note}",
-                    target_id=None if closing_on is None else closing_on.combatant_id,
+                    target_id=dodge_target,
+                    destination=destination,
                 )
             )
         elif letter == "f" and enemy is not None:
