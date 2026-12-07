@@ -1093,9 +1093,16 @@ class HthBreakAwayTest(TestCase):
         DODGE for a flat 0.300 against an arrow the plate turns and the
         forecast credited it nothing (tarmar-engine #89): the crossbow fells
         the archer first, and the bow, falling first either way, deals more
-        of the archer's Fatigue loosing than striking. Whole fights do not
-        tell the bow's two courses apart: over 200 seeds its holder wins 71
-        as the AI plays it and 64 held to its strike."""
+        of the archer's Fatigue loosing than striking.
+
+        The break away holds for this state, bow in hand, and not as a
+        standing course. Over 200 seeds the bow's holder wins 71 as the AI
+        plays it, 64 held to its strike and 5 held to breaking away: these
+        fights run past 300 turns, both bows break on the way, and a figure
+        held to rolling goes on rolling bare-handed with nothing to get free
+        for, dealing nothing while it is struck. The AI rolls while the bow
+        is worth it and strikes after, which the fights do not tell from
+        striking throughout."""
         archer = {**PLATE, "weapon": SMALL_BOW}
         for weapon, better in ((LIGHT_CROSSBOW, True), (SMALL_BOW, False)):
             with self.subTest(weapon=weapon.name):
