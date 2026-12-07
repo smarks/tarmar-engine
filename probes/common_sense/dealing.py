@@ -17,6 +17,8 @@ probes play no magic.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from seating import (
     AMMUNITION,
     WEAPON_CLASSES,
@@ -129,7 +131,7 @@ def deal(archetype: str, **sheet_fields: int) -> Sheet:
         **sheet_fields: The figure's own :class:`seating.Sheet` fields: its
             attributes and its Fatigue.
     """
-    figure = Sheet(weapon_skill=DEALT_WEAPON_SKILL, **sheet_fields)
+    figure = replace(Sheet(weapon_skill=DEALT_WEAPON_SKILL), **sheet_fields)
     names = [level.name for level in load_levels()]
     heaviest = names.index(HEAVIEST_DEALT_LOAD)
     steps = kit_steps(
