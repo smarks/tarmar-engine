@@ -316,15 +316,19 @@ DEALT_SCENARIOS: tuple[Scenario, ...] = (
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "plate sword v plate dagger, begun in close",
-        "The sword wins the large majority, by blows. Both are Overloaded "
-        "and at DEX 7, so blows land seldom and the fight is long.",
+        "The dagger is the quicker figure and takes the sword back into "
+        "close each time it gets free, where the dagger strikes and the "
+        "sword cannot: the sword wins the majority, not the large majority, "
+        "by blows. Both are Overloaded and at DEX 7, so blows land seldom "
+        "and the fight is long.",
         figure=SWORD_IN_PLATE,
         partner=QUICK_DAGGER_IN_PLATE,
         in_close=True,
     ),
     Scenario(
         "the same, both hurt (the board #88 was filed on)",
-        "As above: the sword wins the large majority, by blows.",
+        "As above, and the sword's side is the more dextrous here: the "
+        "sword wins the majority, by blows.",
         figure=Sheet(armour=PLATE, dexterity=13, fatigue=HURT_FATIGUE),
         partner=replace(QUICK_DAGGER_IN_PLATE, fatigue=HURT_FATIGUE),
         in_close=True,
@@ -406,7 +410,9 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "plate archer with a sword at its belt, held in close by plate dagger",
         "The archer changes to the sword, the weapon that works, once it "
-        "is out of close, and wins the large majority.",
+        "is out of close. The dagger is the quicker figure and takes it "
+        "back into close each time it gets free, so the archer wins the "
+        "majority, not the large majority.",
         figure=Sheet(armour=PLATE, weapon=BOW, spares=("Broadsword",)),
         partner=QUICK_DAGGER_IN_PLATE,
         in_close=True,

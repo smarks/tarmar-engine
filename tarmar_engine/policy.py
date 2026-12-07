@@ -957,7 +957,14 @@ def _disarmed_jog(
             default=None,
         )
         if cell is not None and hexes.distance(cell, weapon.position) < off:
-            path = movement.path_to(state, actor, option_key, cell) or []
+            path = movement.path_to(state, actor, option_key, cell)
+            # The hex is one of the option's legal destinations, so the walk
+            # to it exists; a rationale that counted no hexes would hide it
+            # if that ever stopped being so.
+            assert path is not None, (
+                f"{actor.name} has no {actions.option_name(option_key)} path "
+                f"to {cell}, a hex the option may end in"
+            )
             return _Jog(
                 destination=cell,
                 target_id=None,

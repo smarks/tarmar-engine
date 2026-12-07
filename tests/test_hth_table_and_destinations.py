@@ -611,10 +611,13 @@ class HthBreakAwayTest(TestCase):
         escaped, escaped_fights = mean_turns_to_fell_the_archer(3, "v")
         self.assertLess(struck, escaped)
         self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
-        struck, struck_fights = mean_turns_to_fell_the_archer(8, "t")
-        escaped, escaped_fights = mean_turns_to_fell_the_archer(8, "v")
-        self.assertLess(abs(escaped - struck), 1.0)
-        self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
+        # Past the line, at the first Fatigue it leaves at and well beyond it.
+        for fatigue in (4, 8):
+            with self.subTest(fights_at_fatigue=fatigue):
+                struck, struck_fights = mean_turns_to_fell_the_archer(fatigue, "t")
+                escaped, escaped_fights = mean_turns_to_fell_the_archer(fatigue, "v")
+                self.assertLess(abs(escaped - struck), 1.0)
+                self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
         for fatigue, chosen in ((3, "t"), (4, "v"), (8, "v")):
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
