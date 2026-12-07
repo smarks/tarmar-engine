@@ -1,0 +1,4 @@
+at 150: W57 L243 D0 U0 | ended on a run 297/300 (99%) | losers' Fatigue spent running 97% | mean turns 23.9
+at 1000: W57 L243 D0 U0 | ended on a run 297/300 (99%) | losers' Fatigue spent running 97% | mean turns 23.9
+figure {'a': 3407, 'n': 2612, 'v': 1008, 't': 114, 'b': 18, 'j': 8}
+partner {'n': 3100, 'a': 2907, 't': 1145, 'q': 15}

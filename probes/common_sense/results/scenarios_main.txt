@@ -1,0 +1,136 @@
+plate sword v plate dagger, begun in close
+  expect: The sword wins the large majority. The dagger does 1 point through plate on one hit in six; nobody falls to running.
+  at 150: W85 L0 D0 U15 | ended on a run 12/85 (14%) | losers' Fatigue spent running 19% | mean turns 57.9
+  at 1000: W98 L2 D0 U0 | ended on a run 12/100 (12%) | losers' Fatigue spent running 18% | mean turns 78.4
+  figure chose: HTH ATTACK (t) 51%, ATTACK (j) 23%, CHARGE ATTACK (b) 19%, DISENGAGE (v) 5%, MOVE (a) 1%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 56%, DISENGAGE (n) 27%, MOVE (a) 10%, DEFEND (k) 7%, CHARGE ATTACK (b) 0%
+  partner first: HTH ATTACK (t) 100%
+the same, both hurt (the board #88 was filed on)
+  expect: As above: the sword wins the large majority, by blows.
+  at 150: W20 L80 D0 U0 | ended on a run 100/100 (100%) | losers' Fatigue spent running 97% | mean turns 22.9
+  at 1000: W20 L80 D0 U0 | ended on a run 100/100 (100%) | losers' Fatigue spent running 97% | mean turns 22.9
+  figure chose: MOVE (a) 49%, DISENGAGE (n) 37%, DISENGAGE (v) 13%, CHARGE ATTACK (b) 1%
+  figure first: DISENGAGE (v) 100%
+  partner chose: DISENGAGE (n) 45%, MOVE (a) 42%, HTH ATTACK (t) 13%, PICK UP WEAPON (q) 0%
+  partner first: HTH ATTACK (t) 100%
+plate sword v plate dagger, neither able to run
+  expect: As the first, and no Fatigue is spent running at all.
+  at 150: W78 L0 D0 U22 | ended on a run 0/78 (0%) | losers' Fatigue spent running 0% | mean turns 76.4
+  at 1000: W93 L6 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 119.3
+  figure chose: HTH ATTACK (t) 44%, ATTACK (j) 20%, CHARGE ATTACK (b) 19%, DODGE (c) 10%, DISENGAGE (v) 3%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 50%, DISENGAGE (n) 24%, CHARGE ATTACK (b) 12%, DODGE (c) 8%, DEFEND (k) 6%
+  partner first: HTH ATTACK (t) 100%
+plate sword v plate dagger, begun 5 hexes apart, equal movement
+  expect: The dagger cannot force hand-to-hand, so the sword wins nearly every fight; both close and strike rather than circle.
+  at 150: W90 L3 D0 U7 | ended on a run 21/93 (23%) | losers' Fatigue spent running 21% | mean turns 52.3
+  at 1000: W96 L4 D0 U0 | ended on a run 21/100 (21%) | losers' Fatigue spent running 21% | mean turns 59.6
+  figure chose: ATTACK (j) 32%, CHARGE ATTACK (b) 28%, HTH ATTACK (t) 26%, DISENGAGE (n) 6%, MOVE (a) 6%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: DISENGAGE (n) 37%, HTH ATTACK (t) 26%, MOVE (a) 15%, DEFEND (k) 13%, CHARGE ATTACK (b) 9%
+  partner first: DISENGAGE (n) 58%, MOVE (a) 42%
+leather sword v plate dagger, begun 3 hexes apart
+  expect: First thought: the sword wins. By the rules the dagger should: quicker, it takes the fight into hand-to-hand, where a sword cannot be swung and the dagger strikes at +4, and free the sword hits plate on 3 faces in 20. The swordsman breaks away and swings when it can; nobody falls to running.
+  at 150: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 2% | mean turns 45.5
+  at 1000: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 2% | mean turns 45.5
+  figure chose: DISENGAGE (v) 42%, HTH ATTACK (t) 32%, CHARGE ATTACK (b) 11%, ATTACK (j) 11%, MOVE (a) 2%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: HTH ATTACK (t) 89%, CHARGE ATTACK (b) 6%, DISENGAGE (n) 2%, MOVE (a) 1%, PICK UP WEAPON (q) 1%
+  partner first: HTH ATTACK (t) 58%, CHARGE ATTACK (b) 42%
+STR 16 v STR 10, sabers, leather both, begun 3 hexes apart
+  expect: The strong figure wins the large majority: +3 a blow against +0.
+  at 150: W77 L23 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 17.7
+  at 1000: W77 L23 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 17.7
+  figure chose: ATTACK (j) 87%, CHARGE ATTACK (b) 6%, DEFEND (k) 3%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: ATTACK (j) 88%, CHARGE ATTACK (b) 9%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%, MOVE (a) 0%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
+plate sword v plate sword, begun 3 hexes apart
+  expect: Even: near half each, settled by blows in a few dozen turns.
+  at 150: W38 L60 D0 U2 | ended on a run 24/98 (24%) | losers' Fatigue spent running 12% | mean turns 41.8
+  at 1000: W39 L61 D0 U0 | ended on a run 24/100 (24%) | losers' Fatigue spent running 12% | mean turns 43.5
+  figure chose: ATTACK (j) 50%, DISENGAGE (n) 17%, CHARGE ATTACK (b) 13%, MOVE (a) 10%, HTH ATTACK (t) 9%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: ATTACK (j) 57%, DISENGAGE (n) 13%, CHARGE ATTACK (b) 12%, HTH ATTACK (t) 9%, MOVE (a) 6%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
+plate Great Sword at STR 16 v plate sword, begun 3 hexes apart
+  expect: The Great Sword wins the large majority: it halves plate and adds +3 a blow.
+  at 150: W99 L1 D0 U0 | ended on a run 6/100 (6%) | losers' Fatigue spent running 2% | mean turns 13.8
+  at 1000: W99 L1 D0 U0 | ended on a run 6/100 (6%) | losers' Fatigue spent running 2% | mean turns 13.8
+  figure chose: ATTACK (j) 71%, CHARGE ATTACK (b) 23%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 2%, DEFEND (k) 1%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: ATTACK (j) 51%, DISENGAGE (n) 30%, CHARGE ATTACK (b) 8%, MOVE (a) 7%, DEFEND (k) 3%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
+plate crossbow v plate dagger, begun 6 hexes apart
+  expect: The crossbow shoots while it is free and in range, and wins the majority: its bolt gets through plate, the dagger scarcely does.
+  at 150: W97 L0 D0 U3 | ended on a run 57/97 (59%) | losers' Fatigue spent running 62% | mean turns 52.6
+  at 1000: W100 L0 D0 U0 | ended on a run 58/100 (58%) | losers' Fatigue spent running 62% | mean turns 54.7
+  figure chose: MOVE (a) 32%, DISENGAGE (n) 22%, MISSILE ATTACK (f) 20%, ONE LAST SHOT (l) 11%, HTH ATTACK (t) 8%
+  figure first: MISSILE ATTACK (f) 58%, ONE LAST SHOT (l) 42%
+  partner chose: MOVE (a) 47%, DISENGAGE (n) 42%, HTH ATTACK (t) 10%, CHARGE ATTACK (b) 0%, PICK UP WEAPON (q) 0%
+  partner first: MOVE (a) 100%
+plate crossbow v plate dagger, begun in close
+  expect: The crossbow breaks away to shoot rather than punch; it still wins the majority, in a longer fight.
+  at 150: W93 L0 D0 U7 | ended on a run 44/93 (47%) | losers' Fatigue spent running 59% | mean turns 58.6
+  at 1000: W97 L3 D0 U0 | ended on a run 44/100 (44%) | losers' Fatigue spent running 57% | mean turns 69.0
+  figure chose: HTH ATTACK (t) 28%, MOVE (a) 23%, DISENGAGE (n) 17%, MISSILE ATTACK (f) 15%, ONE LAST SHOT (l) 8%
+  figure first: DISENGAGE (v) 100%
+  partner chose: MOVE (a) 35%, HTH ATTACK (t) 33%, DISENGAGE (n) 31%, CHARGE ATTACK (b) 0%, PICK UP WEAPON (q) 0%
+  partner first: HTH ATTACK (t) 100%
+plate archer held in close by bare-handed plate (#89's board)
+  expect: Neither can hurt the other but on a critical: a long fight is acceptable, ending by 1000 turns, not on running. The archer shoots when free rather than punching for a hundred turns.
+  at 150: W21 L62 D0 U17 | ended on a run 73/83 (88%) | losers' Fatigue spent running 87% | mean turns 106.1
+  at 1000: W26 L74 D0 U0 | ended on a run 83/100 (83%) | losers' Fatigue spent running 83% | mean turns 120.5
+  figure chose: HTH ATTACK (t) 48%, MOVE (a) 29%, MISSILE ATTACK (f) 23%, PICK UP WEAPON (q) 0%
+  figure first: HTH ATTACK (t) 100%
+  partner chose: HTH ATTACK (t) 48%, DISENGAGE (n) 29%, MOVE (a) 23%
+  partner first: HTH ATTACK (t) 100%
+plate archer with a sword at its belt, held in close by plate dagger
+  expect: The archer changes to the sword, the weapon that works, and wins the large majority.
+  at 150: W88 L1 D0 U11 | ended on a run 9/89 (10%) | losers' Fatigue spent running 20% | mean turns 58.3
+  at 1000: W99 L1 D0 U0 | ended on a run 9/100 (9%) | losers' Fatigue spent running 20% | mean turns 73.3
+  figure chose: HTH ATTACK (t) 42%, ATTACK (j) 27%, CHARGE ATTACK (b) 20%, DISENGAGE (v) 5%, MOVE (a) 4%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 48%, DISENGAGE (n) 31%, MOVE (a) 12%, DEFEND (k) 9%, CHARGE ATTACK (b) 1%
+  partner first: HTH ATTACK (t) 100%
+unarmoured archer v plate sword, begun 8 hexes apart
+  expect: The archer shoots while free and in range; its arrows do 1 point through plate on one hit in six, so the sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W0 L100 D0 U0 | ended on a run 9/100 (9%) | losers' Fatigue spent running 6% | mean turns 18.3
+  at 1000: W0 L100 D0 U0 | ended on a run 9/100 (9%) | losers' Fatigue spent running 6% | mean turns 18.3
+  figure chose: DEFEND (k) 61%, DISENGAGE (n) 18%, MOVE (a) 14%, MISSILE ATTACK (f) 6%, HTH ATTACK (t) 1%
+  figure first: MOVE (a) 58%, DEFEND (k) 42%
+  partner chose: ATTACK (j) 76%, CHARGE ATTACK (b) 11%, MOVE (a) 5%, DISENGAGE (n) 4%, PICK UP WEAPON (q) 1%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
+unarmoured dagger at DEX 14 v plate sword, begun 3 hexes apart
+  expect: The pairing Spencer called absurd: the sword wins the large majority; the dagger's one route is hand-to-hand, and a long fight is acceptable.
+  at 150: W0 L100 D0 U0 | ended on a run 9/100 (9%) | losers' Fatigue spent running 5% | mean turns 25.2
+  at 1000: W0 L100 D0 U0 | ended on a run 9/100 (9%) | losers' Fatigue spent running 5% | mean turns 25.2
+  figure chose: DEFEND (k) 51%, HTH ATTACK (t) 30%, DISENGAGE (n) 11%, MOVE (a) 9%
+  figure first: MOVE (a) 74%, DEFEND (k) 26%
+  partner chose: ATTACK (j) 64%, HTH ATTACK (t) 29%, CHARGE ATTACK (b) 5%, PICK UP WEAPON (q) 1%, MOVE (a) 1%
+  partner first: ATTACK (j) 74%, CHARGE ATTACK (b) 26%
+hurt leather sword beside an unhurt leather sword
+  expect: A real threat, and a blow of its own worth more than a step: the hurt figure fights on, and loses the large majority.
+  at 150: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 6.3
+  at 1000: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 6.3
+  figure chose: ATTACK (j) 95%, CHARGE ATTACK (b) 2%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%
+  figure first: ATTACK (j) 100%
+  partner chose: ATTACK (j) 95%, CHARGE ATTACK (b) 3%, PICK UP WEAPON (q) 2%
+  partner first: ATTACK (j) 100%
+hurt unarmoured dagger beside an unhurt plate sword, equal movement
+  expect: A real threat and no blow worth making: the caution stays, so the hurt figure steps away rather than swing or stand, and loses.
+  at 150: W0 L100 D0 U0 | ended on a run 7/100 (7%) | losers' Fatigue spent running 6% | mean turns 4.3
+  at 1000: W0 L100 D0 U0 | ended on a run 7/100 (7%) | losers' Fatigue spent running 6% | mean turns 4.3
+  figure chose: DISENGAGE (n) 77%, MOVE (a) 22%, CHARGE ATTACK (b) 1%
+  figure first: DISENGAGE (n) 100%
+  partner chose: ATTACK (j) 56%, CHARGE ATTACK (b) 39%, PICK UP WEAPON (q) 2%, MOVE (a) 2%, DISENGAGE (n) 1%
+  partner first: ATTACK (j) 100%
+plate dagger with a sword at its belt v plate sword, equal movement
+  expect: The dagger scarcely gets through plate and the sword does: the figure changes to its sword, and the fight is near even.
+  at 150: W7 L93 D0 U0 | ended on a run 28/100 (28%) | losers' Fatigue spent running 29% | mean turns 46.3
+  at 1000: W7 L93 D0 U0 | ended on a run 28/100 (28%) | losers' Fatigue spent running 29% | mean turns 46.3
+  figure chose: DISENGAGE (n) 44%, MOVE (a) 27%, DEFEND (k) 16%, CHARGE ATTACK (b) 10%, ATTACK (j) 2%
+  figure first: MOVE (a) 58%, DISENGAGE (n) 42%
+  partner chose: ATTACK (j) 60%, CHARGE ATTACK (b) 21%, DISENGAGE (n) 9%, MOVE (a) 6%, HTH ATTACK (t) 1%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
