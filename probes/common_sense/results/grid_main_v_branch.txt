@@ -11,6 +11,26 @@ all rows: 384 rows
   baseline:  unfinished at 1000: 603 where a blow can get through armour, 0 where neither figure's can
   candidate: unfinished at 1000: 473 where a blow can get through armour, 0 where neither figure's can
 
+no plate on either figure: 96 rows
+  at 150 turns
+    baseline:  W1829 L3931 D0 U0 | ended on a run 343/5760 (6%) | losers' Fatigue spent running 5% | mean turns 16.0
+    candidate: W2149 L3611 D0 U0 | ended on a run 197/5760 (3%) | losers' Fatigue spent running 4% | mean turns 16.4
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 23
+  at 1000 turns
+    baseline:  W1829 L3931 D0 U0 | ended on a run 343/5760 (6%) | losers' Fatigue spent running 5% | mean turns 16.0
+    candidate: W2149 L3611 D0 U0 | ended on a run 197/5760 (3%) | losers' Fatigue spent running 4% | mean turns 16.4
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 23
+
+plate on either figure (the absurd boards): 288 rows
+  at 150 turns
+    baseline:  W7190 L6964 D0 U3126 | ended on a run 1604/14154 (11%) | losers' Fatigue spent running 11% | mean turns 59.6
+    candidate: W7084 L6904 D0 U3292 | ended on a run 399/13988 (3%) | losers' Fatigue spent running 3% | mean turns 66.8
+    rows more unfinished 74, fewer 58; rows whose W or L moved by more than 2: 122
+  at 1000 turns
+    baseline:  W8678 L7999 D0 U603 | ended on a run 1619/16677 (10%) | losers' Fatigue spent running 9% | mean turns 113.2
+    candidate: W8842 L7965 D0 U473 | ended on a run 422/16807 (3%) | losers' Fatigue spent running 2% | mean turns 112.4
+    rows more unfinished 26, fewer 57; rows whose W or L moved by more than 2: 132
+
 plate on both: 96 rows
   at 150 turns
     baseline:  W2228 L1016 D0 U2516 | ended on a run 0/3244 (0%) | losers' Fatigue spent running 0% | mean turns 105.8

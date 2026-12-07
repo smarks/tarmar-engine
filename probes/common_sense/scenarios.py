@@ -13,6 +13,12 @@ cannot run, and, under STR 24 with a Broadsword, is Overloaded and walks
 1 hex a turn. A figure given CON 14 has the higher movement modifier, which
 lets it enter hand-to-hand with one of CON 12.
 
+The scenarios are of three kinds, and each report names its own. A "dealt"
+board seats kits tarmar-studio's generator deals (``dealing.py``), and those
+carry the weight. An "absurd" board has a figure in Plate Armor, a kit no
+game deals at these strengths, which Spencer's ruling holds only to ending
+legitimately and making sense. The rest are "hand-built".
+
 A fight unfinished at the turn limit is judged by whether either figure can
 get through the other's armour on an ordinary hit
 (``fights.someone_gets_through``): where neither can it is the stand-off of
@@ -31,6 +37,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from multiprocessing import Pool
 
+from dealing import LEAST_DEALT_WEAPON_SKILL, deal
 from fights import (
     FIGURE_ID,
     ROW_FIELDS,
@@ -76,6 +83,7 @@ class Scenario:
         partner: The Partner's.
         distance: Hexes between them at the start.
         in_close: Do they begin in hand-to-hand?
+        dealt: Are both kits ones the generator deals (``dealing.deal``)?
     """
 
     name: str
@@ -84,6 +92,16 @@ class Scenario:
     partner: Sheet
     distance: int = 1
     in_close: bool = False
+    dealt: bool = False
+
+    @property
+    def kind(self) -> str:
+        """Which of the module docstring's three kinds the board is."""
+        if self.dealt:
+            return "dealt"
+        if PLATE in (self.figure.armour, self.partner.armour):
+            return "absurd"
+        return "hand-built"
 
     def build(self, weigh_load: bool = True) -> BattleState:
         return pair(
@@ -123,6 +141,177 @@ def archer_scenarios() -> list[Scenario]:
                 )
     return scenarios
 
+
+#: The generator's figures the dealt boards seat. STR 12 bears a Broadsword
+#: and Leather Armor, STR 18 a Mace and Chainmail; neither can run. An archer
+#: at STR 11 bears a Longbow and Leather Armor and cannot run; at STR 14 the
+#: same kit is a Light load and it can; at STR 8 it is dealt a Small Bow and
+#: no armour. The brawler and the duelist are unencumbered.
+FIGHTER = deal("armoured fighter", strength=12)
+STRONG_FIGHTER = deal("armoured fighter", strength=18)
+DUELIST = deal("unarmoured duelist", strength=11, dexterity=14)
+BRAWLER = deal("brawler", strength=12, dexterity=14)
+ARCHER = deal("archer", strength=11, dexterity=13)
+RUNNING_ARCHER = deal("archer", strength=14, dexterity=13)
+WEAK_ARCHER = deal("archer", strength=8, dexterity=13)
+#: The weakest brawler the generator deals a fight: STR 8 and DEX 10 add
+#: nothing to its dagger, at the lowest of the skill levels it rotates.
+WEAK_BRAWLER = replace(
+    deal("brawler", strength=8, dexterity=10), weapon_skill=LEAST_DEALT_WEAPON_SKILL
+)
+
+DEALT_SCENARIOS: tuple[Scenario, ...] = (
+    Scenario(
+        "fighter v fighter, begun 6 hexes apart",
+        "Even: near half each, settled by blows in a few dozen turns.",
+        figure=FIGHTER,
+        partner=FIGHTER,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter at STR 18 v fighter at STR 12, begun 6 hexes apart",
+        "The strong fighter wins the large majority: Chainmail, +4 a blow "
+        "and twice the reach of a jog.",
+        figure=STRONG_FIGHTER,
+        partner=FIGHTER,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter v duelist, begun 6 hexes apart",
+        "The fighter's Broadsword and Leather Armor outweigh the duelist's "
+        "Saber and Main-Gauche: the fighter wins the majority.",
+        figure=FIGHTER,
+        partner=DUELIST,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter v brawler, begun 6 hexes apart",
+        "The brawler is the quicker and unarmoured: it takes the fight into "
+        "close, where its dagger strikes at +4 and the sword cannot be "
+        "swung. Either may win; nobody falls to running.",
+        figure=FIGHTER,
+        partner=BRAWLER,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter v archer, begun 8 hexes apart",
+        "The archer shoots as the fighter closes; once it has, the sword "
+        "wins. Most fights go to the fighter.",
+        figure=FIGHTER,
+        partner=ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter v archer who can run, begun 8 hexes apart",
+        "As above, and the archer does not run at the fighter: free, it "
+        "shoots. Nobody runs themselves unconscious.",
+        figure=FIGHTER,
+        partner=RUNNING_ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "fighter at STR 18 v archer who can run, begun 8 hexes apart",
+        "The archer shoots and does not run at the fighter; the fighter in "
+        "Chainmail wins the large majority.",
+        figure=STRONG_FIGHTER,
+        partner=RUNNING_ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "duelist v brawler, begun 6 hexes apart",
+        "Equally quick, so neither forces close: the Saber outreaches the "
+        "dagger, and the duelist wins the majority.",
+        figure=DUELIST,
+        partner=BRAWLER,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "duelist v archer who can run, begun 8 hexes apart",
+        "The archer shoots as the duelist closes, and does not run at it; "
+        "the duelist wins most once it is beside the archer.",
+        figure=DUELIST,
+        partner=RUNNING_ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "brawler v archer who can run, begun 8 hexes apart",
+        "The archer shoots and does not run at the brawler, who is no "
+        "quicker and so cannot force close; the brawler closes and strikes "
+        "with its dagger. Either may win.",
+        figure=BRAWLER,
+        partner=RUNNING_ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "archer who can run v archer, begun 8 hexes apart",
+        "They shoot it out where they stand: neither runs at the other, and "
+        "the fight ends by arrows.",
+        figure=RUNNING_ARCHER,
+        partner=ARCHER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "weak archer v fighter at STR 18, begun 8 hexes apart",
+        "A Small Bow at STR 8 scarcely marks Chainmail: the archer shoots "
+        "while it can and does not run at the fighter, who wins nearly "
+        "every fight.",
+        figure=WEAK_ARCHER,
+        partner=STRONG_FIGHTER,
+        distance=8,
+        dealt=True,
+    ),
+    Scenario(
+        "hurt fighter at STR 18 held in close by a hurt brawler",
+        "#88's own situation on dealt kits: free, the fighter swings rather "
+        "than step away or wander, and wins the majority, by blows.",
+        figure=replace(STRONG_FIGHTER, fatigue=HURT_FATIGUE),
+        partner=replace(BRAWLER, fatigue=HURT_FATIGUE),
+        in_close=True,
+        dealt=True,
+    ),
+    Scenario(
+        "weak brawler v fighter at STR 18, begun 6 hexes apart",
+        "#88's weak blow against heavy armour, on kits a game deals: the "
+        "fighter is the quicker, so the brawler cannot force close, and its "
+        "dagger scarcely gets through Chainmail. The fighter wins every "
+        "fight; the brawler strikes when it can reach rather than run "
+        "about, and nobody falls to running.",
+        figure=WEAK_BRAWLER,
+        partner=STRONG_FIGHTER,
+        distance=6,
+        dealt=True,
+    ),
+    Scenario(
+        "hurt weak brawler beside a fighter at STR 18",
+        "A real threat and a blow that scarcely counts: the caution stays, "
+        "so the hurt brawler steps away; it does not run its Fatigue out, "
+        "and the fighter wins.",
+        figure=replace(WEAK_BRAWLER, fatigue=HURT_FATIGUE),
+        partner=STRONG_FIGHTER,
+        dealt=True,
+    ),
+    Scenario(
+        "archer who can run held in close by a brawler",
+        "#89's situation on dealt kits: the archer gets free to shoot when "
+        "it can rather than punch; the brawler's dagger in close is the "
+        "better weapon there. Either may win; nobody falls to running.",
+        figure=RUNNING_ARCHER,
+        partner=BRAWLER,
+        in_close=True,
+        dealt=True,
+    ),
+)
 
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
@@ -269,6 +458,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         if (scenario.figure.weapon, scenario.figure.armour, scenario.distance)
         != (BOW, None, 8)
     ),
+    *DEALT_SCENARIOS,
 )
 
 
@@ -296,6 +486,7 @@ def evaluate(
                 first[side][opening[figure_id]] += 1
     return {
         "number": index + 1,
+        "kind": scenario.kind,
         "name": scenario.name,
         "expect": scenario.expect,
         "gets_through": someone_gets_through(build()),
@@ -329,7 +520,7 @@ def unfinished_verdict(result: dict) -> str:
 def report(result: dict) -> str:
     """One scenario's results as text."""
     lines = [
-        f"{result['number']}. {result['name']}",
+        f"{result['number']}. [{result['kind']}] {result['name']}",
         f"  expect: {result['expect']}",
     ]
     for limit in (SHORT_LIMIT, TURN_LIMIT):

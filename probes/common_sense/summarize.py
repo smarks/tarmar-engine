@@ -158,6 +158,12 @@ if __name__ == "__main__":
     print(f"  baseline:  {unfinished_split(baseline, gets_through(sys.argv[1]))}")
     print(f"  candidate: {unfinished_split(candidate, gets_through(sys.argv[2]))}")
     groups = {
+        # A figure in plate at STR 12 is a kit no game deals: the rows with
+        # none are the ones a game might seat.
+        "no plate on either figure": lambda case: PLATE_STOPS not in case[2:4],
+        "plate on either figure (the absurd boards)": (
+            lambda case: PLATE_STOPS in case[2:4]
+        ),
         "plate on both": lambda case: case[2] == case[3] == PLATE_STOPS,
         "the Figure an archer": lambda case: case[0] in ARCHERS,
         "the Figure a swordsman": lambda case: case[0] not in ARCHERS,

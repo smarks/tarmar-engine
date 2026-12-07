@@ -13,7 +13,9 @@ running. A game seats what the rules give (tarmar-studio's
   forbids it; an Overloaded figure walks its 1 hex;
 * the load is every pound carried, the armour worn included, against STR;
 * a gait with no distance is seated as 0, but for Walk, which is at least 1,
-  and Jog, which falls back to the Walk distance.
+  and Jog, which falls back to the Walk distance;
+* the shield in use adds its Stops and its DEX penalty to the armour's, and
+  its bonus to the Target Number of a blow at its bearer.
 
 Every number is read here from the engine's own published pages
 (``tarmar_engine/spec``): armor-and-shields.md, weapons.md, movement.md and
@@ -53,11 +55,23 @@ ATTRIBUTE_MODIFIER_LIMIT = 5
 #: Each weapon's class on attack-rolls.md's matrix, which weapons.md does
 #: not print.
 WEAPON_CLASSES: dict[str, str] = {
-    "Broadsword": "Striking",
-    "Saber": "Striking",
-    "Great Sword": "Heavy Striking",
     "Dagger": "Piercing",
+    "Rapier": "Piercing",
+    "Saber": "Striking",
+    "Shortsword": "Striking",
+    "Broadsword": "Striking",
+    "Bastard Sword (1 hand)": "Striking",
+    "Hatchet": "Striking",
+    "Hammer": "Striking",
+    "Mace": "Striking",
+    "Small Ax": "Striking",
+    "War Ax": "Striking",
+    "Morningstar": "Striking",
+    "Nunchaku": "Striking",
+    "Great Sword": "Heavy Striking",
     "Small Bow": "Missile — Bows",
+    "Horse Bow": "Missile — Bows",
+    "Longbow": "Missile — Bows",
     "Light Crossbow": "Missile — Crossbows",
 }
 #: The weapon the Hand-to-Hand table lets a figure strike with in close.
@@ -69,6 +83,7 @@ AMMUNITION: dict[str, str] = {
 }
 #: weapons.md's marks: †† may be thrown, † is two-handed.
 THROWN_MARK = "††"
+TWO_HANDED_MARK = "†"
 WEAPON_MARKS = "†,"
 #: The pages print a minus as U+2212 and "none" as an em dash.
 MINUS = "−"
@@ -227,6 +242,13 @@ def load_levels() -> tuple[LoadLevel, ...]:
     return tuple(levels)
 
 
+def two_handed(name: str) -> bool:
+    """Does weapons.md mark the weapon two-handed (a † that is no part of a
+    ††)?"""
+    marks = weapon_rows()[name]["marks"].replace(THROWN_MARK, "")
+    return TWO_HANDED_MARK in marks
+
+
 def attribute_modifier(score: int) -> int:
     """The Attributes table's modifier for a score."""
     low, high = ATTRIBUTE_MODIFIER_BAND
@@ -268,8 +290,11 @@ class Sheet:
         dexterity: DEX, the armour's penalty not yet taken.
         constitution: CON.
         armour: armor-and-shields.md's Type, or ``None`` for no armour.
+        shield: The shield in use, by the same table's Type (a Main-Gauche
+            is one), or ``None``.
         weapon: The weapon in hand by weapons.md's name, or ``None`` for
             bare hands.
+        weapon_skill: Its Weapon-skill level with that weapon.
         spares: The weapons carried besides, by name.
         fatigue: The Fatigue it begins with, of ``max_fatigue``.
         max_fatigue: Its whole Fatigue.
@@ -279,15 +304,17 @@ class Sheet:
     dexterity: int = 12
     constitution: int = 12
     armour: str | None = None
+    shield: str | None = None
     weapon: str | None = "Broadsword"
+    weapon_skill: int = 0
     spares: tuple[str, ...] = ()
     fatigue: int = 40
     max_fatigue: int = 40
 
     @property
     def carried_weight(self) -> float:
-        """Every pound carried: the armour worn, each weapon, and a missile
-        weapon's ammunition."""
+        """Every pound carried: the armour worn, the shield, each weapon,
+        and a missile weapon's ammunition."""
         rows = weapon_rows()
         carried = [name for name in (self.weapon, *self.spares) if name]
         ammunition = {
@@ -297,8 +324,9 @@ class Sheet:
         }
         weight = sum(number(rows[name]["Wt (lbs)"]) for name in carried)
         weight += sum(number(rows[name]["Wt (lbs)"]) for name in ammunition)
-        if self.armour:
-            weight += armours()[self.armour].weight
+        for piece in (self.armour, self.shield):
+            if piece:
+                weight += armours()[piece].weight
         return weight
 
     @property
@@ -332,6 +360,7 @@ def seat(sheet: Sheet, *, weigh_load: bool = True) -> dict:
             DEX penalty and gait bars and no load.
     """
     worn = armours()[sheet.armour] if sheet.armour else None
+    shield = armours()[sheet.shield] if sheet.shield else None
     forbidden = worn.forbidden if worn else frozenset()
     penalty = 0
     walk_limit = None
@@ -348,13 +377,25 @@ def seat(sheet: Sheet, *, weigh_load: bool = True) -> dict:
     if walk_limit is not None:
         distances["walk"] = walk_limit
     walk = distances["walk"] or 1
+    pieces = [piece for piece in (worn, shield) if piece]
+    # A shield adds its Stops to the armour's and the same number to the
+    # Target Number of a blow at its bearer (attack-rolls.md's Shield bonus
+    # prints the figures armor-and-shields.md's Stops column does), but for
+    # the Target Number beside a two-handed weapon.
+    shield_bonus = shield.stops if shield else 0
+    if sheet.weapon and two_handed(sheet.weapon):
+        shield_bonus = 0
     return {
         "strength": sheet.strength,
-        "dexterity": max(0, sheet.dexterity + (worn.dex_penalty if worn else 0)),
+        "dexterity": max(
+            0, sheet.dexterity + sum(piece.dex_penalty for piece in pieces)
+        ),
         "constitution": sheet.constitution,
         "armour_tier": worn.tier if worn else "None",
-        "stops": worn.stops if worn else 0,
+        "stops": sum(piece.stops for piece in pieces),
+        "shield_bonus": shield_bonus,
         "weapon": weapon(sheet.weapon) if sheet.weapon else WeaponState(),
+        "weapon_skill_level": sheet.weapon_skill,
         "spare_weapons": [weapon(name) for name in sheet.spares],
         "move_walk": walk,
         "move_jog": distances["jog"] or walk,
