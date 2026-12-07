@@ -3716,13 +3716,16 @@ def _shots_at(
         return None
     facts = _attack_facts(state, shooter)
     letters = facts.attack_letters()
+    looses = "f" in letters
+    if not looses and not (
+        "l" in letters and _is_among(target, facts.last_shot_targets())
+    ):
+        return None
     shot = _attack_forecast(shooter, target, ranged=True)[0].score
-    if "f" in letters:
+    if looses:
         volley, _kept_up = _missile_damage(shooter.weapon, shooter.dexterity, shot)
         return volley
-    if "l" in letters and _is_among(target, facts.last_shot_targets()):
-        return shot
-    return None
+    return shot
 
 
 def choose_option(
