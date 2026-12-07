@@ -1,0 +1,252 @@
+1. plate sword v plate dagger, begun in close
+  expect: The sword wins the large majority, by blows. Both are Overloaded and at DEX 7, so blows land seldom and the fight is long.
+  at 150: W44 L2 D0 U54 | ended on a run 0/46 (0%) | losers' Fatigue spent running 0% | mean turns 124.1
+  at 1000: W82 L13 D0 U5 | ended on a run 0/95 (0%) | losers' Fatigue spent running 0% | mean turns 245.1
+  at 1000: 5 unfinished though a blow can get through armour
+  figure chose: DISENGAGE (v) 30%, HTH ATTACK (t) 28%, DODGE (c) 17%, ATTACK (j) 12%, CHARGE ATTACK (b) 10%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 58%, DODGE (c) 17%, DEFEND (k) 16%, DISENGAGE (n) 5%, CHARGE ATTACK (b) 3%
+  partner first: HTH ATTACK (t) 100%
+2. the same, both hurt (the board #88 was filed on)
+  expect: As above: the sword wins the large majority, by blows.
+  at 150: W83 L15 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 55.3
+  at 1000: W84 L16 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 55.5
+  at 1000: every fight ended
+  figure chose: DISENGAGE (v) 58%, CHARGE ATTACK (b) 20%, ATTACK (j) 15%, HTH ATTACK (t) 3%, DISENGAGE (n) 2%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 61%, DISENGAGE (n) 21%, CHARGE ATTACK (b) 7%, DEFEND (k) 7%, ATTACK (j) 2%
+  partner first: HTH ATTACK (t) 100%
+3. plate sword v plate dagger at STR 24 both, begun in close
+  expect: Strong enough to bear plate (a Heavy load, a Walk of 5) and to get through it on most hits: the sword wins the majority, quickly.
+  at 150: W11 L88 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 78.6
+  at 1000: W12 L88 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 78.8
+  at 1000: every fight ended
+  figure chose: DISENGAGE (v) 53%, HTH ATTACK (t) 44%, CHARGE ATTACK (b) 1%, ATTACK (j) 1%, PICK UP WEAPON (q) 0%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 98%, ATTACK (j) 1%, DISENGAGE (v) 0%, CHARGE ATTACK (b) 0%, PICK UP WEAPON (q) 0%
+  partner first: HTH ATTACK (t) 100%
+4. plate sword v plate dagger, begun 5 hexes apart, equal movement
+  expect: The dagger cannot force hand-to-hand, so the sword wins nearly every fight; they close at a hex a turn and strike.
+  at 150: W75 L0 D0 U25 | ended on a run 0/75 (0%) | losers' Fatigue spent running 0% | mean turns 86.8
+  at 1000: W93 L6 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 135.8
+  at 1000: 1 unfinished though a blow can get through armour
+  figure chose: HTH ATTACK (t) 46%, ATTACK (j) 33%, DODGE (c) 9%, CHARGE ATTACK (b) 9%, DISENGAGE (n) 3%
+  figure first: CHARGE ATTACK (b) 100%
+  partner chose: HTH ATTACK (t) 46%, DEFEND (k) 29%, CHARGE ATTACK (b) 9%, DISENGAGE (n) 9%, DODGE (c) 7%
+  partner first: CHARGE ATTACK (b) 100%
+5. leather sword v plate dagger, begun 3 hexes apart
+  expect: The dagger in plate is the quicker by the rules (CON 14) but walks 1 hex a turn; once it has the swordsman in close its dagger strikes at +4 and the sword cannot be swung. Either may win; nobody falls to running.
+  at 150: W0 L98 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 54.4
+  at 1000: W0 L100 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 54.8
+  at 1000: every fight ended
+  figure chose: DISENGAGE (v) 64%, HTH ATTACK (t) 22%, CHARGE ATTACK (b) 9%, ATTACK (j) 4%, PICK UP WEAPON (q) 0%
+  figure first: CHARGE ATTACK (b) 100%
+  partner chose: HTH ATTACK (t) 96%, CHARGE ATTACK (b) 2%, DODGE (c) 1%, PICK UP WEAPON (q) 1%, DISENGAGE (v) 0%
+  partner first: HTH ATTACK (t) 74%, CHARGE ATTACK (b) 26%
+6. STR 16 v STR 10, sabers, leather both, begun 3 hexes apart
+  expect: The strong figure wins the large majority: +3 a blow against +0.
+  at 150: W80 L20 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 17.4
+  at 1000: W80 L20 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 17.4
+  at 1000: every fight ended
+  figure chose: ATTACK (j) 89%, CHARGE ATTACK (b) 6%, HTH ATTACK (t) 3%, PICK UP WEAPON (q) 2%
+  figure first: CHARGE ATTACK (b) 58%, ATTACK (j) 42%
+  partner chose: ATTACK (j) 90%, CHARGE ATTACK (b) 4%, HTH ATTACK (t) 3%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%
+  partner first: ATTACK (j) 58%, CHARGE ATTACK (b) 42%
+7. plate sword v plate sword, begun 3 hexes apart
+  expect: Even: near half each, settled by blows.
+  at 150: W45 L48 D0 U7 | ended on a run 0/93 (0%) | losers' Fatigue spent running 0% | mean turns 62.4
+  at 1000: W48 L50 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 85.6
+  at 1000: 2 unfinished though a blow can get through armour
+  figure chose: ATTACK (j) 48%, DODGE (c) 23%, CHARGE ATTACK (b) 14%, HTH ATTACK (t) 9%, DISENGAGE (n) 2%
+  figure first: CHARGE ATTACK (b) 100%
+  partner chose: ATTACK (j) 48%, DODGE (c) 24%, HTH ATTACK (t) 9%, CHARGE ATTACK (b) 8%, DISENGAGE (n) 5%
+  partner first: CHARGE ATTACK (b) 100%
+8. plate Great Sword at STR 16 v plate sword, begun 3 hexes apart
+  expect: The Great Sword wins the large majority: it halves plate and adds +3 a blow.
+  at 150: W99 L0 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 18.4
+  at 1000: W100 L0 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 18.7
+  at 1000: every fight ended
+  figure chose: ATTACK (j) 64%, CHARGE ATTACK (b) 21%, HTH ATTACK (t) 13%, PICK UP WEAPON (q) 1%, DODGE (c) 0%
+  figure first: CHARGE ATTACK (b) 100%
+  partner chose: ATTACK (j) 43%, DISENGAGE (n) 25%, CHARGE ATTACK (b) 13%, DISENGAGE (v) 10%, DEFEND (k) 4%
+  partner first: CHARGE ATTACK (b) 100%
+9. plate crossbow v plate dagger, begun 6 hexes apart
+  expect: The crossbow shoots while it is free, and wins the majority: its bolt gets through plate, the dagger scarcely does.
+  at 150: W28 L1 D0 U71 | ended on a run 0/29 (0%) | losers' Fatigue spent running 0% | mean turns 136.1
+  at 1000: W86 L6 D0 U8 | ended on a run 0/92 (0%) | losers' Fatigue spent running 0% | mean turns 273.0
+  at 1000: 8 unfinished though a blow can get through armour
+  figure chose: HTH ATTACK (t) 41%, DODGE (c) 34%, MISSILE ATTACK (f) 10%, DEFEND (k) 6%, ONE LAST SHOT (l) 3%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: HTH ATTACK (t) 45%, DODGE (c) 41%, CHARGE ATTACK (b) 7%, ATTACK (j) 6%, DISENGAGE (v) 0%
+  partner first: DODGE (c) 100%
+10. plate crossbow v plate dagger, begun in close
+  expect: Held in close the crossbow cannot shoot and at DEX 7 scarcely breaks away, so the dagger may win this one, slowly; the fight still ends.
+  at 150: W22 L1 D0 U77 | ended on a run 0/23 (0%) | losers' Fatigue spent running 0% | mean turns 142.1
+  at 1000: W82 L9 D0 U9 | ended on a run 0/91 (0%) | losers' Fatigue spent running 0% | mean turns 302.2
+  at 1000: 9 unfinished though a blow can get through armour
+  figure chose: HTH ATTACK (t) 49%, DODGE (c) 30%, MISSILE ATTACK (f) 9%, DEFEND (k) 5%, DISENGAGE (n) 3%
+  figure first: HTH ATTACK (t) 100%
+  partner chose: HTH ATTACK (t) 53%, DODGE (c) 37%, ATTACK (j) 5%, CHARGE ATTACK (b) 5%, PICK UP WEAPON (q) 0%
+  partner first: HTH ATTACK (t) 100%
+11. plate archer held in close by bare-handed plate (#89's board)
+  expect: Bare hands at STR 12 cannot get through plate and the bow can only once free: a long fight is acceptable, and it should still end, not on running.
+  at 150: W1 L2 D0 U97 | ended on a run 0/3 (0%) | losers' Fatigue spent running 0% | mean turns 149.8
+  at 1000: W48 L13 D0 U39 | ended on a run 0/61 (0%) | losers' Fatigue spent running 0% | mean turns 615.3
+  at 1000: 39 unfinished though a blow can get through armour
+  figure chose: DODGE (c) 48%, HTH ATTACK (t) 39%, MISSILE ATTACK (f) 13%, PICK UP WEAPON (q) 0%
+  figure first: HTH ATTACK (t) 100%
+  partner chose: DODGE (c) 61%, HTH ATTACK (t) 39%, PICK UP WEAPON (q) 0%
+  partner first: HTH ATTACK (t) 100%
+12. plate archer with a sword at its belt, held in close by plate dagger
+  expect: The archer changes to the sword, the weapon that works, once it is out of close, and wins the large majority.
+  at 150: W25 L0 D0 U75 | ended on a run 0/25 (0%) | losers' Fatigue spent running 0% | mean turns 136.3
+  at 1000: W79 L17 D0 U4 | ended on a run 0/96 (0%) | losers' Fatigue spent running 0% | mean turns 280.9
+  at 1000: 4 unfinished though a blow can get through armour
+  figure chose: DISENGAGE (v) 43%, HTH ATTACK (t) 17%, DODGE (c) 14%, ATTACK (j) 10%, CHARGE ATTACK (b) 8%
+  figure first: DISENGAGE (v) 100%
+  partner chose: HTH ATTACK (t) 60%, DODGE (c) 17%, DEFEND (k) 11%, DISENGAGE (n) 5%, MISSILE ATTACK (f) 3%
+  partner first: HTH ATTACK (t) 100%
+13. unarmoured archer v plate sword, begun 8 hexes apart
+  expect: Free and in range, it shoots; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W6 L66 D0 U28 | ended on a run 6/72 (8%) | losers' Fatigue spent running 4% | mean turns 104.6
+  at 1000: W7 L93 D0 U0 | ended on a run 10/100 (10%) | losers' Fatigue spent running 3% | mean turns 117.8
+  at 1000: every fight ended
+  figure chose: MISSILE ATTACK (f) 70%, DEFEND (k) 20%, CHARGE ATTACK (b) 3%, DISENGAGE (n) 2%, MOVE (a) 1%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 66%, ATTACK (j) 17%, CHARGE ATTACK (b) 12%, HTH ATTACK (t) 2%, DEFEND (k) 2%
+  partner first: DODGE (c) 100%
+14. unarmoured dagger at DEX 14 v plate sword, begun 3 hexes apart
+  expect: The pairing Spencer called absurd: the dagger is the quicker and may take the fight into close, where the sword cannot be swung. A long fight is acceptable; nobody falls to running.
+  at 150: W1 L93 D0 U6 | ended on a run 1/94 (1%) | losers' Fatigue spent running 0% | mean turns 54.8
+  at 1000: W2 L98 D0 U0 | ended on a run 1/100 (1%) | losers' Fatigue spent running 0% | mean turns 57.2
+  at 1000: every fight ended
+  figure chose: DEFEND (k) 48%, HTH ATTACK (t) 34%, CHARGE ATTACK (b) 9%, DISENGAGE (n) 8%, MOVE (a) 0%
+  figure first: CHARGE ATTACK (b) 100%
+  partner chose: ATTACK (j) 61%, DISENGAGE (v) 19%, HTH ATTACK (t) 14%, CHARGE ATTACK (b) 4%, DISENGAGE (n) 1%
+  partner first: ATTACK (j) 91%, CHARGE ATTACK (b) 9%
+15. hurt leather sword beside an unhurt leather sword
+  expect: A real threat, and a blow of its own worth more than a step: the hurt figure fights on, and loses the large majority.
+  at 150: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 6.3
+  at 1000: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 6.3
+  at 1000: every fight ended
+  figure chose: ATTACK (j) 95%, CHARGE ATTACK (b) 2%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%
+  figure first: ATTACK (j) 100%
+  partner chose: ATTACK (j) 95%, CHARGE ATTACK (b) 3%, PICK UP WEAPON (q) 2%
+  partner first: ATTACK (j) 100%
+16. hurt unarmoured dagger beside an unhurt plate sword, equal movement
+  expect: A real threat and no blow worth making: the caution stays, so the hurt figure steps away rather than swing or stand.
+  at 150: W0 L100 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 12.8
+  at 1000: W0 L100 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 12.8
+  at 1000: every fight ended
+  figure chose: DISENGAGE (n) 58%, CHARGE ATTACK (b) 39%, HTH ATTACK (t) 1%, PICK UP WEAPON (q) 1%, DEFEND (k) 1%
+  figure first: DISENGAGE (n) 100%
+  partner chose: ATTACK (j) 77%, CHARGE ATTACK (b) 19%, PICK UP WEAPON (q) 2%, HTH ATTACK (t) 1%, DISENGAGE (n) 1%
+  partner first: ATTACK (j) 100%
+17. plate dagger with a sword at its belt v plate sword, equal movement
+  expect: The sword gets through plate far better than the dagger: the figure changes to its sword, and the fight is near even.
+  at 150: W24 L56 D0 U20 | ended on a run 0/80 (0%) | losers' Fatigue spent running 0% | mean turns 78.3
+  at 1000: W35 L64 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 104.9
+  at 1000: 1 unfinished though a blow can get through armour
+  figure chose: ATTACK (j) 31%, DEFEND (k) 21%, HTH ATTACK (t) 16%, CHARGE ATTACK (b) 11%, DODGE (c) 10%
+  figure first: MISSILE ATTACK (f) 58%, CHARGE ATTACK (b) 42%
+  partner chose: ATTACK (j) 49%, HTH ATTACK (t) 21%, DODGE (c) 10%, CHARGE ATTACK (b) 7%, DISENGAGE (n) 6%
+  partner first: CHARGE ATTACK (b) 100%
+18. unarmoured archer v plate sword, begun 4 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W5 L74 D0 U21 | ended on a run 8/79 (10%) | losers' Fatigue spent running 4% | mean turns 97.6
+  at 1000: W5 L95 D0 U0 | ended on a run 11/100 (11%) | losers' Fatigue spent running 3% | mean turns 105.6
+  at 1000: every fight ended
+  figure chose: MISSILE ATTACK (f) 68%, DEFEND (k) 22%, DISENGAGE (n) 2%, CHARGE ATTACK (b) 2%, HTH ATTACK (t) 2%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 64%, ATTACK (j) 18%, CHARGE ATTACK (b) 13%, HTH ATTACK (t) 2%, DEFEND (k) 1%
+  partner first: DODGE (c) 100%
+19. unarmoured archer v plate sword, begun 12 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W5 L71 D0 U24 | ended on a run 2/76 (3%) | losers' Fatigue spent running 4% | mean turns 100.4
+  at 1000: W7 L93 D0 U0 | ended on a run 7/100 (7%) | losers' Fatigue spent running 3% | mean turns 114.2
+  at 1000: every fight ended
+  figure chose: MISSILE ATTACK (f) 71%, DEFEND (k) 20%, CHARGE ATTACK (b) 3%, DISENGAGE (n) 2%, HTH ATTACK (t) 2%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 67%, ATTACK (j) 16%, CHARGE ATTACK (b) 12%, HTH ATTACK (t) 3%, DEFEND (k) 1%
+  partner first: DODGE (c) 100%
+20. leather archer v plate sword, begun 4 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W2 L66 D0 U32 | ended on a run 0/68 (0%) | losers' Fatigue spent running 0% | mean turns 105.9
+  at 1000: W3 L91 D0 U6 | ended on a run 0/94 (0%) | losers' Fatigue spent running 0% | mean turns 169.6
+  at 1000: 6 unfinished though a blow can get through armour
+  figure chose: MISSILE ATTACK (f) 44%, DODGE (c) 31%, DEFEND (k) 16%, HTH ATTACK (t) 3%, DISENGAGE (n) 2%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 72%, ATTACK (j) 13%, CHARGE ATTACK (b) 10%, HTH ATTACK (t) 4%, DISENGAGE (n) 1%
+  partner first: DODGE (c) 100%
+21. leather archer v plate sword, begun 8 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W3 L68 D0 U29 | ended on a run 0/71 (0%) | losers' Fatigue spent running 0% | mean turns 106.3
+  at 1000: W4 L90 D0 U6 | ended on a run 0/94 (0%) | losers' Fatigue spent running 0% | mean turns 170.4
+  at 1000: 6 unfinished though a blow can get through armour
+  figure chose: MISSILE ATTACK (f) 44%, DODGE (c) 32%, DEFEND (k) 16%, HTH ATTACK (t) 3%, DISENGAGE (n) 2%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 72%, ATTACK (j) 12%, CHARGE ATTACK (b) 10%, HTH ATTACK (t) 4%, DISENGAGE (n) 1%
+  partner first: DODGE (c) 100%
+22. leather archer v plate sword, begun 12 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. The sword wins nearly every fight once it closes. Nobody runs themselves unconscious.
+  at 150: W4 L62 D0 U34 | ended on a run 0/66 (0%) | losers' Fatigue spent running 0% | mean turns 110.2
+  at 1000: W9 L87 D0 U4 | ended on a run 0/96 (0%) | losers' Fatigue spent running 0% | mean turns 165.6
+  at 1000: 4 unfinished though a blow can get through armour
+  figure chose: MISSILE ATTACK (f) 53%, DODGE (c) 22%, DEFEND (k) 16%, HTH ATTACK (t) 4%, DISENGAGE (n) 2%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 71%, ATTACK (j) 12%, CHARGE ATTACK (b) 10%, HTH ATTACK (t) 5%, DISENGAGE (n) 1%
+  partner first: DODGE (c) 100%
+23. unarmoured crossbow v plate sword, begun 4 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W19 L81 D0 U0 | ended on a run 1/100 (1%) | losers' Fatigue spent running 0% | mean turns 56.2
+  at 1000: W19 L81 D0 U0 | ended on a run 1/100 (1%) | losers' Fatigue spent running 0% | mean turns 56.2
+  at 1000: every fight ended
+  figure chose: DEFEND (k) 41%, MISSILE ATTACK (f) 23%, DODGE (c) 22%, ONE LAST SHOT (l) 7%, DISENGAGE (n) 4%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: ATTACK (j) 47%, CHARGE ATTACK (b) 40%, DODGE (c) 10%, HTH ATTACK (t) 2%, PICK UP WEAPON (q) 1%
+  partner first: DODGE (c) 100%
+24. unarmoured crossbow v plate sword, begun 8 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W19 L78 D0 U3 | ended on a run 1/97 (1%) | losers' Fatigue spent running 0% | mean turns 62.8
+  at 1000: W22 L78 D0 U0 | ended on a run 1/100 (1%) | losers' Fatigue spent running 0% | mean turns 63.6
+  at 1000: every fight ended
+  figure chose: DEFEND (k) 35%, MISSILE ATTACK (f) 26%, DODGE (c) 24%, ONE LAST SHOT (l) 6%, DISENGAGE (n) 4%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: CHARGE ATTACK (b) 44%, ATTACK (j) 38%, DODGE (c) 13%, HTH ATTACK (t) 3%, DISENGAGE (n) 1%
+  partner first: DODGE (c) 100%
+25. unarmoured crossbow v plate sword, begun 12 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W27 L71 D0 U2 | ended on a run 2/98 (2%) | losers' Fatigue spent running 0% | mean turns 67.7
+  at 1000: W28 L72 D0 U0 | ended on a run 2/100 (2%) | losers' Fatigue spent running 0% | mean turns 67.8
+  at 1000: every fight ended
+  figure chose: DEFEND (k) 37%, MISSILE ATTACK (f) 26%, DODGE (c) 24%, ONE LAST SHOT (l) 5%, DISENGAGE (n) 3%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: CHARGE ATTACK (b) 42%, ATTACK (j) 41%, DODGE (c) 14%, HTH ATTACK (t) 2%, PICK UP WEAPON (q) 1%
+  partner first: DODGE (c) 100%
+26. leather crossbow v plate sword, begun 4 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W13 L84 D0 U3 | ended on a run 0/97 (0%) | losers' Fatigue spent running 0% | mean turns 61.8
+  at 1000: W14 L84 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 79.0
+  at 1000: 2 unfinished though a blow can get through armour
+  figure chose: DODGE (c) 38%, DEFEND (k) 34%, MISSILE ATTACK (f) 16%, DISENGAGE (n) 5%, ONE LAST SHOT (l) 5%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: ATTACK (j) 37%, DODGE (c) 35%, CHARGE ATTACK (b) 24%, HTH ATTACK (t) 3%, PICK UP WEAPON (q) 1%
+  partner first: DODGE (c) 100%
+27. leather crossbow v plate sword, begun 8 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W15 L78 D0 U7 | ended on a run 0/93 (0%) | losers' Fatigue spent running 0% | mean turns 66.0
+  at 1000: W20 L78 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 83.9
+  at 1000: 2 unfinished though a blow can get through armour
+  figure chose: DODGE (c) 39%, DEFEND (k) 30%, MISSILE ATTACK (f) 18%, DISENGAGE (n) 5%, ONE LAST SHOT (l) 4%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 35%, ATTACK (j) 33%, CHARGE ATTACK (b) 27%, HTH ATTACK (t) 3%, PICK UP WEAPON (q) 1%
+  partner first: DODGE (c) 100%
+28. leather crossbow v plate sword, begun 12 hexes apart
+  expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
+  at 150: W16 L77 D0 U7 | ended on a run 0/93 (0%) | losers' Fatigue spent running 0% | mean turns 72.8
+  at 1000: W20 L78 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 91.3
+  at 1000: 2 unfinished though a blow can get through armour
+  figure chose: DODGE (c) 38%, DEFEND (k) 30%, MISSILE ATTACK (f) 18%, DISENGAGE (v) 4%, DISENGAGE (n) 4%
+  figure first: MISSILE ATTACK (f) 100%
+  partner chose: DODGE (c) 35%, ATTACK (j) 32%, CHARGE ATTACK (b) 26%, HTH ATTACK (t) 5%, DISENGAGE (n) 1%
+  partner first: DODGE (c) 100%

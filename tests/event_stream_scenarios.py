@@ -92,6 +92,28 @@ recorded that on the engine before the bonus, and
 through both re-records: these two scores alone on one side, the STR term
 alone on the other.
 
+Re-recorded a second time for tarmar-engine #88, which scores MOVE at
+nothing for a figure with a bow, a sling or a crossbow in hand where the
+weapon strikes from where it stands and closing sets up no better blow. 54
+decisions changed in 11 battles (skirmish on seed 1, standoff on seeds 1
+and 2, and all eight of their mage battles), every one an archer free with
+its bow loaded, the Archer of skirmish or the Bowman of standoff, and each
+in the one candidate named here and its yielded copy:
+
+* MOVE: 0.000, "a MISSILE ATTACK shoots [the enemy] from here, and closing
+  sets up no better blow, so moving gains nothing over it", where it scored
+  0.500 for closing within a jog (33 decisions) or 1.000 from beyond one
+  (21).
+
+No other candidate changed, and no choice: in the three battles the AI
+plays (11 of the 54 decisions) the archer already took its shot, and the
+draws of the other eight do not read the scores and landed on no MOVE. No
+other event and no final state changed. No recorded decision is one the
+tie rule that came with the price decides, a MOVE scored at nothing coming
+after its equals. The same 54 decisions, and nothing else, change with the
+STR term held at 0, and ``test_event_stream_regression`` holds every battle
+run that way to the hash of that recording.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

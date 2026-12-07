@@ -116,19 +116,19 @@ class MoveLeavesTheBlowToTheChargeTest(TestCase):
         self.assertEqual(chosen_letter(state), MOVE)
 
     def test_a_figure_with_no_charge_on_its_menu_keeps_the_move(self):
-        """A bow is no club and bare hands make no swing: neither menu holds
-        a CHARGE ATTACK, and closing within a jog scores its half."""
-        for label, weapon in (("a bow", SMALL_BOW), ("bare hands", WeaponState())):
-            with self.subTest(figure=label):
-                state = apart(3, {"weapon": weapon})
-                letters = {
-                    candidate.letter
-                    for candidate in policy.choose_option(
-                        state, state.by_id(1)
-                    ).candidates
-                }
-                self.assertNotIn(CHARGE, letters)
-                self.assertEqual(option(state, MOVE).score, policy.MOVE_BASE_SCORE / 2)
+        """Bare hands make no swing: the menu holds no CHARGE ATTACK, and
+        closing within a jog scores its half. A bow is no club and its menu
+        holds none either, but its MOVE is priced by the shot it has from
+        where it stands (``test_shot_over_move``); it held this half until
+        an archer was seen to run at a swordsman in plate rather than
+        shoot."""
+        state = apart(3, {"weapon": WeaponState()})
+        letters = {
+            candidate.letter
+            for candidate in policy.choose_option(state, state.by_id(1)).candidates
+        }
+        self.assertNotIn(CHARGE, letters)
+        self.assertEqual(option(state, MOVE).score, policy.MOVE_BASE_SCORE / 2)
 
     def test_the_move_stays_on_the_menu_for_a_player(self):
         """Scored at nothing, MOVE and its yielded copy are still offered:

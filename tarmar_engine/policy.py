@@ -733,6 +733,67 @@ def _charge_target(
     return None, arrival
 
 
+def _why_closing_gains_a_shooter_nothing(
+    actor: CombatantState,
+    target: CombatantState,
+    spare: WeaponState | None,
+) -> str | None:
+    """Why a MOVE at ``target`` gains a figure with a fired missile weapon in
+    hand nothing, or ``None`` when it gains something or the figure holds no
+    such weapon (tarmar-engine #88).
+
+    MOVE's flat score stands for the blow a move sets up. A bow, a sling or
+    a crossbow strikes from where its holder stands, and a move at the enemy
+    ends beside it, where the weapon is good for one last shot. So the move
+    sets up no blow of the weapon in hand, loaded or still being loaded: the
+    engine loads the weapon in hand at the start of each turn whatever its
+    holder does, and a turn spent running is a Fatigue spent on nothing. An
+    archer eight hexes from a swordsman in plate ran to stand beside it and
+    then guarded until it fell.
+
+    Two figures keep the move. One whose shot at ``target`` forecasts
+    nothing from here has nothing to stand for; the engine bounds a shot by
+    no range and no line of sight, only by its range penalty, so this is its
+    one "out of range". And one that carries a hand weapon whose swing at
+    ``target`` forecasts more than the shots the weapon in hand keeps up a
+    turn (:func:`_missile_damage`) closes to change to it: CHANGE WEAPON is
+    offered once it is engaged.
+
+    Args:
+        actor: The figure whose MOVE is priced.
+        target: The enemy the MOVE would close on.
+        spare: The hand weapon CHANGE WEAPON would take up
+            (:func:`best_weapon`), or ``None`` with none carried.
+
+    Returns:
+        The words the MOVE's rationale gives for scoring nothing, or ``None``.
+    """
+    weapon = actor.weapon
+    if not weapons.is_fired_missile(weapon):
+        return None
+    shot = _attack_forecast(actor, target, ranged=True)[0].score
+    if shot <= 0:
+        return None
+    if spare is not None:
+        _volley, shots_kept_up = _missile_damage(weapon, actor.dexterity, shot)
+        swing = _attack_forecast(
+            _holding(actor, spare), target, ranged=False, next_turn=True
+        )[0].score
+        if swing > shots_kept_up:
+            return None
+    if weapons.can_shoot(actor):
+        return (
+            f"a MISSILE ATTACK shoots {target.name} from here, and closing sets "
+            "up no better blow, so moving gains nothing over it"
+        )
+    turns = weapon.reload_turns_left
+    return (
+        f"the {weapon.name} shoots {target.name} from here once it is loaded, "
+        f"in {turns} turn{'' if turns == 1 else 's'}, and closing sets up no "
+        "better blow, so moving gains nothing"
+    )
+
+
 def _one_casting_failure(
     magic: MagicRules | None, casting_failure: CastingFailureRules | None
 ) -> CastingFailureRules | None:
@@ -4317,6 +4378,9 @@ def _score_options(
         f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
         f"expected incoming damage / {FULL_MELEE_THREAT:g}, capped at 1.000)"
     )
+    # The options scored at nothing because another on the menu does their
+    # work, which lose a tie to the rest of the menu (the choice below).
+    gains_nothing_over_the_menu: set[str] = set()
     candidates: list[Candidate] = []
     for letter in letters:
         name = actions.option_name(letter)
@@ -4376,6 +4440,17 @@ def _score_options(
                         f"a CHARGE ATTACK jogs to {target.name} and strikes this "
                         "turn, so moving gains nothing over it"
                     )
+                    gains_nothing_over_the_menu.add(letter)
+                elif (
+                    stands := _why_closing_gains_a_shooter_nothing(
+                        actor, target, rearm_choices["m"]
+                    )
+                ) is not None:
+                    # A missile weapon strikes from where its holder stands
+                    # (tarmar-engine #88).
+                    score = 0.0
+                    band = stands
+                    gains_nothing_over_the_menu.add(letter)
                 elif distance <= jog:
                     score = round_score(MOVE_BASE_SCORE / 2)
                     band = (
@@ -4780,5 +4855,17 @@ def _score_options(
             )
     if not candidates:
         candidates = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
-    chosen = max(candidates, key=lambda candidate: candidate.score)
+    # The best score, the first of equals, as the menu orders them. One
+    # exception: a MOVE scored at nothing because a charge or a shot on this
+    # menu does its work comes after every other option that scores what it
+    # does. MOVE is first on the menu, so left to the order it won every tie
+    # at 0.000, and a figure with nothing better to do ran at its enemy for a
+    # Fatigue (tarmar-engine #88). No other tie is touched.
+    chosen = max(
+        candidates,
+        key=lambda candidate: (
+            candidate.score,
+            actions.base_option(candidate.letter) not in gains_nothing_over_the_menu,
+        ),
+    )
     return Decision(chosen=chosen, candidates=candidates)

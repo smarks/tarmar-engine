@@ -401,9 +401,12 @@ class CheckableRationaleTest(TestCase):
         self.assertIn("Longbow", shot.rationale)
 
     def test_move_says_which_side_of_the_jog_line_it_fell(self):
+        # Bare hands: no CHARGE ATTACK and no shot does the move's work, so
+        # MOVE keeps the flat score whose band is read here. A bow in hand
+        # read it until its MOVE was priced by the shot (tarmar-engine #88).
         near = BattleState(
             combatants=[
-                make_combatant(1, q=0, r=0, weapon=bow()),
+                make_combatant(1, q=0, r=0, weapon=WeaponState()),
                 make_combatant(2, q=3, r=0),
             ]
         )
@@ -418,7 +421,7 @@ class CheckableRationaleTest(TestCase):
         far = BattleState(
             arena_radius=20,
             combatants=[
-                make_combatant(1, q=0, r=0, weapon=bow()),
+                make_combatant(1, q=0, r=0, weapon=WeaponState()),
                 make_combatant(2, q=12, r=0),
             ],
         )
@@ -442,7 +445,8 @@ class CheckableRationaleTest(TestCase):
                 state = BattleState(
                     arena_radius=20,
                     combatants=[
-                        make_combatant(1, q=0, r=0, weapon=bow(), move_jog=jog),
+                        # Bare hands, for the flat MOVE (the test above).
+                        make_combatant(1, q=0, r=0, weapon=WeaponState(), move_jog=jog),
                         make_combatant(2, q=distance, r=0),
                     ],
                 )
