@@ -376,6 +376,28 @@ class ExactOnEveryInterpreterTest(TestCase):
                 self.assertEqual(hit, float(exact))
                 self.assertEqual(policy.round_score(hit), printed)
 
+    def test_a_chance_that_is_no_count_of_faces_is_refused(self):
+        """It was snapped to the nearest fraction with a denominator of 20
+        or less, so 0.123 was worked as one face in eight and said nothing.
+        A value under one face, or over all twenty, is refused too."""
+        for hit_chance in (0.123, 0.4 + 1e-6, 0.0, 0.049, 1.05, -0.1):
+            with self.subTest(hit_chance=hit_chance):
+                with self.assertRaisesRegex(ValueError, repr(hit_chance)):
+                    combat_math.expected_landed_damage("1d6", 0, hit_chance)
+        attacker, defender = make_combatant(1), make_combatant(2)
+        with self.assertRaisesRegex(ValueError, "0.123"):
+            combat_math.expected_attack_damage(attacker, defender, 0.123)
+
+    def test_every_count_of_faces_is_accepted(self):
+        for faces in range(1, combat.DIE_FACES + 1):
+            with self.subTest(faces=faces):
+                self.assertGreater(
+                    combat_math.expected_landed_damage(
+                        "1d6", 0, faces / combat.DIE_FACES
+                    ),
+                    0.0,
+                )
+
     def test_the_chance_is_read_as_faces_of_the_d20(self):
         """Eight faces in twenty, however the float for it was reached."""
         eight_faces = 8 / combat.DIE_FACES

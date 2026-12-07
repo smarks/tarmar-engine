@@ -16,6 +16,7 @@ bonuses (``special-combat-situations.md``), and active spell effects
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -421,6 +422,35 @@ def _exact_expected_damage(
     return Fraction(landed, sides**dice_rolled)
 
 
+#: How far a hit chance may sit from a whole count of the d20's faces and
+#: still be read as that count: the noise of float arithmetic, no more.
+HIT_CHANCE_TOLERANCE = 1e-9
+
+
+def _d20_chance(hit_chance: float) -> Fraction:
+    """A d20 attack's chance to hit as the exact fraction it is: so many of
+    the die's faces, from the natural 20 alone to all of them.
+
+    Raises:
+        ValueError: ``hit_chance`` is not a whole count of the d20's faces
+            to within :data:`HIT_CHANCE_TOLERANCE`, or is under one face or
+            over all of them.
+    """
+    faces = round(hit_chance * combat.DIE_FACES)
+    is_a_count = math.isclose(
+        hit_chance,
+        faces / combat.DIE_FACES,
+        rel_tol=0.0,
+        abs_tol=HIT_CHANCE_TOLERANCE,
+    )
+    if not is_a_count or not 1 <= faces <= combat.DIE_FACES:
+        raise ValueError(
+            f"hit chance {hit_chance!r} is not a count of the d20's "
+            f"{combat.DIE_FACES} faces, from 1 / {combat.DIE_FACES} to 1"
+        )
+    return Fraction(faces, combat.DIE_FACES)
+
+
 def expected_landed_damage(
     expression: str, stops_applied: int, hit_chance: float
 ) -> float:
@@ -439,18 +469,25 @@ def expected_landed_damage(
     The natural 20 was once given one share in twenty of the hits, P(hit)
     times too little, and its severe critical left out (tarmar-engine #65).
     Against armour an ordinary hit scarcely gets through, where the 20 is
-    most of what a blow deals, that forecast a quarter or less of the damage
-    the fights measured.
+    most of what a blow deals, that forecast far less than the fights
+    measured: under a fifth of what bare hands dealt through plate, and a
+    little over a quarter of a dagger's.
 
     Args:
         expression: The dice one hit rolls, e.g. ``"2d6-1"``.
         stops_applied: The armour stops that come off the hit's damage.
-        hit_chance: The attack's chance to hit
-            (:func:`.resolution.hit_probability`), which a natural 20 keeps
-            above 0.
+        hit_chance: The attack's chance to hit, as
+            :func:`.resolution.hit_probability` gives it: a whole count of
+            the d20's faces over 20, from 0.05 (a natural 20 always hits)
+            to 1. A float within :data:`HIT_CHANCE_TOLERANCE` of such a
+            count is read as it; any other value is refused, not rounded
+            to the nearest face.
 
     Returns:
         The expected damage of a hit, given that the attack hit.
+
+    Raises:
+        ValueError: ``hit_chance`` is not such a count.
     """
     single = _exact_expected_damage(expression, stops_applied)
     critical = _exact_expected_damage(
@@ -462,7 +499,7 @@ def expected_landed_damage(
     # The chance is a count of the d20's faces, and is worked with as that
     # fraction, so the whole expectation is exact and its one rounding, to
     # the nearest float, is the same on every interpreter.
-    chance = Fraction(hit_chance).limit_denominator(combat.DIE_FACES)
+    chance = _d20_chance(hit_chance)
     natural_twenty = Fraction(1, combat.DIE_FACES)
     on_a_twenty = (1 - chance) * critical + chance * severe
     ordinary = chance - natural_twenty

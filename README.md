@@ -1613,12 +1613,15 @@ For a consuming game:
 - **Two signatures changed.** `combat_math.expected_landed_damage(expression,
   stops_applied, hit_chance)` and `combat_math.expected_attack_damage(
   attacker, defender, hit_chance)` take the attack's chance to hit
-  (`resolution.hit_probability`). tarmar-studio's
+  (`resolution.hit_probability`): a whole count of the d20's faces over
+  20, from 0.05 to 1. Any other value raises `ValueError`; it is not
+  rounded to the nearest face. tarmar-studio's
   `battle/tests/test_combat_math.py` calls the two-argument form.
 - **Names added, none renamed.** `policy.FULL_THREAT`,
   `policy.INITIATIVE_DIE_SIDES`, `policy.REARM_OPTIONS`,
   `Candidate.yields_ties`, `movement.WALK_SLOW_OPTIONS`,
-  `weapons.PICK_UP_REACH`, `dice.sum_ways`, and
+  `weapons.PICK_UP_REACH`, `dice.sum_ways`,
+  `combat_math.HIT_CHANCE_TOLERANCE`, and
   `resolution.SEVERE_CRIT_DAMAGE_ROLLS` re-exported.
 - **Payloads.** No key is new. A DODGE or a MOVE candidate may now carry
   `destination`, a disarmed figure's MOVE may name no target, and the
