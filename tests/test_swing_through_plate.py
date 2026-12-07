@@ -1,14 +1,15 @@
 """A figure with a swing that can land makes it (tarmar-engine #88).
 
 Out of hand-to-hand, a hurt swordsman in plate facing a knife fighter in
-plate never swung. Its swing forecast 0.261 a turn, and two flat scores
+plate never swung. Its swing forecast 0.346 a turn, and two flat scores
 outranked it: beside the knife fighter DISENGAGE, 0.400 for a hurt figure
 whatever it stepped away from, and a hex off MOVE, 0.500 for closing "within
 a jog" on an enemy its CHARGE ATTACK reached and struck. The knife fighter
 chose the same two, and MOVE runs, which costs a Fatigue a turn, so the pair
 stepped apart and ran together until one of them had run its Fatigue out.
-With the policy on both sides the swordsman lost 242 fights in 300, to a
-dagger that forecasts 0.004 a turn through its plate.
+With the policy on both sides the swordsman lost 243 fights in 300, to a
+dagger that forecasts 0.014 a turn through its plate. (The figures here and
+below are v0.9.28's, the STR damage bonus of tarmar-rules#4 in them.)
 
 Each flat score stood for something the board did not hold. MOVE's stands
 for the blow a move sets up, and where the menu's own CHARGE ATTACK makes
@@ -76,7 +77,7 @@ def chosen_letter(state: BattleState, figure_id: int = 1) -> str:
 
 def threat_working(rationale: str) -> str:
     """The threat scale a rationale prints, with the threat it came from:
-    "0.131 threat scale (0.261 expected incoming damage / 2, capped at
+    "0.173 threat scale (0.346 expected incoming damage / 2, capped at
     1.000)"."""
     start = rationale.index(THREAT_WORDS) - len("0.000 ")
     return rationale[start : rationale.index(")", start) + 1]
@@ -253,7 +254,7 @@ class TheIssuesMatchupTest(TestCase):
 
     def test_the_swordsman_swings_once_free_and_wins(self):
         """Before the fix the swordsman won 4 of these 20 fights and, free,
-        chose MOVE 225 times, DISENGAGE 181 times and no swing at all. It
+        chose MOVE 223 times, DISENGAGE 176 times and no swing at all. It
         now wins 19, and all but a handful of its choices are swings."""
         wins = 0
         choices: list[str] = []
