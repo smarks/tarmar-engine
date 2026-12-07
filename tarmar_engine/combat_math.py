@@ -17,10 +17,11 @@ bonuses (``special-combat-situations.md``), and active spell effects
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 
 from . import hexes, weapons
 from . import resolution as combat
-from .dice import parse_dice_expression, sum_distribution, with_added_modifier
+from .dice import parse_dice_expression, sum_ways, with_added_modifier
 from .spells import get_spell
 from .state import BattleState, CombatantState, WeaponState
 
@@ -392,13 +393,32 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
     summed total once (attack-rolls.md: "roll the weapon's damage dice
     **twice**"; tarmar-studio #824).
     """
+    return float(_exact_expected_damage(expression, stops_applied, repetitions))
+
+
+def _exact_expected_damage(
+    expression: str, stops_applied: int, repetitions: int = 1
+) -> Fraction:
+    """:func:`expected_damage` as the exact fraction it is: the damage that
+    gets through, summed over every way the dice can fall, over the number
+    of ways.
+
+    It was a sum of floating-point products, whose last bit depended on how
+    the interpreter adds floats (Python 3.12 changed ``sum``). Three d6 came
+    to 10.500000000000002 on 3.11 and 10.5 on 3.14, and a forecast that is
+    an exact tie at the third decimal (a Small Bow's 4.1125 a hit at P(hit)
+    0.400) printed 4.113 on the one and 4.112 on the other, so a recorded
+    battle replayed on one interpreter and not the other (tarmar-engine
+    #65).
+    """
     count, sides, modifier = parse_dice_expression(expression)
-    distribution = sum_distribution(count * repetitions, sides)
+    dice_rolled = count * repetitions
     total_modifier = modifier - stops_applied
-    return sum(
-        max(0, total + total_modifier) * probability
-        for total, probability in distribution.items()
+    landed = sum(
+        max(0, total + total_modifier) * rolls
+        for total, rolls in sum_ways(dice_rolled, sides).items()
     )
+    return Fraction(landed, sides**dice_rolled)
 
 
 def expected_landed_damage(
@@ -432,17 +452,21 @@ def expected_landed_damage(
     Returns:
         The expected damage of a hit, given that the attack hit.
     """
-    single = expected_damage(expression, stops_applied)
-    critical = expected_damage(
+    single = _exact_expected_damage(expression, stops_applied)
+    critical = _exact_expected_damage(
         expression, stops_applied, repetitions=combat.CRIT_DAMAGE_ROLLS
     )
-    severe = expected_damage(
+    severe = _exact_expected_damage(
         expression, stops_applied, repetitions=combat.SEVERE_CRIT_DAMAGE_ROLLS
     )
-    natural_twenty = 1 / combat.DIE_FACES
-    on_a_twenty = (1 - hit_chance) * critical + hit_chance * severe
-    ordinary = hit_chance - natural_twenty
-    return (ordinary * single + natural_twenty * on_a_twenty) / hit_chance
+    # The chance is a count of the d20's faces, and is worked with as that
+    # fraction, so the whole expectation is exact and its one rounding, to
+    # the nearest float, is the same on every interpreter.
+    chance = Fraction(hit_chance).limit_denominator(combat.DIE_FACES)
+    natural_twenty = Fraction(1, combat.DIE_FACES)
+    on_a_twenty = (1 - chance) * critical + chance * severe
+    ordinary = chance - natural_twenty
+    return float((ordinary * single + natural_twenty * on_a_twenty) / chance)
 
 
 def expected_attack_damage(

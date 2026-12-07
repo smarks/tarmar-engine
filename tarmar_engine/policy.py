@@ -2501,7 +2501,7 @@ class _FightForecast:
     @property
     def blows_taken_in_close(self) -> float:
         """Every partner's blow in close at the figure, a turn."""
-        return round_score(sum(self.partner_blows_in_close))
+        return round_score(math.fsum(self.partner_blows_in_close))
 
     @property
     def turns_to_fell_partner(self) -> float:
@@ -2820,9 +2820,9 @@ class _BreakAwayForecast(_FightForecast):
         if self.resumes:
             rolling = self.blows_taken_in_close * self.turns_to_get_free_again
             return round_score(
-                (rolling + sum(self.partner_resuming_blows)) / self.cycle_turns
+                (rolling + math.fsum(self.partner_resuming_blows)) / self.cycle_turns
             )
-        return round_score(sum(play.rate for play in self.partner_later_plays))
+        return round_score(math.fsum(play.rate for play in self.partner_later_plays))
 
     @property
     def stretches(self) -> tuple[_Stretch, ...]:
@@ -2842,12 +2842,12 @@ class _BreakAwayForecast(_FightForecast):
                 _Stretch(
                     free_turns,
                     round_score(self.play_before_resuming / free_turns),
-                    round_score(sum(self.partner_resuming_blows) / free_turns),
+                    round_score(math.fsum(self.partner_resuming_blows) / free_turns),
                 ),
                 steady,
             )
-        first_taken = sum(play.damage for play in self.partner_first_plays)
-        later_taken = sum(play.damage for play in self.partner_later_plays)
+        first_taken = math.fsum(play.damage for play in self.partner_first_plays)
+        later_taken = math.fsum(play.damage for play in self.partner_later_plays)
         return (
             _Stretch(rolling, 0.0, self.blows_taken_rolling),
             _Stretch(1.0, self.first_play.damage, round_score(first_taken)),
@@ -2953,7 +2953,7 @@ class _BreakAwayForecast(_FightForecast):
                 f"{score_text(self.partner_moves_first_chance)} of the time: "
                 f"{score_text(free_turns)} free turns, "
                 f"{score_text(self.play_before_resuming)} dealt and "
-                f"{score_text(sum(self.partner_resuming_blows))} taken in them, "
+                f"{score_text(math.fsum(self.partner_resuming_blows))} taken in them, "
                 f"in every {score_text(free_turns)} + "
                 f"{_turns_text(self.turns_to_get_free_again)} = "
                 f"{_turns_text(self.cycle_turns)}, so "
@@ -5104,7 +5104,7 @@ def _score_options(
             threat_scales = [
                 min(1.0, shots / FULL_THREAT) for _other, shots in missile_threats
             ]
-            score = product_of(DODGE_BASE_SCORE, round_score(sum(threat_scales)))
+            score = product_of(DODGE_BASE_SCORE, round_score(math.fsum(threat_scales)))
             working = (
                 f"{len(missile_threats)} missile threat(s) x "
                 f"{score_text(DODGE_BASE_SCORE)} each"

@@ -219,8 +219,25 @@ No other candidate changed, and no choice: in the four battles the AI plays
 of the other eight do not read the scores. No other event and no final
 state changed. With the STR term held at 0 the same change is 81 decisions
 in the same 12 battles (the arrow forecasts less without the bonus, so the
-scores are 0.207, 0.187 and under), and ``test_event_stream_regression``
-holds every battle run with the term at 0 to the hash of that recording.
+scores are 0.207, 0.187 and under).
+
+Re-recorded for the expected damage of a hit worked exactly
+(``combat_math._exact_expected_damage``; tarmar-engine #65). It was a sum of
+floats whose last bit depended on the interpreter: Python 3.12 changed how
+``sum`` adds them, so three d6 came to 10.500000000000002 on 3.11 and 10.5
+on 3.14, and a figure that is an exact tie at the third decimal printed one
+way on the one and the other way on the other. The recording, made on 3.14,
+did not replay on 3.11. Worked in whole numbers and fractions, a tie is
+settled by the one float nearest it, on every interpreter. One class of
+recorded figure is such a tie and moved: the Spear's 1d6+1 at P(hit) 0.400
+is 5.1125 a hit and prints 5.112 where it printed 5.113, in the Spear's
+CHARGE ATTACK and ATTACK, 22 decisions in 6 battles (skirmish on seeds 1
+and 2 and its four mage battles). The score it is multiplied into, 2.045,
+is what it was, and no choice, other event or final state changed. With the
+STR term held at 0 the tie is the bows' 1d6-1 at P(hit) 0.400, 3.112 where
+it printed 3.113, in the MISSILE ATTACK of 27 decisions in 10 battles, and
+``test_event_stream_regression`` holds every battle run with the term at 0
+to the hash of that recording.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

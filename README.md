@@ -1572,7 +1572,11 @@ seeds, was played again at 097271e, the last change to the AI's choices
   about 0.1, a little over a quarter. Every forecast reads it: a Broadsword's
   `2d6+1` less 3 stops at P(hit) 0.300 is 6.517 a hit where it was 5.350,
   and a dagger's strike in close through plate scores 0.138 where it
-  scored 0.027.
+  scored 0.027. The expectation is worked in whole numbers and fractions
+  (`dice.sum_ways`) and rounded to a float once, so it prints the same
+  figure on every Python. As a sum of floats its last bit differed between
+  3.11 and 3.12 or later, which turned an exact tie at the third decimal:
+  a Small Bow's 4.1125 a hit printed 4.113 on one and 4.112 on the other.
 - **The break-away forecast counts what the fights measure (#89).** A
   partner that would itself rather roll than strike is taken to roll; the
   turns a figure is free before it is taken back come from who moves
@@ -1614,8 +1618,8 @@ For a consuming game:
 - **Names added, none renamed.** `policy.FULL_THREAT`,
   `policy.INITIATIVE_DIE_SIDES`, `policy.REARM_OPTIONS`,
   `Candidate.yields_ties`, `movement.WALK_SLOW_OPTIONS`,
-  `weapons.PICK_UP_REACH`, and `resolution.SEVERE_CRIT_DAMAGE_ROLLS`
-  re-exported.
+  `weapons.PICK_UP_REACH`, `dice.sum_ways`, and
+  `resolution.SEVERE_CRIT_DAMAGE_ROLLS` re-exported.
 - **Payloads.** No key is new. A DODGE or a MOVE candidate may now carry
   `destination`, a disarmed figure's MOVE may name no target, and the
   rationales of MOVE, DODGE, DISENGAGE and the break-away read differently:

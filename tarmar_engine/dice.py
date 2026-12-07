@@ -81,6 +81,32 @@ def with_added_modifier(specification: str, extra: int) -> str:
     return f"{count}d{sides}" + (f"{total:+d}" if total else "")
 
 
+def sum_ways(count: int, sides: int) -> dict[int, int]:
+    """How many of the ``sides ** count`` equally likely rolls of ``count``
+    dice make each possible sum, by convolution. No dice at all make 0 the
+    one way.
+
+    Whole numbers, so a forecast built on them is exact, and the same on
+    every interpreter: :func:`.combat_math.expected_damage` reads these
+    (tarmar-engine #65).
+
+    Args:
+        count: How many dice are summed; 0 or more.
+        sides: Faces on each die.
+
+    Returns:
+        Each reachable total mapped to the number of rolls that make it.
+    """
+    ways = {0: 1}
+    for _die in range(count):
+        next_ways: dict[int, int] = {}
+        for total, rolls in ways.items():
+            for face in range(1, sides + 1):
+                next_ways[total + face] = next_ways.get(total + face, 0) + rolls
+        ways = next_ways
+    return ways
+
+
 def sum_distribution(count: int, sides: int) -> dict[int, float]:
     """Probability of each possible sum of ``count`` dice, by convolution.
 

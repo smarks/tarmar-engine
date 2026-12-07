@@ -29,6 +29,7 @@ this surface (``tests/test_combat_example.py``).
 # relaxation tarmar-studio applies to the identical hexarena-facing code)
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -2565,7 +2566,7 @@ class _CombatMixin:
                 situational_note=terms.situational_note,
             ),
             dice_count=dice_count,
-            hit_chance=sum(hit_multipliers.values()),
+            hit_chance=math.fsum(hit_multipliers.values()),
             hit_multipliers=hit_multipliers,
             weapon=weapon,
             extra_dice=terms.damage_dice_bonus,
