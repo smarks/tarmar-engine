@@ -173,7 +173,7 @@ class StepAwayIsPricedByTheThreatTest(TestCase):
             policy.product_of(
                 policy.DISENGAGE_BASE_SCORE,
                 4,
-                min(1.0, incoming / policy.FULL_MELEE_THREAT),
+                min(1.0, incoming / policy.FULL_THREAT),
             ),
         )
         self.assertLess(step.score, option(state, ATTACK).score)
@@ -190,7 +190,7 @@ class StepAwayIsPricedByTheThreatTest(TestCase):
 
     def test_under_a_full_threat_the_step_scores_what_it_did(self):
         """Beside an unarmoured figure a broadsword forecasts more than
-        :data:`policy.FULL_MELEE_THREAT` a turn: the scale is 1, and the
+        :data:`policy.FULL_THREAT` a turn: the scale is 1, and the
         step is the flat score it was, four times it for a hurt figure."""
         for label, fields, urgency in (
             ("unhurt", {}, 1),
@@ -200,7 +200,7 @@ class StepAwayIsPricedByTheThreatTest(TestCase):
                 state = apart(1, fields)
                 self.assertGreaterEqual(
                     policy._incoming_melee_threat(state, state.by_id(1)),
-                    policy.FULL_MELEE_THREAT,
+                    policy.FULL_THREAT,
                 )
                 self.assertEqual(
                     option(state, DISENGAGE).score,

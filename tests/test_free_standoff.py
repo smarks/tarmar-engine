@@ -509,7 +509,7 @@ class DodgeThreatTest(TestCase):
                     on_its_menu = menu_forecasts(
                         state, enemy, actor, policy.SHOT_OPTIONS
                     )
-                    shoots = policy._shoots_at(state, enemy, actor)
+                    shoots = policy._shots_at(state, enemy, actor) is not None
                     if enemy.weapon.is_missile:
                         self.assertEqual(shoots, bool(on_its_menu))
                     else:
@@ -536,32 +536,73 @@ class DodgeThreatTest(TestCase):
                 self.assertEqual(dodge.score, 0.0)
                 self.assertIn("0 missile threat(s)", dodge.rationale)
 
-    def test_dodge_counts_the_enemies_that_can_shoot_the_actor(self):
-        threats = {
-            "a loaded bow": 1,
-            "a loaded crossbow": 1,
-            "a crossbow two turns from loaded": 0,
-            "an archer the ally engages, its last shot spent": 0,
-            "an archer the ally engages, its last shot for the ally": 0,
-            "an archer with its last shot, the actor behind it": 1,
-            "an archer down": 0,
-            "an archer in close with the ally": 0,
-            "a dagger to throw, a sword carried": 0,
-            "a dagger to throw, the only weapon": 0,
-            "a swordsman": 0,
-            "three spears to throw": 0,
-            "a bow and a crossbow": 2,
+    def test_dodge_is_priced_by_the_shots_that_can_be_loosed_at_the_actor(self):
+        """Each enemy whose menu holds a shot at the actor counts by what its
+        shots forecast: in full at :data:`policy.FULL_THREAT` a turn, and by
+        its share under it, as DEFEND counts the blows beside a figure. It
+        was a flat 0.300 for each such enemy whatever its shot could do
+        (tarmar-engine #89, #100)."""
+        shots = {
+            "a loaded bow": (1.829,),
+            "a loaded crossbow": (3.29,),
+            "a crossbow two turns from loaded": (),
+            "an archer the ally engages, its last shot spent": (),
+            "an archer the ally engages, its last shot for the ally": (),
+            "an archer with its last shot, the actor behind it": (2.564,),
+            "an archer down": (),
+            "an archer in close with the ally": (),
+            "a dagger to throw, a sword carried": (),
+            "a dagger to throw, the only weapon": (),
+            "a swordsman": (),
+            "three spears to throw": (),
+            "a bow and a crossbow": (1.829, 3.29),
         }
         boards = shot_boards()
-        self.assertEqual(set(threats), set(boards))
+        self.assertEqual(set(shots), set(boards))
         for label, state in boards.items():
             with self.subTest(board=label):
+                actor = state.by_id(1)
+                read = tuple(
+                    forecast
+                    for enemy in state.enemies_of(actor)
+                    if (forecast := policy._shots_at(state, enemy, actor)) is not None
+                )
+                self.assertEqual(read, shots[label])
+                scale = sum(
+                    min(1.0, forecast / policy.FULL_THREAT) for forecast in read
+                )
                 dodge = option(state, DODGE)
                 self.assertEqual(
                     dodge.score,
-                    policy.product_of(policy.DODGE_BASE_SCORE, threats[label]),
+                    policy.product_of(
+                        policy.DODGE_BASE_SCORE, policy.round_score(scale)
+                    ),
                 )
-                self.assertIn(f"{threats[label]} missile threat(s)", dodge.rationale)
+                self.assertIn(f"{len(read)} missile threat(s)", dodge.rationale)
+
+    def test_a_shot_worth_the_full_threat_is_dodged_for_what_it_was(self):
+        """A loaded crossbow's bolt at an unarmoured figure forecasts over
+        :data:`policy.FULL_THREAT`: the dodge is the 0.300 it was. The bow's
+        arrow forecasts a little under it, and its dodge a little under."""
+        boards = shot_boards()
+        crossbow = option(boards["a loaded crossbow"], DODGE)
+        self.assertEqual(crossbow.score, policy.DODGE_BASE_SCORE)
+        self.assertIn(
+            "1 missile threat(s): 0.300 base x 1.000 threat scale (3.290 "
+            "expected incoming damage from Foe 2 / 2, capped at 1.000) = 0.300",
+            crossbow.rationale,
+        )
+        bow = option(boards["a loaded bow"], DODGE)
+        self.assertEqual(bow.score, 0.274)
+        both = option(boards["a bow and a crossbow"], DODGE)
+        self.assertEqual(both.score, 0.574)
+        self.assertIn(
+            "2 missile threat(s): 0.300 base x (0.914 threat scale (1.829 "
+            "expected incoming damage from Foe 2 / 2, capped at 1.000) + 1.000 "
+            "threat scale (3.290 expected incoming damage from Foe 3 / 2, "
+            "capped at 1.000)) = 0.574",
+            both.rationale,
+        )
 
 
 class StandOffMenuTest(TestCase):

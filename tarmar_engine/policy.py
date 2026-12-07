@@ -110,10 +110,11 @@ MOVE_BASE_SCORE = 1.0
 DODGE_BASE_SCORE = 0.3
 DEFEND_BASE_SCORE = 0.3
 DISENGAGE_BASE_SCORE = 0.1
-# The expected melee damage a turn from the enemies beside a figure at which
-# guarding against it, or stepping out of it, counts in full; under it
-# DEFEND and DISENGAGE count by the share of it there is.
-FULL_MELEE_THREAT = 2.0
+# The expected damage a turn at which guarding against it, or stepping out of
+# it, counts in full; under it the option counts by the share of it there
+# is. DEFEND and DISENGAGE read the blows of the enemies beside a figure,
+# DODGE the shots of each enemy that may loose at it.
+FULL_THREAT = 2.0
 STAND_UP_SCORE = 5.0
 HURT_THRESHOLD = 0.5  # fraction of the hurt gauge below which caution kicks in
 BUFF_SCORE = 1.2  # flat value of a defensive continuing spell
@@ -3539,7 +3540,7 @@ class _AttackFacts:
     aimed at (tarmar-engine #90).
 
     The one reading of them. :func:`_score_options` builds the figure's own
-    menu from these, and :func:`_melee_blow_at` and :func:`_shoots_at` read
+    menu from these, and :func:`_melee_blow_at` and :func:`_shots_at` read
     an enemy's off the same, so what DEFEND and DODGE guard against is what
     the enemy's menu offers it and nothing else. Built by
     :func:`_attack_facts`.
@@ -3683,25 +3684,28 @@ def _melee_blow_at(
     return max(blows, key=lambda blow: blow.score, default=None)
 
 
-def _shoots_at(
+def _shots_at(
     state: BattleState, shooter: CombatantState, target: CombatantState
-) -> bool:
-    """Has ``shooter``'s menu a shot it may aim at ``target`` this turn
-    (tarmar-engine #90)?
+) -> float | None:
+    """The damage the shots ``shooter``'s menu may aim at ``target`` this
+    turn forecast, or ``None`` when its menu holds no shot at it
+    (tarmar-engine #90).
 
     Read off :class:`_AttackFacts` as :func:`_melee_blow_at` is: a MISSILE
     ATTACK (f), which may be aimed at any enemy, or a ONE LAST SHOT (l) at
     one of :meth:`_AttackFacts.last_shot_targets`. A weapon not loaded, a
     last shot spent, an engaged archer with none, and a figure prone, in
-    hand-to-hand or in a hold have neither.
+    hand-to-hand or in a hold have neither. The damage is the shot's own
+    forecast, as the shooter's menu prints it (:func:`_attack_forecast`),
+    and for a MISSILE ATTACK every shot of the turn's loosing
+    (:func:`_missile_damage`).
 
     Only a missile weapon in hand counts. A hand weapon its holder may throw
     (a dagger, a spear) puts MISSILE ATTACK on the menu too, and is left
-    out: DODGE is a flat score for each enemy counted, at any range, so
+    out, as it was while DODGE was a flat score for each enemy counted:
     three spearmen who will never throw outscored every MOVE and CHARGE and
-    a fight of teams in plate stood still. Thrown hand weapons stay
-    uncounted, as they were, until DODGE is priced by each shot's forecast
-    (tarmar-engine #100).
+    a fight of teams in plate stood still. Counting a throw by its forecast
+    is tarmar-engine #100.
 
     Args:
         state: The board as it stands.
@@ -3709,12 +3713,16 @@ def _shoots_at(
         target: An enemy of the shooter's.
     """
     if not shooter.weapon.is_missile:
-        return False
+        return None
     facts = _attack_facts(state, shooter)
     letters = facts.attack_letters()
-    return "f" in letters or (
-        "l" in letters and _is_among(target, facts.last_shot_targets())
-    )
+    shot = _attack_forecast(shooter, target, ranged=True)[0].score
+    if "f" in letters:
+        volley, _kept_up = _missile_damage(shooter.weapon, shooter.dexterity, shot)
+        return volley
+    if "l" in letters and _is_among(target, facts.last_shot_targets()):
+        return shot
+    return None
 
 
 def choose_option(
@@ -4895,25 +4903,26 @@ def _score_options(
     incoming = (
         _incoming_melee_threat(state, actor) if {"k", "n"} & set(letters) else 0.0
     )
-    threat_scale = min(1.0, incoming / FULL_MELEE_THREAT)
+    threat_scale = min(1.0, incoming / FULL_THREAT)
     threat_words = (
         f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
-        f"expected incoming damage / {FULL_MELEE_THREAT:g}, capped at 1.000)"
+        f"expected incoming damage / {FULL_THREAT:g}, capped at 1.000)"
     )
     # DODGE (c): the enemies with a missile weapon in hand whose own menus
     # hold a shot at the actor this turn, not every one of them: an unloaded
     # crossbow and an engaged archer whose last shot is spent loose nothing
-    # (tarmar-engine #90).
-    missile_threats = (
-        [other for other in state.enemies_of(actor) if _shoots_at(state, other, actor)]
-        if "c" in letters
-        else []
-    )
+    # (tarmar-engine #90). Each with what its shots forecast.
+    missile_threats: list[tuple[CombatantState, float]] = []
+    if "c" in letters:
+        for other in state.enemies_of(actor):
+            shots = _shots_at(state, other, actor)
+            if shots is not None:
+                missile_threats.append((other, shots))
     # DODGE moves "Jog or less" (movement.md, #819): the AI closes on the
     # nearest missile threat while dodging it, where a clear jog gets nearer
     # (#37).
     dodged = min(
-        missile_threats,
+        (other for other, _shots in missile_threats),
         key=lambda other: (
             combat_math.figure_distance(actor, other),
             other.combatant_id,
@@ -5081,7 +5090,37 @@ def _score_options(
                         )
                     )
         elif letter == "c":
-            score = product_of(DODGE_BASE_SCORE, len(missile_threats))
+            # What the dodge guards against is the shots that may be loosed
+            # at the figure, so it is priced by them, as DEFEND is by the
+            # blows beside it: each threat counts in full at FULL_THREAT a
+            # turn and by its share under it. Flat, 0.300 for each enemy
+            # with a shot whatever the shot could do, it outranked a shot
+            # of the figure's own that forecast less, and two archers in
+            # plate dodged each other's arrows, stepped apart and never
+            # loosed (tarmar-engine #89, #100).
+            threat_scales = [
+                min(1.0, shots / FULL_THREAT) for _other, shots in missile_threats
+            ]
+            score = product_of(DODGE_BASE_SCORE, round_score(sum(threat_scales)))
+            working = (
+                f"{len(missile_threats)} missile threat(s) x "
+                f"{score_text(DODGE_BASE_SCORE)} each"
+            )
+            if missile_threats:
+                scaled = " + ".join(
+                    f"{score_text(scale)} threat scale ({score_text(shots)} "
+                    f"expected incoming damage from {other.name} / "
+                    f"{FULL_THREAT:g}, capped at 1.000)"
+                    for (other, shots), scale in zip(
+                        missile_threats, threat_scales, strict=True
+                    )
+                )
+                if len(missile_threats) > 1:
+                    scaled = f"({scaled})"
+                working = (
+                    f"{len(missile_threats)} missile threat(s): "
+                    f"{score_text(DODGE_BASE_SCORE)} base x {scaled}"
+                )
             # The move it says it makes is the one the engine will make: a
             # threat no clear jog gets nearer to is dodged standing (#37).
             movement_note = ""
@@ -5105,8 +5144,7 @@ def _score_options(
                     letter,
                     name,
                     score,
-                    f"+4 TN vs missiles; {len(missile_threats)} missile "
-                    f"threat(s) x {score_text(DODGE_BASE_SCORE)} each "
+                    f"+4 TN vs missiles; {working} "
                     f"= {score_text(score)}{movement_note}",
                     target_id=dodge_target,
                     destination=destination,

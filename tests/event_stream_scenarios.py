@@ -196,8 +196,31 @@ With the STR term held at 0 the same change is 327 of 431 decisions (CHARGE
 ATTACK in 162, ATTACK in 94, MISSILE ATTACK in 55, ONE LAST SHOT in 4,
 DEFEND in 98 and DISENGAGE in 83, and one HTH ATTACK offered on an archer
 with its back to the wall), again with no choice, no other event and no
-final state changed, and ``test_event_stream_regression`` holds every
-battle run with the term at 0 to the hash of that recording.
+final state changed.
+
+Re-recorded for tarmar-engine #89's price for DODGE, which counts each
+enemy with a shot at the figure by what its shots forecast, in full at 2 a
+turn and by its share under that, where it counted 0.300 for each whatever
+its shot could do. 82 decisions changed in 12 battles (skirmish and
+standoff on seeds 1 and 2, and all eight of their mage battles), each in
+the DODGE of a figure one archer has a shot at, the Archer of skirmish or
+the Bowman of standoff, and in its yielded copy:
+
+* DODGE: "1 missile threat(s): 0.300 base x [scale] threat scale ([shot]
+  expected incoming damage from [the archer] / 2, capped at 1.000)", where
+  it read "1 missile threat(s) x 0.300 each". The score is 0.274 in 29
+  decisions (the arrow forecasts 1.829), 0.247 in 29 (1.645), 0.219 in 3
+  (1.461), and 0.058 to 0.076 in the Spear's 16 (0.386 to 0.503). In the
+  other 5 the shot forecasts 2.013, over the 2 a turn that counts in full,
+  and the score is the 0.300 it was.
+
+No other candidate changed, and no choice: in the four battles the AI plays
+(10 of the 82 decisions) it chose the option it chose before, and the draws
+of the other eight do not read the scores. No other event and no final
+state changed. With the STR term held at 0 the same change is 81 decisions
+in the same 12 battles (the arrow forecasts less without the bonus, so the
+scores are 0.207, 0.187 and under), and ``test_event_stream_regression``
+holds every battle run with the term at 0 to the hash of that recording.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

@@ -1077,32 +1077,45 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(scores(decision), {"t": 0.0, "v": 0.0})
         self.assertEqual(decision.chosen.letter, "t")
 
-    def test_a_crossbow_held_in_close_breaks_away_and_a_bow_stays(self):
+    def test_a_crossbow_and_a_bow_held_in_close_break_away_to_shoot(self):
         """tarmar-engine #64 review: in plate, held by an archer in plate, a
         crossbowman punched for 34 turns a fight where it used to break away
         and shoot in 20, because the bound left every missile weapon out.
         Even at one shot in three turns a crossbow forecasts many times its
-        holder's strike through plate, so it is worth getting free for, and
-        the bound sends it rolling; a bow's shot does not, and its holder
-        stays where its forecast says. The fight in close is forecast at 392
-        turns (over a thousand while a natural 20 had one share in twenty of
-        a blow's hits, tarmar-engine #65)."""
+        holder's strike through plate, so it is a weapon worth getting free
+        for; a bow's shot, 0.122 a turn against the strike's 0.089, is not.
+        The fight in close is forecast at 392 turns (over a thousand while a
+        natural 20 had one share in twenty of a blow's hits, tarmar-engine
+        #65).
+
+        Both break away all the same, and on the forecast's own figure, not
+        the bound. Free, each one's menu looses every turn, where it took
+        DODGE for a flat 0.300 against an arrow the plate turns and the
+        forecast credited it nothing (tarmar-engine #89): the crossbow fells
+        the archer first, and the bow, falling first either way, deals more
+        of the archer's Fatigue loosing than striking. Whole fights do not
+        tell the bow's two courses apart: over 200 seeds its holder wins 71
+        as the AI plays it and 64 held to its strike."""
         archer = {**PLATE, "weapon": SMALL_BOW}
-        for weapon, better, chosen in (
-            (LIGHT_CROSSBOW, True, "v"),
-            (SMALL_BOW, False, "t"),
-        ):
+        for weapon, better in ((LIGHT_CROSSBOW, True), (SMALL_BOW, False)):
             with self.subTest(weapon=weapon.name):
                 state = held_pair({**PLATE, "weapon": weapon, "dexterity": 10}, archer)
                 forecast = break_away_forecast(state)
                 self.assertGreater(
                     forecast.fight_turns_in_close, 5 * policy.BREAK_AWAY_STALL_TURNS
                 )
-                self.assertLess(forecast.forecast_score, forecast.strike_in_close)
+                self.assertEqual(forecast.first_play.option, "MISSILE ATTACK")
+                self.assertEqual(forecast.later_play.rate, forecast.shots_kept_up)
+                self.assertEqual(
+                    forecast.partner_first_plays[0].option, "MISSILE ATTACK"
+                )
+                self.assertGreater(forecast.forecast_score, forecast.strike_in_close)
+                self.assertTrue(forecast.gets_further)
+                self.assertEqual(forecast.score, forecast.forecast_score)
                 self.assertEqual(forecast.better_weapon_to_free, better)
                 self.assertEqual(forecast.stalls_in_close, better)
                 decision = policy.choose_option(state, state.by_id(1))
-                self.assertEqual(decision.chosen.letter, chosen)
+                self.assertEqual(decision.chosen.letter, "v")
 
     def test_a_crossbow_is_weighed_at_the_rate_it_keeps_up(self):
         """A crossbowman in plate held by a faster knife fighter in light
