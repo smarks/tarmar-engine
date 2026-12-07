@@ -11,9 +11,10 @@ import json
 import re
 from unittest import TestCase
 
-from tarmar_engine import engine
+from tarmar_engine import combat_math, engine
+from tarmar_engine.dice import with_added_modifier
 
-from .replay_scenarios import RECORDED, SEEDS, fixture_path, record
+from .replay_scenarios import RECORDED, SCENARIOS, SEEDS, fixture_path, record
 from .test_engine import SeededStubRoller
 
 #: The ground covered, added to every movement line after the fixtures were
@@ -79,7 +80,11 @@ def same_event(recorded: dict, replayed: dict) -> bool:
 
 
 def first_divergence(scenario: str, seed: int) -> tuple[int, str] | None:
-    """``None`` when the replay matches its fixture, else where and how not."""
+    """``None`` when the replay matches its fixture, else where and how not.
+
+    Replayed with tarmar-rules#4's STR damage term held at 0, as the
+    fixtures predate it (``replay_scenarios`` module docstring).
+    """
     recorded = json.loads(fixture_path(scenario, seed).read_text())
     replayed = record(scenario, seed, SeededStubRoller)
     for index, (before, after) in enumerate(zip(recorded, replayed, strict=False)):
@@ -222,6 +227,41 @@ class ReplayTest(TestCase):
                 with self.subTest(issue=issue, scenario=scenario, seed=seed):
                     self.assertNotIn((scenario, seed), EXERCISED)
                     self.assertIsNone(replay_diverges(scenario, seed))
+
+    def test_with_the_strength_term_on_a_damage_roll_moves_first(self):
+        """tarmar-rules#4's STR damage term is the one rule the replays hold
+        at 0. With it on, the first event to move in each fixture that
+        otherwise replays is a damage roll on the same faces, its dice
+        carrying exactly the wielder's bonus."""
+        for scenario, seed in RECORDED:
+            if (scenario, seed) in EXERCISED:
+                continue
+            with self.subTest(scenario=scenario, seed=seed):
+                recorded = json.loads(fixture_path(scenario, seed).read_text())
+                replayed = record(
+                    scenario, seed, SeededStubRoller, strength_damage=True
+                )
+                index = next(
+                    index
+                    for index, (before, after) in enumerate(
+                        zip(recorded, replayed, strict=False)
+                    )
+                    if not same_event(before, after)
+                )
+                before, after = recorded[index]["payload"], replayed[index]["payload"]
+                self.assertEqual((before["purpose"], after["purpose"]), ("damage",) * 2)
+                self.assertEqual(before["faces"], after["faces"])
+                figure = next(
+                    figure
+                    for figure in SCENARIOS[scenario]().combatants
+                    if figure.name == replayed[index]["actor"]
+                )
+                bonus = combat_math.blow_damage_bonus(figure, figure.weapon)
+                self.assertEqual(bonus, 1)
+                self.assertEqual(
+                    after["specification"],
+                    with_added_modifier(before["specification"], bonus),
+                )
 
     def test_the_guards_show_what_they_claim(self):
         """Spot-check that a guard seed holds the situation it is cited for."""

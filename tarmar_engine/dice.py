@@ -55,6 +55,32 @@ def parse_dice_expression(specification: str) -> tuple[int, int, int]:
     return count, sides, modifier
 
 
+def with_added_modifier(specification: str, extra: int) -> str:
+    """A dice specification with ``extra`` folded into its one modifier.
+
+    ``2d6`` with +1 is ``2d6+1``, ``1d6-1`` with -1 is ``1d6-2``, and
+    ``2d6-2`` with +2 is ``2d6``. With ``extra`` 0 the specification comes
+    back exactly as given, so a blow that takes no bonus keeps its weapon's
+    own spelling.
+
+    Args:
+        specification: A dice specification :func:`parse_dice_expression`
+            accepts.
+        extra: The modifier to add to the specification's own.
+
+    Returns:
+        The combined specification in ``NdS`` or ``NdS±M`` form.
+
+    Raises:
+        ValueError: If the specification does not parse.
+    """
+    count, sides, modifier = parse_dice_expression(specification)
+    if extra == 0:
+        return specification
+    total = modifier + extra
+    return f"{count}d{sides}" + (f"{total:+d}" if total else "")
+
+
 def sum_distribution(count: int, sides: int) -> dict[int, float]:
     """Probability of each possible sum of ``count`` dice, by convolution.
 

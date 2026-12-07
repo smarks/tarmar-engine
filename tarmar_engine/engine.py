@@ -7,9 +7,11 @@ always reproduce the same event stream.
 
 Phase map (turn-sequence.md):
 
-1. **Initiative** — every combatant rolls 1d6 + their adjDEX modifier
-   (``tarmar_rules.dex_modifier``; the per-combatant roll is the
-   codified rule as of issue #199, no longer a free-for-all adaptation).
+1. **Initiative** — every combatant rolls 1d6 + their adjDEX on the shared
+   STR/DEX attribute ladder (``tarmar_rules.dex_modifier``, which reads
+   ``tarmar_rules.attribute_bonus``; tarmar-rules#4); the per-combatant roll
+   is the codified rule as of issue #199, no longer a free-for-all
+   adaptation.
    Higher totals act earlier; ties break by higher combat DEX, then
    combatant id.
 2. **Renew Spells** — DEX+INT+WIS order, high→low; continuing spells are
@@ -20,9 +22,11 @@ Phase map (turn-sequence.md):
 4. **Final Movement** — those who yielded take their (small) move now.
 5. **Actions** — adjusted-DEX order, high→low. Attacks resolve through
    ``tarmar_rules`` (via :mod:`.resolution`) with situational modifiers from
-   ``tarmar_engine.combat_math``. A grappled pair's Struggle Free/Strike
-   Back/Hold Still and Maintain/Squeeze/Release also resolve here (issue
-   #231, ``hand-to-hand-and-grappling.md``).
+   ``tarmar_engine.combat_math``; an armed hit's damage adds the wielder's
+   STR or finesse bonus once (:func:`.combat_math.blow_damage_expression`).
+   A grappled pair's Struggle Free/Strike Back/Hold Still and
+   Maintain/Squeeze/Release also resolve here (issue #231,
+   ``hand-to-hand-and-grappling.md``).
 6. **Forced Retreat** — those who dealt damage and took none push their
    victim back one hex (special-combat-situations.md); a victim with no
    retreat hex rolls 3d6 ≤ DEX or falls. Not available against or to a
@@ -1612,9 +1616,12 @@ class TurnRunner:
         # twice" (a confirmed severe one, three times); the damage modifier
         # is added once, with the first roll (#824 — the severe case's
         # "triple damage" read the same way: coordinator's ruling under the
-        # standing rule, Spencer may overrule).
-        count, sides, modifier = parse_dice_expression(weapon.damage)
-        dice_only = weapon.damage if modifier == 0 else f"{count}d{sides}"
+        # standing rule, Spencer may overrule). The wielder's STR or finesse
+        # bonus is folded into that modifier (tarmar-rules#4), so it too
+        # counts once.
+        damage_expression = combat_math.blow_damage_expression(attacker, weapon)
+        count, sides, modifier = parse_dice_expression(damage_expression)
+        dice_only = damage_expression if modifier == 0 else f"{count}d{sides}"
         for repetition in range(rolls_due):
             outcome = None
             if rolls_due > 1:
@@ -1622,7 +1629,7 @@ class TurnRunner:
                 if repetition and modifier:
                     outcome += ", dice only: the modifier counts once"
             damage_record, damage_sequence = self.roll(
-                weapon.damage if repetition == 0 else dice_only,
+                damage_expression if repetition == 0 else dice_only,
                 purpose="damage",
                 actor=attacker.name,
                 outcome=outcome,

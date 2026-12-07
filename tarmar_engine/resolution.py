@@ -26,6 +26,7 @@ from tarmar_rules import (
     resolve_attack,
     target_number,
     to_hit_bonus,
+    weapon_damage_bonus,
 )
 from tarmar_rules import fumble_table_lookup as fumble_result
 
@@ -43,6 +44,7 @@ __all__ = [
     "resolve_attack",
     "target_number",
     "to_hit_bonus",
+    "weapon_damage_bonus",
 ]
 
 

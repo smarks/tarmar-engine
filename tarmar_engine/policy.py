@@ -644,7 +644,7 @@ def _attack_forecast(
     )
     forecast = _d20_forecast(
         numbers,
-        actor.weapon.damage,
+        combat_math.blow_damage_expression(actor, actor.weapon),
         stops,
         combat_math.expected_attack_damage(actor, defender),
     )
@@ -1585,8 +1585,12 @@ def choose_retreat(
     )
 
 
-def _mean_damage(weapon: WeaponState) -> float:
-    count, sides, modifier = parse_dice_expression(weapon.damage)
+def _mean_damage(actor: CombatantState, weapon: WeaponState) -> float:
+    """The mean of one blow with ``weapon`` in ``actor``'s hand, its STR or
+    finesse bonus included (:func:`.combat_math.blow_damage_expression`)."""
+    count, sides, modifier = parse_dice_expression(
+        combat_math.blow_damage_expression(actor, weapon)
+    )
     return count * (sides + 1) / 2 + modifier
 
 
@@ -1597,7 +1601,9 @@ def best_weapon(
 
     READY WEAPON, CHANGE WEAPON and PICK UP WEAPON carry no weapon on the
     menu, so the figure takes the one it is best with: highest Weapon-skill
-    level, then highest mean damage, then catalog order.
+    level, then highest mean damage in its own hand (the STR or finesse
+    bonus included, so a quick, weak figure may rank a dagger above a
+    heavier blade), then catalog order.
 
     Never the twin of the weapon in hand (equal field for field): trading a
     Broadsword for a second Broadsword changes nothing, so the menu would
@@ -1613,7 +1619,7 @@ def best_weapon(
         usable,
         key=lambda weapon: (
             actor.weapon_skills.get(weapon.item_id, 0),
-            _mean_damage(weapon),
+            _mean_damage(actor, weapon),
         ),
     )
 
@@ -1900,13 +1906,20 @@ def _has_a_better_weapon_to_free(
     actor: CombatantState,
     partner: CombatantState,
     strike_in_close: float,
+    *,
+    shots_kept_up: float,
 ) -> bool:
     """Has the figure a weapon worth getting out of hand-to-hand for: one
     whose blows at ``partner`` forecast, a turn, at least
     :data:`BREAK_AWAY_BETTER_WEAPON_FACTOR` times ``strike_in_close``, and
-    something at all? A hand weapon swings every turn; a missile weapon is
-    taken at the rate it keeps up (:func:`_missile_damage`), so a crossbow
-    loaded every third turn counts a third of its shot.
+    something at all? A hand weapon swings every turn. A missile weapon in
+    hand is taken at ``shots_kept_up``, the rate the break-away forecast's
+    own plays keep up with it (:attr:`_BreakAwayForecast.shots_kept_up`): a
+    crossbow loaded every third turn counts a third of its shot, and an
+    archer its menu would leave engaged, or that its partner takes back into
+    hand-to-hand, gets only the shots that menu looses, not a shot every
+    turn. One not in hand is taken at the rate it would keep up
+    (:func:`_missile_damage`), which no menu play prices.
 
     The weapon in hand counts unless it is the dagger the figure strikes
     with in close. One carried, or lying in reach (:func:`weapons_in_reach`),
@@ -1925,12 +1938,15 @@ def _has_a_better_weapon_to_free(
     for weapon in (in_hand, *within_grasp):
         if not weapon.item_id or weapon.hth_usable:
             continue
-        holder = actor if weapon is in_hand else _holding(actor, weapon)
-        blow = _attack_forecast(
-            holder, partner, ranged=weapon.is_missile, next_turn=True
-        )[0].score
-        if weapon.is_missile:
-            _volley, blow = _missile_damage(weapon, actor.dexterity, blow)
+        if weapon is in_hand and weapon.is_missile:
+            blow = shots_kept_up
+        else:
+            holder = actor if weapon is in_hand else _holding(actor, weapon)
+            blow = _attack_forecast(
+                holder, partner, ranged=weapon.is_missile, next_turn=True
+            )[0].score
+            if weapon.is_missile:
+                _volley, blow = _missile_damage(weapon, actor.dexterity, blow)
         if blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * strike_in_close:
             return True
     return False
@@ -2270,6 +2286,19 @@ class _BreakAwayForecast(_FightForecast):
         return self.later_play.rate
 
     @property
+    def shots_kept_up(self) -> float:
+        """The most damage a turn the figure's own free plays keep up: with
+        hand-to-hand resuming, its one play for each stretch of rolling
+        (:attr:`steady_dealt`); otherwise the larger of its first and later
+        plays' rates, so a shot taken once (a last shot, a throw) keeps up
+        nothing and a crossbow its shot over its reload cycle. What
+        :func:`_has_a_better_weapon_to_free` credits the missile weapon in
+        hand with."""
+        if self.resumes:
+            return self.steady_dealt
+        return max(self.first_play.rate, self.later_play.rate)
+
+    @property
     def steady_taken(self) -> float:
         """The damage the figure takes a turn once the fight has settled: the
         partners' later plays' rates, or with hand-to-hand resuming their
@@ -2557,7 +2586,7 @@ def _forecast_break_away(
     resumes = beside_play.strikes_in_close or any(
         play.strike_offered is not None for play in partner_beside_plays
     )
-    return _BreakAwayForecast(
+    forecast = _BreakAwayForecast(
         figure=actor.name,
         partner=partner.name,
         figure_fatigue=_damage_to_fell(actor),
@@ -2588,8 +2617,18 @@ def _forecast_break_away(
             if resumes
             else ()
         ),
+        better_weapon_to_free=False,
+    )
+    # The bound reads the missile weapon in hand at the rate this forecast's
+    # own plays keep up with it, so the two cannot price one bow differently.
+    return replace(
+        forecast,
         better_weapon_to_free=_has_a_better_weapon_to_free(
-            state, actor, partner, strike_in_close
+            state,
+            actor,
+            partner,
+            strike_in_close,
+            shots_kept_up=forecast.shots_kept_up,
         ),
     )
 
@@ -2850,7 +2889,9 @@ def _hth_strike_forecast(
         next_turn=next_turn,
     )
     damage_expression = (
-        actor.weapon.damage if dagger else combat_math.bare_handed_expression(actor)
+        combat_math.blow_damage_expression(actor, actor.weapon)
+        if dagger
+        else combat_math.bare_handed_expression(actor)
     )
     stops = combat.applied_armour_stops(
         defender.stops,

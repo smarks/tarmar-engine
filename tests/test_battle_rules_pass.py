@@ -172,7 +172,8 @@ class DisengagePenaltyTest(TestCase):
         attack = events_of_type(events, "roll")[0]
         # DEX 11 is +0 to hit; the gap to DEX 14 is 3.
         self.assertEqual(attack["payload"]["modifier"], -3)
-        self.assertEqual(quick.fatigue, quick.max_fatigue - 6)
+        # 2d6 [3, 3] and Slow's STR 12 +1 to damage (tarmar-rules#4).
+        self.assertEqual(quick.fatigue, quick.max_fatigue - 7)
 
     def test_an_enemy_the_disengager_never_stood_beside_still_falls_short(self):
         state = duel_state()
@@ -998,11 +999,13 @@ class CriticalModifierOnceTest(TestCase):
             attacker, state.by_id(2), ranged=False
         )
         damage_rolls = rolls_of(events, "damage")
+        # The hammer's +2 and the wielder's STR 12 +1 (tarmar-rules#4) are
+        # one modifier, added with the first roll only.
         self.assertEqual(
-            [r["payload"]["specification"] for r in damage_rolls], ["2d6+2", "2d6"]
+            [r["payload"]["specification"] for r in damage_rolls], ["2d6+3", "2d6"]
         )
         defender = state.by_id(2)
-        self.assertEqual(defender.fatigue, defender.max_fatigue - (6 + 2 + 8))
+        self.assertEqual(defender.fatigue, defender.max_fatigue - (6 + 3 + 8))
 
 
 class UnconsciousCasterTest(TestCase):

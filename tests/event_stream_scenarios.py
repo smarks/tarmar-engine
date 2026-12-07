@@ -47,6 +47,19 @@ candidate named here:
 No other candidate changed, no choice, no other event and no final state.
 The other 17 battles replay as they were recorded for #92.
 
+Re-recorded for tarmar-rules#4 (engine v0.9.28), which adds the wielder's
+STR ladder value to an armed blow's damage, a Piercing weapon the larger of
+STR and DEX. Every figure here is STR 12, +1, so all 22 battles changed:
+every weapon's forecast on a menu now carries the bonus (``2d6+1``), and
+every armed hit rolls it. In the 18 battles of mages drawing from their
+menus only the menus changed, but for two (teams-mages on seed 4,
+standoff-mages on seed 2) where an armed blow landed with the bonus. Six
+battles end in a different state: skirmish on seeds 1 and 2,
+standoff on seeds 1 and 2, and those two. Run with the STR term held at 0
+(``replay_scenarios.without_strength_damage``), every battle logs what the
+#90 recording held, event for event, and ends in the same state;
+``test_event_stream_regression`` checks it against that recording's hash.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

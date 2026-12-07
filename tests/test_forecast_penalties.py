@@ -154,7 +154,9 @@ class StrikeExpectedDamageTest(TestCase):
         )
         self.assertEqual(
             combat_math.expected_attack_damage(actor, defender),
-            combat_math.expected_landed_damage(actor.weapon.damage, stops),
+            combat_math.expected_landed_damage(
+                combat_math.blow_damage_expression(actor, actor.weapon), stops
+            ),
         )
 
 

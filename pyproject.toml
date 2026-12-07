@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tarmar-engine"
-version = "0.9.27"
+version = "0.9.28"
 description = "Shared turn engine for Tarmar and classic Melee rules profiles (turn loops, actions, combat math, spells, decision layers) over hexarena geometry and tarmar-rules resolution."
 requires-python = ">=3.11"
 dependencies = [
@@ -13,7 +13,7 @@ dependencies = [
     # by editing the @vX.Y.Z ref in a commit CI tests. For local development
     # against a sibling checkout: uv pip install -e ../hexarena (etc.).
     "hexarena @ git+https://github.com/smarks/hexarena.git@v0.2.0",
-    "tarmar-rules @ git+https://github.com/smarks/tarmar-rules.git@v0.3.0",
+    "tarmar-rules @ git+https://github.com/smarks/tarmar-rules.git@v0.4.0",
 ]
 
 [project.optional-dependencies]

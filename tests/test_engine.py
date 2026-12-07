@@ -301,15 +301,16 @@ class AttackResolutionTest(TestCase):
         return state, events
 
     def test_plain_hit_applies_post_armour_damage(self):
-        # d20 = 18 (hit), damage 2d6 = [4, 4] = 8 minus 2 stops = 6.
+        # d20 = 18 (hit), damage 2d6+1 = [4, 4] + 1 (STR 12, tarmar-rules#4)
+        # = 9 minus 2 stops = 7.
         state, events = self._attack(
             [[18], [4, 4]], defender_overrides={"stops": 2, "armour_tier": "Light"}
         )
         defender = state.by_id(2)
-        self.assertEqual(defender.fatigue, defender.max_fatigue - 6)
+        self.assertEqual(defender.fatigue, defender.max_fatigue - 7)
         damage_event = events_of_type(events, "damage")[0]
-        self.assertEqual(damage_event["payload"]["net"], 6)
-        self.assertEqual(damage_event["payload"]["raw"], 8)
+        self.assertEqual(damage_event["payload"]["net"], 7)
+        self.assertEqual(damage_event["payload"]["raw"], 9)
         # The chain names the attack roll and the damage roll.
         roll_sequences = [event["sequence"] for event in events_of_type(events, "roll")]
         self.assertEqual(damage_event["payload"]["chain"], roll_sequences)
@@ -320,19 +321,21 @@ class AttackResolutionTest(TestCase):
         self.assertEqual(events_of_type(events, "damage"), [])
 
     def test_natural_twenty_rolls_damage_twice(self):
-        # Nat 20, confirm misses (3): critical, two damage rolls.
+        # Nat 20, confirm misses (3): critical, two damage rolls; STR 12's +1
+        # comes with the first only (tarmar-rules#4).
         state, events = self._attack([[20], [3], [4, 4], [2, 3]])
         purposes = roll_purposes(events)
         self.assertEqual(purposes, ["attack", "confirm", "damage", "damage"])
         defender = state.by_id(2)
-        self.assertEqual(defender.fatigue, defender.max_fatigue - 13)
+        self.assertEqual(defender.fatigue, defender.max_fatigue - 14)
         self.assertEqual(defender.body, defender.max_body)  # not severe
 
     def test_confirmed_severe_critical_reaches_body_and_bleeds(self):
-        # Nat 20, confirm 19 (hits): three damage rolls, body damage, bleeding.
+        # Nat 20, confirm 19 (hits): three damage rolls, body damage, bleeding;
+        # STR 12's +1 with the first roll only (tarmar-rules#4).
         state, events = self._attack([[20], [19], [4, 4], [2, 3], [6, 1]])
         defender = state.by_id(2)
-        total = 8 + 5 + 7
+        total = 8 + 1 + 5 + 7
         self.assertEqual(defender.fatigue, defender.max_fatigue - total)
         self.assertEqual(defender.body, defender.max_body - total)
         bleeding = [

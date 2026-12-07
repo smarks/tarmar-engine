@@ -476,7 +476,8 @@ class CombatantState:
 
     @property
     def dex_bonus(self) -> int:
-        """d20 to-hit bonus from combat DEX (``tarmar_rules.dex_modifier``)."""
+        """d20 to-hit bonus from combat DEX on the shared STR/DEX ladder
+        (``tarmar_rules.dex_modifier``)."""
         return dex_modifier(self.dexterity)
 
     @property

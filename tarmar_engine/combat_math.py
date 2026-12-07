@@ -20,9 +20,9 @@ from dataclasses import dataclass
 
 from . import hexes, weapons
 from . import resolution as combat
-from .dice import parse_dice_expression, sum_distribution
+from .dice import parse_dice_expression, sum_distribution, with_added_modifier
 from .spells import get_spell
-from .state import BattleState, CombatantState
+from .state import BattleState, CombatantState, WeaponState
 
 # attack-rolls.md §7 fumble table: off-balance is −2 to your next action.
 OFF_BALANCE_PENALTY = 2
@@ -207,6 +207,51 @@ def bare_handed_expression(combatant: CombatantState) -> str:
     return bare_handed_damage(combatant.strength)
 
 
+def blow_damage_bonus(attacker: CombatantState, weapon: WeaponState) -> int:
+    """The STR (or finesse) bonus one blow with ``weapon`` adds to its damage.
+
+    attack-rolls.md (tarmar-rules#4): an armed blow adds the wielder's STR
+    ladder value, a Piercing weapon the larger of the STR and DEX values, a
+    crossbow nothing (``tarmar_rules.weapon_damage_bonus``). Bare hands keep
+    their own STR table and a beast's natural attacks take nothing, so both
+    get 0. A weapon without rollable damage ("by STR") is the caller's to
+    keep out of the engine: nothing checks a :class:`WeaponState`'s damage
+    when it is built, and :func:`blow_damage_expression`, the damage roll
+    and every forecast raise ``ValueError`` on an expression that does not
+    parse.
+
+    Read from the wielder at the moment of the blow, never stored on the
+    weapon, which may change hands. The engine's damage roll and every
+    forecast reach it through :func:`blow_damage_expression`, so they cannot
+    disagree.
+
+    Args:
+        attacker: The figure striking; its ``strength`` is effective STR and
+            its ``dexterity`` combat DEX, armour penalty included.
+        weapon: The weapon the blow is struck with.
+
+    Returns:
+        The bonus, negative for a weak figure.
+    """
+    if attacker.is_beast or not weapon.item_id:
+        return 0
+    return combat.weapon_damage_bonus(
+        strength=attacker.strength,
+        dexterity=attacker.dexterity,
+        weapon_class=weapon.weapon_class,
+    )
+
+
+def blow_damage_expression(attacker: CombatantState, weapon: WeaponState) -> str:
+    """The dice one blow with ``weapon`` rolls: its damage with
+    :func:`blow_damage_bonus` folded into the modifier (``2d6+1``).
+
+    A critical's extra rolls take the dice of this expression and none of
+    its modifier, so the bonus, like the weapon's own modifier, counts once.
+    """
+    return with_added_modifier(weapon.damage, blow_damage_bonus(attacker, weapon))
+
+
 def spell_tn_bonus(defender: CombatantState) -> int:
     """TN added by the defender's active continuing spells (e.g. Shield)."""
     return sum(get_spell(key).tn_bonus for key in defender.active_spells)
@@ -379,8 +424,12 @@ def expected_landed_damage(expression: str, stops_applied: int) -> float:
 
 def expected_attack_damage(attacker: CombatantState, defender: CombatantState) -> float:
     """Expected post-armour damage of one landed swing or shot with the
-    attacker's weapon, crits included (:func:`expected_landed_damage`)."""
+    attacker's weapon, its STR or finesse bonus included
+    (:func:`blow_damage_expression`), crits too
+    (:func:`expected_landed_damage`)."""
     stops = combat.applied_armour_stops(
         defender.stops, attacker.weapon.weapon_class, defender.armour_tier
     )
-    return expected_landed_damage(attacker.weapon.damage, stops)
+    return expected_landed_damage(
+        blow_damage_expression(attacker, attacker.weapon), stops
+    )
