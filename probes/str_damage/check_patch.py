@@ -13,13 +13,22 @@ every damage roll the roller is asked for, and check:
    the engine's exact expected damage of it;
 5. the policy's HTH strike forecast (``_hth_strike_forecast``) names the adjusted
    dagger expression for a dagger in hand, and the untouched bare-handed table
-   expression for a figure holding a broadsword (added after review).
+   expression for a figure holding a broadsword (added after review);
+6. DEX's step, for every variant (added with F): after importing every
+   ``tarmar_engine`` and ``tarmar_rules`` module, no module binds the wrong DEX
+   function; and for a spread of DEX, the engine's own d20 attack modifier, the
+   Target Number a defender's dodge sets, the initiative roll's modifier,
+   ``dex_bonus`` and the policy's forecast bonus all move with
+   ``variants.dexterity_modifier``, with fixed spot values (DEX 8: -1 today, 0
+   under F). It runs again for today after F, so F's rebinding is undone.
 
 usage: check_patch.py  (prints one line per check, exits non-zero on a failure)
 """
 
 from __future__ import annotations
 
+import importlib
+import pkgutil
 import sys
 from pathlib import Path
 
@@ -29,6 +38,8 @@ sys.path.insert(0, str(PROBE_DIRECTORY.parents[1]))
 
 import figures  # noqa: E402
 import variants  # noqa: E402
+import tarmar_engine  # noqa: E402
+import tarmar_rules  # noqa: E402
 from tarmar_engine import combat_math, engine, policy  # noqa: E402
 from tarmar_engine import resolution as combat  # noqa: E402
 from tarmar_engine.dice import parse_dice_expression  # noqa: E402
@@ -36,26 +47,40 @@ from tarmar_engine.state import BattleState, WeaponState  # noqa: E402
 from tests.test_engine import SeededStubRoller  # noqa: E402
 
 ATTACKS = 4000
+#: (weapon, STR, DEX); the last two exercise F's finesse (a Piercing weapon).
 CASES = (
-    ("broadsword", 18),
-    ("dagger", 16),
-    ("great_sword", 14),
-    ("small_bow", 18),
-    ("light_crossbow", 18),
-    ("shortsword", 5),
+    ("broadsword", 18, 12),
+    ("dagger", 16, 12),
+    ("great_sword", 14, 12),
+    ("small_bow", 18, 12),
+    ("light_crossbow", 18, 12),
+    ("shortsword", 5, 12),
+    ("dagger", 8, 18),
+    ("rapier", 8, 18),
 )
+DEXTERITIES = (6, 7, 8, 9, 10, 12, 16, 18)
+NEUTRAL_DEXTERITY = 10  # 0 on every variant's ladder
+#: Fixed spot values, so the check does not lean on dexterity_modifier alone.
+SPOT_VALUES = {
+    "today": {7: -2, 8: -1, 9: -1, 16: 3},
+    "shared_ladder": {7: -1, 8: 0, 9: 0, 16: 3},
+}
 
 
 class RecordingRoller(SeededStubRoller):
     def __init__(self, seed):
         super().__init__(seed)
         self.damage_rolls: list[list[str]] = []
+        self.modifiers: dict[str, list[tuple[int, int | None]]] = {}
 
     def roll(self, specification, *, purpose, **keywords):
         if purpose == "attack":
             self.damage_rolls.append([])
         if purpose == "damage":
             self.damage_rolls[-1].append(specification.strip().lower())
+        self.modifiers.setdefault(purpose, []).append(
+            (keywords.get("modifier", 0), keywords.get("target_number"))
+        )
         return super().roll(specification, purpose=purpose, **keywords)
 
 
@@ -64,10 +89,20 @@ def runner_for(attacker, defender, roller):
     return engine.TurnRunner(state, roller, lambda event: None)
 
 
-def check_case(variant: str, weapon_id: str, strength: int, missile_policy: str) -> list[str]:
+def check_case(
+    variant: str, weapon_id: str, strength: int, dexterity: int, missile_policy: str
+) -> list[str]:
     failures = []
     variants.install(variant, missile_policy)
-    attacker = figures.figure(1, strength=strength, weapon_id=weapon_id, armour_id="none", position=(0, 0), facing=0)
+    attacker = figures.figure(
+        1,
+        strength=strength,
+        dexterity=dexterity,
+        weapon_id=weapon_id,
+        armour_id="none",
+        position=(0, 0),
+        facing=0,
+    )
     defender = figures.figure(2, strength=12, weapon_id="broadsword", armour_id="leather_armor", position=(1, 0), facing=3)
     roller = RecordingRoller(seed=7)
     runner = runner_for(attacker, defender, roller)
@@ -102,7 +137,8 @@ def check_case(variant: str, weapon_id: str, strength: int, missile_policy: str)
     if attacker.weapon.damage != weapon.damage:
         failures.append("forecast left the adjusted weapon in the hand")
     print(
-        f"{variant:8} {missile_policy:15} {weapon_id:15} STR {strength:2}: bonus {bonus:+d} "
+        f"{variant:8} {missile_policy:15} {weapon_id:15} STR {strength:2} DEX "
+        f"{dexterity:2}: bonus {bonus:+d} "
         f"rolls {expected:7} crit rolls checked {critical_hits:3} "
         f"forecast {forecast.damage_expression:7} {'ok' if not failures else 'FAIL'}"
     )
@@ -159,16 +195,108 @@ def check_hth_strike(variant: str) -> list[str]:
     return failures
 
 
+def import_every_engine_module() -> None:
+    """Import every ``tarmar_engine`` and ``tarmar_rules`` module, so none escapes."""
+    for package in (tarmar_engine, tarmar_rules):
+        for module in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
+            importlib.import_module(module.name)
+
+
+def observed_dexterity(variant: str, dexterity: int) -> dict[str, int]:
+    """What the engine and the policy read for a DEX ``dexterity`` figure."""
+    variants.install(variant)
+    figure = figures.figure(
+        1,
+        strength=12,
+        dexterity=dexterity,
+        weapon_id="broadsword",
+        armour_id="none",
+        position=(0, 0),
+        facing=0,
+    )
+    partner = figures.figure(
+        2,
+        strength=12,
+        weapon_id="broadsword",
+        armour_id="none",
+        position=(1, 0),
+        facing=3,
+    )
+    roller = RecordingRoller(seed=3)
+    runner_for(figure, partner, roller).phase_initiative()
+    initiative = dict(roller.modifiers["initiative"][:1])
+    roller.modifiers.clear()
+    partner.fatigue = partner.body = figure.fatigue = figure.body = 10_000
+    runner = runner_for(figure, partner, roller)
+    runner.resolve_attack(figure, partner, ranged=False)
+    attack_modifier = roller.modifiers["attack"][0][0]
+    runner.resolve_attack(partner, figure, ranged=False)
+    dodge_target = roller.modifiers["attack"][1][1]
+    forecast, _rationale = policy._attack_forecast(figure, partner, ranged=False)
+    return {
+        "dex_bonus": figure.dex_bonus,
+        "initiative": next(iter(initiative)),
+        "attack": attack_modifier,
+        "forecast": forecast.bonus,
+        "dodge_target": dodge_target,
+    }
+
+
+def check_dexterity(variant: str) -> list[str]:
+    """DEX's step under ``variant``, everywhere the engine and the policy read it."""
+    failures = []
+    variants.install(variant)
+    expected_function = variants.dex_modifier
+    if variant == variants.SHARED_LADDER:
+        expected_function = variants.shared_ladder
+    for module, name in variants.dex_modifier_bindings():
+        if getattr(module, name) is not expected_function:
+            bound = f"{module.__name__}.{name}"
+            failures.append(f"{bound} is not {expected_function.__name__}")
+    neutral = observed_dexterity(variant, NEUTRAL_DEXTERITY)
+    seen = []
+    for dexterity in DEXTERITIES:
+        step = variants.dexterity_modifier(variant, dexterity)
+        spot = SPOT_VALUES.get(variant, SPOT_VALUES["today"]).get(dexterity)
+        if spot is not None and step != spot:
+            failures.append(f"DEX {dexterity}: step {step:+d}, expected {spot:+d}")
+        observed = observed_dexterity(variant, dexterity)
+        expected = {
+            "dex_bonus": step,
+            "initiative": step,
+            "attack": neutral["attack"] + step,
+            "forecast": neutral["attack"] + step,
+            "dodge_target": neutral["dodge_target"] + max(0, step),
+        }
+        for key, value in expected.items():
+            if observed[key] != value:
+                failures.append(
+                    f"DEX {dexterity} {key}: {observed[key]}, expected {value}"
+                )
+        seen.append(f"{dexterity}:{observed['attack']:+d}/{observed['initiative']:+d}")
+    print(
+        f"{variant:13} DEX to-hit/initiative modifier {' '.join(seen)} "
+        f"{'ok' if not failures else 'FAIL'}"
+    )
+    return failures
+
+
 def main() -> None:
+    import_every_engine_module()
     failures = []
     for variant in variants.VARIANTS:
-        for weapon_id, strength in CASES:
+        for weapon_id, strength, dexterity in CASES:
             for missile_policy in ("bows_and_slings", "all_missiles"):
-                if missile_policy == "all_missiles" and not figures.weapon(weapon_id).is_missile:
+                weapon = figures.weapon(weapon_id)
+                if missile_policy == "all_missiles" and not weapon.is_missile:
                     continue
-                failures += check_case(variant, weapon_id, strength, missile_policy)
+                failures += check_case(
+                    variant, weapon_id, strength, dexterity, missile_policy
+                )
         failures += check_untouched(variant)
         failures += check_hth_strike(variant)
+        failures += check_dexterity(variant)
+    failures += check_dexterity("today")  # after F: its rebinding is undone
     assert WeaponState().item_id == ""
     if failures:
         print("\n".join(failures))

@@ -14,12 +14,14 @@ Per weapon, STR, variant and armour:
   for an attacker of DEX 12 and Weapon skill 0 (STR-fit penalty applied) against a
   defender of DEX 12 wearing that armour (its DEX penalty lowers the dodge).
 
-usage: damage_tables.py OUT.csv
+Under F the attacker's DEX step reads F's ladder too (``variants.install``); at the
+attacker's DEX 12 and a defender's dodge, floored at 0, it gives today's numbers.
+
+usage: damage_tables.py OUT.csv [VARIANT]  (a VARIANT's rows are appended to OUT.csv)
 """
 
 from __future__ import annotations
 
-import csv
 import itertools
 import sys
 from pathlib import Path
@@ -27,8 +29,10 @@ from pathlib import Path
 PROBE_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROBE_DIRECTORY))
 
+import csv_rows  # noqa: E402
 import figures  # noqa: E402
 import variants  # noqa: E402
+
 from tarmar_engine import combat_math  # noqa: E402
 from tarmar_engine import resolution as combat  # noqa: E402
 from tarmar_engine.dice import parse_dice_expression, sum_distribution  # noqa: E402
@@ -62,14 +66,14 @@ def chance_through(expression: str, stops: int) -> float:
     )
 
 
-def rows():
+def rows(played=variants.VARIANTS):
     for weapon_id, strength, variant, missile_policy, armour_id in itertools.product(
-        WEAPONS, STRENGTHS, variants.VARIANTS, ("bows_and_slings", "all_missiles"), ARMOURS
+        WEAPONS, STRENGTHS, played, ("bows_and_slings", "all_missiles"), ARMOURS
     ):
         weapon = figures.weapon(weapon_id)
         if missile_policy == "all_missiles" and not weapon.is_missile:
             continue
-        variants.ACTIVE.update(variant=variant, missile_policy=missile_policy)
+        variants.install(variant, missile_policy)
         attacker = figures.figure(1, strength=strength, weapon_id=weapon_id, armour_id="none", position=(0, 0), facing=0)
         bonus = variants.damage_bonus(attacker, weapon)
         expression = variants.adjusted_expression(weapon.damage, bonus)
@@ -110,12 +114,9 @@ def rows():
 
 def main() -> None:
     output = Path(sys.argv[1])
-    output.parent.mkdir(parents=True, exist_ok=True)
-    table = list(rows())
-    with output.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(table[0]))
-        writer.writeheader()
-        writer.writerows(table)
+    only = sys.argv[2:3]
+    table = list(rows(tuple(only) or variants.VARIANTS))
+    csv_rows.write_rows(output, table, append=bool(only))
     print(f"{len(table)} rows -> {output}")
 
 

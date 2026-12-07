@@ -5,7 +5,8 @@ the alternative. For every creature in tarmar-studio's bestiary fixture whose
 natural attack the studio's pass 1 seats (``figures.natural_attack``): its STR,
 its attack, and the exact E[damage of an ordinary hit] against leather (2 stops)
 and plate (5 stops; halved for a Heavy class), today and with each variant's
-bonus.
+bonus. Under F a Piercing natural attack would take the larger of the creature's
+STR and DEX steps (finesse), as a Piercing weapon does.
 
 usage: bestiary_table.py OUT.csv  (prints a summary)
 """
@@ -38,7 +39,9 @@ def main() -> None:
             continue
         row = {"beast": name, "strength": fields["strength"], "attack": attack.name, "weapon_class": attack.weapon_class, "damage": attack.damage}
         for variant in variants.VARIANTS:
-            bonus = variants.variant_bonus(variant, fields["strength"])
+            bonus = variants.weapon_damage_bonus(
+                variant, fields["strength"], fields["dexterity"], attack.weapon_class
+            )
             expression = variants.adjusted_expression(attack.damage, bonus)
             row[f"{variant}_bonus"] = bonus
             for target, (tier, stops) in TARGETS.items():

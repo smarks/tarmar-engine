@@ -5711,3 +5711,955 @@ heavy_crossbow,Missile — Crossbows,15,30,dex_ladder,all_missiles,none,0,3d6+10
 heavy_crossbow,Missile — Crossbows,15,30,dex_ladder,all_missiles,leather_armor,2,3d6+10,10,18.5,1.0,14,1,0.4,7.61
 heavy_crossbow,Missile — Crossbows,15,30,dex_ladder,all_missiles,chainmail,3,3d6+10,10,17.5,1.0,15,1,0.35,6.3087
 heavy_crossbow,Missile — Crossbows,15,30,dex_ladder,all_missiles,plate_armor,5,3d6+10,10,15.5,1.0,16,1,0.3,4.8075
+dagger,Piercing,0,3,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,3,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,3,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,3,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,5,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,5,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,5,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,5,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,8,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,8,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,8,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,8,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,10,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,10,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,10,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,10,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,12,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,12,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,12,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,12,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,13,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,12,1,0.5,1.8375
+dagger,Piercing,0,13,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+dagger,Piercing,0,13,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,18,1,0.2,0.2303
+dagger,Piercing,0,13,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,22,1,0.05,0.0136
+dagger,Piercing,0,14,shared_ladder,bows_and_slings,none,0,1d6+1,2,4.5,1.0,12,1,0.5,2.3375
+dagger,Piercing,0,14,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+dagger,Piercing,0,14,shared_ladder,bows_and_slings,chainmail,3,1d6+1,2,1.6667,0.6667,18,1,0.2,0.3667
+dagger,Piercing,0,14,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,2,0.5,0.3333,22,1,0.05,0.0315
+dagger,Piercing,0,15,shared_ladder,bows_and_slings,none,0,1d6+1,2,4.5,1.0,12,1,0.5,2.3375
+dagger,Piercing,0,15,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+dagger,Piercing,0,15,shared_ladder,bows_and_slings,chainmail,3,1d6+1,2,1.6667,0.6667,18,1,0.2,0.3667
+dagger,Piercing,0,15,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,2,0.5,0.3333,22,1,0.05,0.0315
+dagger,Piercing,0,16,shared_ladder,bows_and_slings,none,0,1d6+2,3,5.5,1.0,12,1,0.5,2.8375
+dagger,Piercing,0,16,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+dagger,Piercing,0,16,shared_ladder,bows_and_slings,chainmail,3,1d6+2,3,2.5,0.8333,18,1,0.2,0.535
+dagger,Piercing,0,16,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,3,1.0,0.5,22,1,0.05,0.0576
+dagger,Piercing,0,17,shared_ladder,bows_and_slings,none,0,1d6+2,3,5.5,1.0,12,1,0.5,2.8375
+dagger,Piercing,0,17,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+dagger,Piercing,0,17,shared_ladder,bows_and_slings,chainmail,3,1d6+2,3,2.5,0.8333,18,1,0.2,0.535
+dagger,Piercing,0,17,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,3,1.0,0.5,22,1,0.05,0.0576
+dagger,Piercing,0,18,shared_ladder,bows_and_slings,none,0,1d6+3,4,6.5,1.0,12,1,0.5,3.3375
+dagger,Piercing,0,18,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+dagger,Piercing,0,18,shared_ladder,bows_and_slings,chainmail,3,1d6+3,4,3.5,1.0,18,1,0.2,0.735
+dagger,Piercing,0,18,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,4,1.6667,0.6667,22,1,0.05,0.0917
+dagger,Piercing,0,19,shared_ladder,bows_and_slings,none,0,1d6+3,4,6.5,1.0,12,1,0.5,3.3375
+dagger,Piercing,0,19,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+dagger,Piercing,0,19,shared_ladder,bows_and_slings,chainmail,3,1d6+3,4,3.5,1.0,18,1,0.2,0.735
+dagger,Piercing,0,19,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,4,1.6667,0.6667,22,1,0.05,0.0917
+dagger,Piercing,0,24,shared_ladder,bows_and_slings,none,0,1d6+6,7,9.5,1.0,12,1,0.5,4.8375
+dagger,Piercing,0,24,shared_ladder,bows_and_slings,leather_armor,2,1d6+6,7,7.5,1.0,14,1,0.4,3.07
+dagger,Piercing,0,24,shared_ladder,bows_and_slings,chainmail,3,1d6+6,7,6.5,1.0,18,1,0.2,1.335
+dagger,Piercing,0,24,shared_ladder,bows_and_slings,plate_armor,5,1d6+6,7,4.5,1.0,22,1,0.05,0.2338
+dagger,Piercing,0,30,shared_ladder,bows_and_slings,none,0,1d6+9,10,12.5,1.0,12,1,0.5,6.3375
+dagger,Piercing,0,30,shared_ladder,bows_and_slings,leather_armor,2,1d6+9,10,10.5,1.0,14,1,0.4,4.27
+dagger,Piercing,0,30,shared_ladder,bows_and_slings,chainmail,3,1d6+9,10,9.5,1.0,18,1,0.2,1.935
+dagger,Piercing,0,30,shared_ladder,bows_and_slings,plate_armor,5,1d6+9,10,7.5,1.0,22,1,0.05,0.3838
+shortsword,Striking,11,3,shared_ladder,bows_and_slings,none,0,2d6-4,-3,3.1111,0.8333,14,-7,0.05,0.1728
+shortsword,Striking,11,3,shared_ladder,bows_and_slings,leather_armor,2,2d6-4,-3,1.5556,0.5833,14,-7,0.05,0.0939
+shortsword,Striking,11,3,shared_ladder,bows_and_slings,chainmail,3,2d6-4,-3,0.9722,0.4167,16,-7,0.05,0.0637
+shortsword,Striking,11,3,shared_ladder,bows_and_slings,plate_armor,5,2d6-4,-3,0.2778,0.1667,18,-7,0.05,0.0259
+shortsword,Striking,11,5,shared_ladder,bows_and_slings,none,0,2d6-3,-2,4.0278,0.9167,14,-5,0.1,0.4376
+shortsword,Striking,11,5,shared_ladder,bows_and_slings,leather_armor,2,2d6-3,-2,2.2778,0.7222,14,-5,0.1,0.2614
+shortsword,Striking,11,5,shared_ladder,bows_and_slings,chainmail,3,2d6-3,-2,1.5556,0.5833,16,-5,0.05,0.0939
+shortsword,Striking,11,5,shared_ladder,bows_and_slings,plate_armor,5,2d6-3,-2,0.5556,0.2778,18,-5,0.05,0.0415
+shortsword,Striking,11,8,shared_ladder,bows_and_slings,none,0,2d6-1,0,6.0,1.0,14,-2,0.25,1.5875
+shortsword,Striking,11,8,shared_ladder,bows_and_slings,leather_armor,2,2d6-1,0,4.0278,0.9167,14,-2,0.25,1.0941
+shortsword,Striking,11,8,shared_ladder,bows_and_slings,chainmail,3,2d6-1,0,3.1111,0.8333,16,-2,0.15,0.5183
+shortsword,Striking,11,8,shared_ladder,bows_and_slings,plate_armor,5,2d6-1,0,1.5556,0.5833,18,-2,0.05,0.0939
+shortsword,Striking,11,10,shared_ladder,bows_and_slings,none,0,2d6-1,0,6.0,1.0,14,0,0.35,2.2225
+shortsword,Striking,11,10,shared_ladder,bows_and_slings,leather_armor,2,2d6-1,0,4.0278,0.9167,14,0,0.35,1.5317
+shortsword,Striking,11,10,shared_ladder,bows_and_slings,chainmail,3,2d6-1,0,3.1111,0.8333,16,0,0.25,0.8639
+shortsword,Striking,11,10,shared_ladder,bows_and_slings,plate_armor,5,2d6-1,0,1.5556,0.5833,18,0,0.15,0.2817
+shortsword,Striking,11,12,shared_ladder,bows_and_slings,none,0,2d6,1,7.0,1.0,14,1,0.4,2.94
+shortsword,Striking,11,12,shared_ladder,bows_and_slings,leather_armor,2,2d6,1,5.0,0.9722,14,1,0.4,2.14
+shortsword,Striking,11,12,shared_ladder,bows_and_slings,chainmail,3,2d6,1,4.0278,0.9167,16,1,0.3,1.3129
+shortsword,Striking,11,12,shared_ladder,bows_and_slings,plate_armor,5,2d6,1,2.2778,0.7222,18,1,0.2,0.5228
+shortsword,Striking,11,13,shared_ladder,bows_and_slings,none,0,2d6,1,7.0,1.0,14,1,0.4,2.94
+shortsword,Striking,11,13,shared_ladder,bows_and_slings,leather_armor,2,2d6,1,5.0,0.9722,14,1,0.4,2.14
+shortsword,Striking,11,13,shared_ladder,bows_and_slings,chainmail,3,2d6,1,4.0278,0.9167,16,1,0.3,1.3129
+shortsword,Striking,11,13,shared_ladder,bows_and_slings,plate_armor,5,2d6,1,2.2778,0.7222,18,1,0.2,0.5228
+shortsword,Striking,11,14,shared_ladder,bows_and_slings,none,0,2d6+1,2,8.0,1.0,14,1,0.4,3.34
+shortsword,Striking,11,14,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,2,6.0,1.0,14,1,0.4,2.54
+shortsword,Striking,11,14,shared_ladder,bows_and_slings,chainmail,3,2d6+1,2,5.0,0.9722,16,1,0.3,1.605
+shortsword,Striking,11,14,shared_ladder,bows_and_slings,plate_armor,5,2d6+1,2,3.1111,0.8333,18,1,0.2,0.6911
+shortsword,Striking,11,15,shared_ladder,bows_and_slings,none,0,2d6+1,2,8.0,1.0,14,1,0.4,3.34
+shortsword,Striking,11,15,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,2,6.0,1.0,14,1,0.4,2.54
+shortsword,Striking,11,15,shared_ladder,bows_and_slings,chainmail,3,2d6+1,2,5.0,0.9722,16,1,0.3,1.605
+shortsword,Striking,11,15,shared_ladder,bows_and_slings,plate_armor,5,2d6+1,2,3.1111,0.8333,18,1,0.2,0.6911
+shortsword,Striking,11,16,shared_ladder,bows_and_slings,none,0,2d6+2,3,9.0,1.0,14,1,0.4,3.74
+shortsword,Striking,11,16,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,3,7.0,1.0,14,1,0.4,2.94
+shortsword,Striking,11,16,shared_ladder,bows_and_slings,chainmail,3,2d6+2,3,6.0,1.0,16,1,0.3,1.905
+shortsword,Striking,11,16,shared_ladder,bows_and_slings,plate_armor,5,2d6+2,3,4.0278,0.9167,18,1,0.2,0.8753
+shortsword,Striking,11,17,shared_ladder,bows_and_slings,none,0,2d6+2,3,9.0,1.0,14,1,0.4,3.74
+shortsword,Striking,11,17,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,3,7.0,1.0,14,1,0.4,2.94
+shortsword,Striking,11,17,shared_ladder,bows_and_slings,chainmail,3,2d6+2,3,6.0,1.0,16,1,0.3,1.905
+shortsword,Striking,11,17,shared_ladder,bows_and_slings,plate_armor,5,2d6+2,3,4.0278,0.9167,18,1,0.2,0.8753
+shortsword,Striking,11,18,shared_ladder,bows_and_slings,none,0,2d6+3,4,10.0,1.0,14,1,0.4,4.14
+shortsword,Striking,11,18,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,4,8.0,1.0,14,1,0.4,3.34
+shortsword,Striking,11,18,shared_ladder,bows_and_slings,chainmail,3,2d6+3,4,7.0,1.0,16,1,0.3,2.205
+shortsword,Striking,11,18,shared_ladder,bows_and_slings,plate_armor,5,2d6+3,4,5.0,0.9722,18,1,0.2,1.07
+shortsword,Striking,11,19,shared_ladder,bows_and_slings,none,0,2d6+3,4,10.0,1.0,14,1,0.4,4.14
+shortsword,Striking,11,19,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,4,8.0,1.0,14,1,0.4,3.34
+shortsword,Striking,11,19,shared_ladder,bows_and_slings,chainmail,3,2d6+3,4,7.0,1.0,16,1,0.3,2.205
+shortsword,Striking,11,19,shared_ladder,bows_and_slings,plate_armor,5,2d6+3,4,5.0,0.9722,18,1,0.2,1.07
+shortsword,Striking,11,24,shared_ladder,bows_and_slings,none,0,2d6+6,7,13.0,1.0,14,1,0.4,5.34
+shortsword,Striking,11,24,shared_ladder,bows_and_slings,leather_armor,2,2d6+6,7,11.0,1.0,14,1,0.4,4.54
+shortsword,Striking,11,24,shared_ladder,bows_and_slings,chainmail,3,2d6+6,7,10.0,1.0,16,1,0.3,3.105
+shortsword,Striking,11,24,shared_ladder,bows_and_slings,plate_armor,5,2d6+6,7,8.0,1.0,18,1,0.2,1.67
+shortsword,Striking,11,30,shared_ladder,bows_and_slings,none,0,2d6+9,10,16.0,1.0,14,1,0.4,6.54
+shortsword,Striking,11,30,shared_ladder,bows_and_slings,leather_armor,2,2d6+9,10,14.0,1.0,14,1,0.4,5.74
+shortsword,Striking,11,30,shared_ladder,bows_and_slings,chainmail,3,2d6+9,10,13.0,1.0,16,1,0.3,4.005
+shortsword,Striking,11,30,shared_ladder,bows_and_slings,plate_armor,5,2d6+9,10,11.0,1.0,18,1,0.2,2.27
+broadsword,Striking,12,3,shared_ladder,bows_and_slings,none,0,2d6-3,-3,4.0278,0.9167,14,-8,0.05,0.2188
+broadsword,Striking,12,3,shared_ladder,bows_and_slings,leather_armor,2,2d6-3,-3,2.2778,0.7222,14,-8,0.05,0.1307
+broadsword,Striking,12,3,shared_ladder,bows_and_slings,chainmail,3,2d6-3,-3,1.5556,0.5833,16,-8,0.05,0.0939
+broadsword,Striking,12,3,shared_ladder,bows_and_slings,plate_armor,5,2d6-3,-3,0.5556,0.2778,18,-8,0.05,0.0415
+broadsword,Striking,12,5,shared_ladder,bows_and_slings,none,0,2d6-2,-2,5.0,0.9722,14,-6,0.05,0.2675
+broadsword,Striking,12,5,shared_ladder,bows_and_slings,leather_armor,2,2d6-2,-2,3.1111,0.8333,14,-6,0.05,0.1728
+broadsword,Striking,12,5,shared_ladder,bows_and_slings,chainmail,3,2d6-2,-2,2.2778,0.7222,16,-6,0.05,0.1307
+broadsword,Striking,12,5,shared_ladder,bows_and_slings,plate_armor,5,2d6-2,-2,0.9722,0.4167,18,-6,0.05,0.0637
+broadsword,Striking,12,8,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-3,0.2,1.47
+broadsword,Striking,12,8,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-3,0.2,1.07
+broadsword,Striking,12,8,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,16,-3,0.1,0.4376
+broadsword,Striking,12,8,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,18,-3,0.05,0.1307
+broadsword,Striking,12,10,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-1,0.3,2.205
+broadsword,Striking,12,10,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-1,0.3,1.605
+broadsword,Striking,12,10,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,16,-1,0.2,0.8753
+broadsword,Striking,12,10,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,18,-1,0.1,0.2614
+broadsword,Striking,12,12,shared_ladder,bows_and_slings,none,0,2d6+1,1,8.0,1.0,14,1,0.4,3.34
+broadsword,Striking,12,12,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,1,6.0,1.0,14,1,0.4,2.54
+broadsword,Striking,12,12,shared_ladder,bows_and_slings,chainmail,3,2d6+1,1,5.0,0.9722,16,1,0.3,1.605
+broadsword,Striking,12,12,shared_ladder,bows_and_slings,plate_armor,5,2d6+1,1,3.1111,0.8333,18,1,0.2,0.6911
+broadsword,Striking,12,13,shared_ladder,bows_and_slings,none,0,2d6+1,1,8.0,1.0,14,1,0.4,3.34
+broadsword,Striking,12,13,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,1,6.0,1.0,14,1,0.4,2.54
+broadsword,Striking,12,13,shared_ladder,bows_and_slings,chainmail,3,2d6+1,1,5.0,0.9722,16,1,0.3,1.605
+broadsword,Striking,12,13,shared_ladder,bows_and_slings,plate_armor,5,2d6+1,1,3.1111,0.8333,18,1,0.2,0.6911
+broadsword,Striking,12,14,shared_ladder,bows_and_slings,none,0,2d6+2,2,9.0,1.0,14,1,0.4,3.74
+broadsword,Striking,12,14,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+broadsword,Striking,12,14,shared_ladder,bows_and_slings,chainmail,3,2d6+2,2,6.0,1.0,16,1,0.3,1.905
+broadsword,Striking,12,14,shared_ladder,bows_and_slings,plate_armor,5,2d6+2,2,4.0278,0.9167,18,1,0.2,0.8753
+broadsword,Striking,12,15,shared_ladder,bows_and_slings,none,0,2d6+2,2,9.0,1.0,14,1,0.4,3.74
+broadsword,Striking,12,15,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+broadsword,Striking,12,15,shared_ladder,bows_and_slings,chainmail,3,2d6+2,2,6.0,1.0,16,1,0.3,1.905
+broadsword,Striking,12,15,shared_ladder,bows_and_slings,plate_armor,5,2d6+2,2,4.0278,0.9167,18,1,0.2,0.8753
+broadsword,Striking,12,16,shared_ladder,bows_and_slings,none,0,2d6+3,3,10.0,1.0,14,1,0.4,4.14
+broadsword,Striking,12,16,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+broadsword,Striking,12,16,shared_ladder,bows_and_slings,chainmail,3,2d6+3,3,7.0,1.0,16,1,0.3,2.205
+broadsword,Striking,12,16,shared_ladder,bows_and_slings,plate_armor,5,2d6+3,3,5.0,0.9722,18,1,0.2,1.07
+broadsword,Striking,12,17,shared_ladder,bows_and_slings,none,0,2d6+3,3,10.0,1.0,14,1,0.4,4.14
+broadsword,Striking,12,17,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+broadsword,Striking,12,17,shared_ladder,bows_and_slings,chainmail,3,2d6+3,3,7.0,1.0,16,1,0.3,2.205
+broadsword,Striking,12,17,shared_ladder,bows_and_slings,plate_armor,5,2d6+3,3,5.0,0.9722,18,1,0.2,1.07
+broadsword,Striking,12,18,shared_ladder,bows_and_slings,none,0,2d6+4,4,11.0,1.0,14,1,0.4,4.54
+broadsword,Striking,12,18,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+broadsword,Striking,12,18,shared_ladder,bows_and_slings,chainmail,3,2d6+4,4,8.0,1.0,16,1,0.3,2.505
+broadsword,Striking,12,18,shared_ladder,bows_and_slings,plate_armor,5,2d6+4,4,6.0,1.0,18,1,0.2,1.27
+broadsword,Striking,12,19,shared_ladder,bows_and_slings,none,0,2d6+4,4,11.0,1.0,14,1,0.4,4.54
+broadsword,Striking,12,19,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+broadsword,Striking,12,19,shared_ladder,bows_and_slings,chainmail,3,2d6+4,4,8.0,1.0,16,1,0.3,2.505
+broadsword,Striking,12,19,shared_ladder,bows_and_slings,plate_armor,5,2d6+4,4,6.0,1.0,18,1,0.2,1.27
+broadsword,Striking,12,24,shared_ladder,bows_and_slings,none,0,2d6+7,7,14.0,1.0,14,1,0.4,5.74
+broadsword,Striking,12,24,shared_ladder,bows_and_slings,leather_armor,2,2d6+7,7,12.0,1.0,14,1,0.4,4.94
+broadsword,Striking,12,24,shared_ladder,bows_and_slings,chainmail,3,2d6+7,7,11.0,1.0,16,1,0.3,3.405
+broadsword,Striking,12,24,shared_ladder,bows_and_slings,plate_armor,5,2d6+7,7,9.0,1.0,18,1,0.2,1.87
+broadsword,Striking,12,30,shared_ladder,bows_and_slings,none,0,2d6+10,10,17.0,1.0,14,1,0.4,6.94
+broadsword,Striking,12,30,shared_ladder,bows_and_slings,leather_armor,2,2d6+10,10,15.0,1.0,14,1,0.4,6.14
+broadsword,Striking,12,30,shared_ladder,bows_and_slings,chainmail,3,2d6+10,10,14.0,1.0,16,1,0.3,4.305
+broadsword,Striking,12,30,shared_ladder,bows_and_slings,plate_armor,5,2d6+10,10,12.0,1.0,18,1,0.2,2.47
+great_sword,Heavy Striking,16,3,shared_ladder,bows_and_slings,none,0,3d6-2,-3,8.5,1.0,15,-12,0.05,0.4513
+great_sword,Heavy Striking,16,3,shared_ladder,bows_and_slings,leather_armor,2,3d6-2,-3,6.5046,0.9815,14,-12,0.05,0.3515
+great_sword,Heavy Striking,16,3,shared_ladder,bows_and_slings,chainmail,3,3d6-2,-3,5.5231,0.9537,15,-12,0.05,0.3023
+great_sword,Heavy Striking,16,3,shared_ladder,bows_and_slings,plate_armor,2,3d6-2,-3,6.5046,0.9815,16,-12,0.05,0.3515
+great_sword,Heavy Striking,16,5,shared_ladder,bows_and_slings,none,0,3d6-1,-2,9.5,1.0,15,-10,0.05,0.5013
+great_sword,Heavy Striking,16,5,shared_ladder,bows_and_slings,leather_armor,2,3d6-1,-2,7.5,0.9954,14,-10,0.05,0.4013
+great_sword,Heavy Striking,16,5,shared_ladder,bows_and_slings,chainmail,3,3d6-1,-2,6.5046,0.9815,15,-10,0.05,0.3515
+great_sword,Heavy Striking,16,5,shared_ladder,bows_and_slings,plate_armor,2,3d6-1,-2,7.5,0.9954,16,-10,0.05,0.4013
+great_sword,Heavy Striking,16,8,shared_ladder,bows_and_slings,none,0,3d6+1,0,11.5,1.0,15,-7,0.05,0.6013
+great_sword,Heavy Striking,16,8,shared_ladder,bows_and_slings,leather_armor,2,3d6+1,0,9.5,1.0,14,-7,0.05,0.5013
+great_sword,Heavy Striking,16,8,shared_ladder,bows_and_slings,chainmail,3,3d6+1,0,8.5,1.0,15,-7,0.05,0.4513
+great_sword,Heavy Striking,16,8,shared_ladder,bows_and_slings,plate_armor,2,3d6+1,0,9.5,1.0,16,-7,0.05,0.5013
+great_sword,Heavy Striking,16,10,shared_ladder,bows_and_slings,none,0,3d6+1,0,11.5,1.0,15,-5,0.05,0.6013
+great_sword,Heavy Striking,16,10,shared_ladder,bows_and_slings,leather_armor,2,3d6+1,0,9.5,1.0,14,-5,0.1,1.0025
+great_sword,Heavy Striking,16,10,shared_ladder,bows_and_slings,chainmail,3,3d6+1,0,8.5,1.0,15,-5,0.05,0.4513
+great_sword,Heavy Striking,16,10,shared_ladder,bows_and_slings,plate_armor,2,3d6+1,0,9.5,1.0,16,-5,0.05,0.5013
+great_sword,Heavy Striking,16,12,shared_ladder,bows_and_slings,none,0,3d6+2,1,12.5,1.0,15,-3,0.15,1.9537
+great_sword,Heavy Striking,16,12,shared_ladder,bows_and_slings,leather_armor,2,3d6+2,1,10.5,1.0,14,-3,0.2,2.205
+great_sword,Heavy Striking,16,12,shared_ladder,bows_and_slings,chainmail,3,3d6+2,1,9.5,1.0,15,-3,0.15,1.5037
+great_sword,Heavy Striking,16,12,shared_ladder,bows_and_slings,plate_armor,2,3d6+2,1,10.5,1.0,16,-3,0.1,1.1025
+great_sword,Heavy Striking,16,13,shared_ladder,bows_and_slings,none,0,3d6+2,1,12.5,1.0,15,-2,0.2,2.605
+great_sword,Heavy Striking,16,13,shared_ladder,bows_and_slings,leather_armor,2,3d6+2,1,10.5,1.0,14,-2,0.25,2.7563
+great_sword,Heavy Striking,16,13,shared_ladder,bows_and_slings,chainmail,3,3d6+2,1,9.5,1.0,15,-2,0.2,2.005
+great_sword,Heavy Striking,16,13,shared_ladder,bows_and_slings,plate_armor,2,3d6+2,1,10.5,1.0,16,-2,0.15,1.6538
+great_sword,Heavy Striking,16,14,shared_ladder,bows_and_slings,none,0,3d6+3,2,13.5,1.0,15,-1,0.25,3.5063
+great_sword,Heavy Striking,16,14,shared_ladder,bows_and_slings,leather_armor,2,3d6+3,2,11.5,1.0,14,-1,0.3,3.6075
+great_sword,Heavy Striking,16,14,shared_ladder,bows_and_slings,chainmail,3,3d6+3,2,10.5,1.0,15,-1,0.25,2.7563
+great_sword,Heavy Striking,16,14,shared_ladder,bows_and_slings,plate_armor,2,3d6+3,2,11.5,1.0,16,-1,0.2,2.405
+great_sword,Heavy Striking,16,15,shared_ladder,bows_and_slings,none,0,3d6+3,2,13.5,1.0,15,0,0.3,4.2075
+great_sword,Heavy Striking,16,15,shared_ladder,bows_and_slings,leather_armor,2,3d6+3,2,11.5,1.0,14,0,0.35,4.2088
+great_sword,Heavy Striking,16,15,shared_ladder,bows_and_slings,chainmail,3,3d6+3,2,10.5,1.0,15,0,0.3,3.3075
+great_sword,Heavy Striking,16,15,shared_ladder,bows_and_slings,plate_armor,2,3d6+3,2,11.5,1.0,16,0,0.25,3.0063
+great_sword,Heavy Striking,16,16,shared_ladder,bows_and_slings,none,0,3d6+4,3,14.5,1.0,15,1,0.35,5.2588
+great_sword,Heavy Striking,16,16,shared_ladder,bows_and_slings,leather_armor,2,3d6+4,3,12.5,1.0,14,1,0.4,5.21
+great_sword,Heavy Striking,16,16,shared_ladder,bows_and_slings,chainmail,3,3d6+4,3,11.5,1.0,15,1,0.35,4.2088
+great_sword,Heavy Striking,16,16,shared_ladder,bows_and_slings,plate_armor,2,3d6+4,3,12.5,1.0,16,1,0.3,3.9075
+great_sword,Heavy Striking,16,17,shared_ladder,bows_and_slings,none,0,3d6+4,3,14.5,1.0,15,1,0.35,5.2588
+great_sword,Heavy Striking,16,17,shared_ladder,bows_and_slings,leather_armor,2,3d6+4,3,12.5,1.0,14,1,0.4,5.21
+great_sword,Heavy Striking,16,17,shared_ladder,bows_and_slings,chainmail,3,3d6+4,3,11.5,1.0,15,1,0.35,4.2088
+great_sword,Heavy Striking,16,17,shared_ladder,bows_and_slings,plate_armor,2,3d6+4,3,12.5,1.0,16,1,0.3,3.9075
+great_sword,Heavy Striking,16,18,shared_ladder,bows_and_slings,none,0,3d6+5,4,15.5,1.0,15,1,0.35,5.6087
+great_sword,Heavy Striking,16,18,shared_ladder,bows_and_slings,leather_armor,2,3d6+5,4,13.5,1.0,14,1,0.4,5.61
+great_sword,Heavy Striking,16,18,shared_ladder,bows_and_slings,chainmail,3,3d6+5,4,12.5,1.0,15,1,0.35,4.5587
+great_sword,Heavy Striking,16,18,shared_ladder,bows_and_slings,plate_armor,2,3d6+5,4,13.5,1.0,16,1,0.3,4.2075
+great_sword,Heavy Striking,16,19,shared_ladder,bows_and_slings,none,0,3d6+5,4,15.5,1.0,15,1,0.35,5.6087
+great_sword,Heavy Striking,16,19,shared_ladder,bows_and_slings,leather_armor,2,3d6+5,4,13.5,1.0,14,1,0.4,5.61
+great_sword,Heavy Striking,16,19,shared_ladder,bows_and_slings,chainmail,3,3d6+5,4,12.5,1.0,15,1,0.35,4.5587
+great_sword,Heavy Striking,16,19,shared_ladder,bows_and_slings,plate_armor,2,3d6+5,4,13.5,1.0,16,1,0.3,4.2075
+great_sword,Heavy Striking,16,24,shared_ladder,bows_and_slings,none,0,3d6+8,7,18.5,1.0,15,1,0.35,6.6587
+great_sword,Heavy Striking,16,24,shared_ladder,bows_and_slings,leather_armor,2,3d6+8,7,16.5,1.0,14,1,0.4,6.81
+great_sword,Heavy Striking,16,24,shared_ladder,bows_and_slings,chainmail,3,3d6+8,7,15.5,1.0,15,1,0.35,5.6087
+great_sword,Heavy Striking,16,24,shared_ladder,bows_and_slings,plate_armor,2,3d6+8,7,16.5,1.0,16,1,0.3,5.1075
+great_sword,Heavy Striking,16,30,shared_ladder,bows_and_slings,none,0,3d6+11,10,21.5,1.0,15,1,0.35,7.7087
+great_sword,Heavy Striking,16,30,shared_ladder,bows_and_slings,leather_armor,2,3d6+11,10,19.5,1.0,14,1,0.4,8.01
+great_sword,Heavy Striking,16,30,shared_ladder,bows_and_slings,chainmail,3,3d6+11,10,18.5,1.0,15,1,0.35,6.6587
+great_sword,Heavy Striking,16,30,shared_ladder,bows_and_slings,plate_armor,2,3d6+11,10,19.5,1.0,16,1,0.3,6.0075
+battle_axe,Heavy Striking,15,3,shared_ladder,bows_and_slings,none,0,3d6-3,-3,7.5,0.9954,15,-11,0.05,0.4013
+battle_axe,Heavy Striking,15,3,shared_ladder,bows_and_slings,leather_armor,2,3d6-3,-3,5.5231,0.9537,14,-11,0.05,0.3023
+battle_axe,Heavy Striking,15,3,shared_ladder,bows_and_slings,chainmail,3,3d6-3,-3,4.5694,0.9074,15,-11,0.05,0.2545
+battle_axe,Heavy Striking,15,3,shared_ladder,bows_and_slings,plate_armor,2,3d6-3,-3,5.5231,0.9537,16,-11,0.05,0.3023
+battle_axe,Heavy Striking,15,5,shared_ladder,bows_and_slings,none,0,3d6-2,-2,8.5,1.0,15,-9,0.05,0.4513
+battle_axe,Heavy Striking,15,5,shared_ladder,bows_and_slings,leather_armor,2,3d6-2,-2,6.5046,0.9815,14,-9,0.05,0.3515
+battle_axe,Heavy Striking,15,5,shared_ladder,bows_and_slings,chainmail,3,3d6-2,-2,5.5231,0.9537,15,-9,0.05,0.3023
+battle_axe,Heavy Striking,15,5,shared_ladder,bows_and_slings,plate_armor,2,3d6-2,-2,6.5046,0.9815,16,-9,0.05,0.3515
+battle_axe,Heavy Striking,15,8,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,15,-6,0.05,0.5513
+battle_axe,Heavy Striking,15,8,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-6,0.05,0.4513
+battle_axe,Heavy Striking,15,8,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-6,0.05,0.4013
+battle_axe,Heavy Striking,15,8,shared_ladder,bows_and_slings,plate_armor,2,3d6,0,8.5,1.0,16,-6,0.05,0.4513
+battle_axe,Heavy Striking,15,10,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,15,-4,0.1,1.1025
+battle_axe,Heavy Striking,15,10,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-4,0.15,1.3538
+battle_axe,Heavy Striking,15,10,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-4,0.1,0.8025
+battle_axe,Heavy Striking,15,10,shared_ladder,bows_and_slings,plate_armor,2,3d6,0,8.5,1.0,16,-4,0.05,0.4513
+battle_axe,Heavy Striking,15,12,shared_ladder,bows_and_slings,none,0,3d6+1,1,11.5,1.0,15,-2,0.2,2.405
+battle_axe,Heavy Striking,15,12,shared_ladder,bows_and_slings,leather_armor,2,3d6+1,1,9.5,1.0,14,-2,0.25,2.5063
+battle_axe,Heavy Striking,15,12,shared_ladder,bows_and_slings,chainmail,3,3d6+1,1,8.5,1.0,15,-2,0.2,1.805
+battle_axe,Heavy Striking,15,12,shared_ladder,bows_and_slings,plate_armor,2,3d6+1,1,9.5,1.0,16,-2,0.15,1.5037
+battle_axe,Heavy Striking,15,13,shared_ladder,bows_and_slings,none,0,3d6+1,1,11.5,1.0,15,-1,0.25,3.0063
+battle_axe,Heavy Striking,15,13,shared_ladder,bows_and_slings,leather_armor,2,3d6+1,1,9.5,1.0,14,-1,0.3,3.0075
+battle_axe,Heavy Striking,15,13,shared_ladder,bows_and_slings,chainmail,3,3d6+1,1,8.5,1.0,15,-1,0.25,2.2563
+battle_axe,Heavy Striking,15,13,shared_ladder,bows_and_slings,plate_armor,2,3d6+1,1,9.5,1.0,16,-1,0.2,2.005
+battle_axe,Heavy Striking,15,14,shared_ladder,bows_and_slings,none,0,3d6+2,2,12.5,1.0,15,0,0.3,3.9075
+battle_axe,Heavy Striking,15,14,shared_ladder,bows_and_slings,leather_armor,2,3d6+2,2,10.5,1.0,14,0,0.35,3.8587
+battle_axe,Heavy Striking,15,14,shared_ladder,bows_and_slings,chainmail,3,3d6+2,2,9.5,1.0,15,0,0.3,3.0075
+battle_axe,Heavy Striking,15,14,shared_ladder,bows_and_slings,plate_armor,2,3d6+2,2,10.5,1.0,16,0,0.25,2.7563
+battle_axe,Heavy Striking,15,15,shared_ladder,bows_and_slings,none,0,3d6+2,2,12.5,1.0,15,1,0.35,4.5587
+battle_axe,Heavy Striking,15,15,shared_ladder,bows_and_slings,leather_armor,2,3d6+2,2,10.5,1.0,14,1,0.4,4.41
+battle_axe,Heavy Striking,15,15,shared_ladder,bows_and_slings,chainmail,3,3d6+2,2,9.5,1.0,15,1,0.35,3.5088
+battle_axe,Heavy Striking,15,15,shared_ladder,bows_and_slings,plate_armor,2,3d6+2,2,10.5,1.0,16,1,0.3,3.3075
+battle_axe,Heavy Striking,15,16,shared_ladder,bows_and_slings,none,0,3d6+3,3,13.5,1.0,15,1,0.35,4.9087
+battle_axe,Heavy Striking,15,16,shared_ladder,bows_and_slings,leather_armor,2,3d6+3,3,11.5,1.0,14,1,0.4,4.81
+battle_axe,Heavy Striking,15,16,shared_ladder,bows_and_slings,chainmail,3,3d6+3,3,10.5,1.0,15,1,0.35,3.8587
+battle_axe,Heavy Striking,15,16,shared_ladder,bows_and_slings,plate_armor,2,3d6+3,3,11.5,1.0,16,1,0.3,3.6075
+battle_axe,Heavy Striking,15,17,shared_ladder,bows_and_slings,none,0,3d6+3,3,13.5,1.0,15,1,0.35,4.9087
+battle_axe,Heavy Striking,15,17,shared_ladder,bows_and_slings,leather_armor,2,3d6+3,3,11.5,1.0,14,1,0.4,4.81
+battle_axe,Heavy Striking,15,17,shared_ladder,bows_and_slings,chainmail,3,3d6+3,3,10.5,1.0,15,1,0.35,3.8587
+battle_axe,Heavy Striking,15,17,shared_ladder,bows_and_slings,plate_armor,2,3d6+3,3,11.5,1.0,16,1,0.3,3.6075
+battle_axe,Heavy Striking,15,18,shared_ladder,bows_and_slings,none,0,3d6+4,4,14.5,1.0,15,1,0.35,5.2588
+battle_axe,Heavy Striking,15,18,shared_ladder,bows_and_slings,leather_armor,2,3d6+4,4,12.5,1.0,14,1,0.4,5.21
+battle_axe,Heavy Striking,15,18,shared_ladder,bows_and_slings,chainmail,3,3d6+4,4,11.5,1.0,15,1,0.35,4.2088
+battle_axe,Heavy Striking,15,18,shared_ladder,bows_and_slings,plate_armor,2,3d6+4,4,12.5,1.0,16,1,0.3,3.9075
+battle_axe,Heavy Striking,15,19,shared_ladder,bows_and_slings,none,0,3d6+4,4,14.5,1.0,15,1,0.35,5.2588
+battle_axe,Heavy Striking,15,19,shared_ladder,bows_and_slings,leather_armor,2,3d6+4,4,12.5,1.0,14,1,0.4,5.21
+battle_axe,Heavy Striking,15,19,shared_ladder,bows_and_slings,chainmail,3,3d6+4,4,11.5,1.0,15,1,0.35,4.2088
+battle_axe,Heavy Striking,15,19,shared_ladder,bows_and_slings,plate_armor,2,3d6+4,4,12.5,1.0,16,1,0.3,3.9075
+battle_axe,Heavy Striking,15,24,shared_ladder,bows_and_slings,none,0,3d6+7,7,17.5,1.0,15,1,0.35,6.3087
+battle_axe,Heavy Striking,15,24,shared_ladder,bows_and_slings,leather_armor,2,3d6+7,7,15.5,1.0,14,1,0.4,6.41
+battle_axe,Heavy Striking,15,24,shared_ladder,bows_and_slings,chainmail,3,3d6+7,7,14.5,1.0,15,1,0.35,5.2588
+battle_axe,Heavy Striking,15,24,shared_ladder,bows_and_slings,plate_armor,2,3d6+7,7,15.5,1.0,16,1,0.3,4.8075
+battle_axe,Heavy Striking,15,30,shared_ladder,bows_and_slings,none,0,3d6+10,10,20.5,1.0,15,1,0.35,7.3587
+battle_axe,Heavy Striking,15,30,shared_ladder,bows_and_slings,leather_armor,2,3d6+10,10,18.5,1.0,14,1,0.4,7.61
+battle_axe,Heavy Striking,15,30,shared_ladder,bows_and_slings,chainmail,3,3d6+10,10,17.5,1.0,15,1,0.35,6.3087
+battle_axe,Heavy Striking,15,30,shared_ladder,bows_and_slings,plate_armor,2,3d6+10,10,18.5,1.0,16,1,0.3,5.7075
+halberd,Heavy Thrusting,13,3,shared_ladder,bows_and_slings,none,0,2d6-3,-3,4.0278,0.9167,15,-9,0.05,0.2188
+halberd,Heavy Thrusting,13,3,shared_ladder,bows_and_slings,leather_armor,2,2d6-3,-3,2.2778,0.7222,14,-9,0.05,0.1307
+halberd,Heavy Thrusting,13,3,shared_ladder,bows_and_slings,chainmail,3,2d6-3,-3,1.5556,0.5833,15,-9,0.05,0.0939
+halberd,Heavy Thrusting,13,3,shared_ladder,bows_and_slings,plate_armor,2,2d6-3,-3,2.2778,0.7222,15,-9,0.05,0.1307
+halberd,Heavy Thrusting,13,5,shared_ladder,bows_and_slings,none,0,2d6-2,-2,5.0,0.9722,15,-7,0.05,0.2675
+halberd,Heavy Thrusting,13,5,shared_ladder,bows_and_slings,leather_armor,2,2d6-2,-2,3.1111,0.8333,14,-7,0.05,0.1728
+halberd,Heavy Thrusting,13,5,shared_ladder,bows_and_slings,chainmail,3,2d6-2,-2,2.2778,0.7222,15,-7,0.05,0.1307
+halberd,Heavy Thrusting,13,5,shared_ladder,bows_and_slings,plate_armor,2,2d6-2,-2,3.1111,0.8333,15,-7,0.05,0.1728
+halberd,Heavy Thrusting,13,8,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,15,-4,0.1,0.735
+halberd,Heavy Thrusting,13,8,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-4,0.15,0.8025
+halberd,Heavy Thrusting,13,8,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-4,0.1,0.4376
+halberd,Heavy Thrusting,13,8,shared_ladder,bows_and_slings,plate_armor,2,2d6,0,5.0,0.9722,15,-4,0.1,0.535
+halberd,Heavy Thrusting,13,10,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,15,-2,0.2,1.47
+halberd,Heavy Thrusting,13,10,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-2,0.25,1.3375
+halberd,Heavy Thrusting,13,10,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-2,0.2,0.8753
+halberd,Heavy Thrusting,13,10,shared_ladder,bows_and_slings,plate_armor,2,2d6,0,5.0,0.9722,15,-2,0.2,1.07
+halberd,Heavy Thrusting,13,12,shared_ladder,bows_and_slings,none,0,2d6+1,1,8.0,1.0,15,0,0.3,2.505
+halberd,Heavy Thrusting,13,12,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,1,6.0,1.0,14,0,0.35,2.2225
+halberd,Heavy Thrusting,13,12,shared_ladder,bows_and_slings,chainmail,3,2d6+1,1,5.0,0.9722,15,0,0.3,1.605
+halberd,Heavy Thrusting,13,12,shared_ladder,bows_and_slings,plate_armor,2,2d6+1,1,6.0,1.0,15,0,0.3,1.905
+halberd,Heavy Thrusting,13,13,shared_ladder,bows_and_slings,none,0,2d6+1,1,8.0,1.0,15,1,0.35,2.9225
+halberd,Heavy Thrusting,13,13,shared_ladder,bows_and_slings,leather_armor,2,2d6+1,1,6.0,1.0,14,1,0.4,2.54
+halberd,Heavy Thrusting,13,13,shared_ladder,bows_and_slings,chainmail,3,2d6+1,1,5.0,0.9722,15,1,0.35,1.8725
+halberd,Heavy Thrusting,13,13,shared_ladder,bows_and_slings,plate_armor,2,2d6+1,1,6.0,1.0,15,1,0.35,2.2225
+halberd,Heavy Thrusting,13,14,shared_ladder,bows_and_slings,none,0,2d6+2,2,9.0,1.0,15,1,0.35,3.2725
+halberd,Heavy Thrusting,13,14,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+halberd,Heavy Thrusting,13,14,shared_ladder,bows_and_slings,chainmail,3,2d6+2,2,6.0,1.0,15,1,0.35,2.2225
+halberd,Heavy Thrusting,13,14,shared_ladder,bows_and_slings,plate_armor,2,2d6+2,2,7.0,1.0,15,1,0.35,2.5725
+halberd,Heavy Thrusting,13,15,shared_ladder,bows_and_slings,none,0,2d6+2,2,9.0,1.0,15,1,0.35,3.2725
+halberd,Heavy Thrusting,13,15,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+halberd,Heavy Thrusting,13,15,shared_ladder,bows_and_slings,chainmail,3,2d6+2,2,6.0,1.0,15,1,0.35,2.2225
+halberd,Heavy Thrusting,13,15,shared_ladder,bows_and_slings,plate_armor,2,2d6+2,2,7.0,1.0,15,1,0.35,2.5725
+halberd,Heavy Thrusting,13,16,shared_ladder,bows_and_slings,none,0,2d6+3,3,10.0,1.0,15,1,0.35,3.6225
+halberd,Heavy Thrusting,13,16,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+halberd,Heavy Thrusting,13,16,shared_ladder,bows_and_slings,chainmail,3,2d6+3,3,7.0,1.0,15,1,0.35,2.5725
+halberd,Heavy Thrusting,13,16,shared_ladder,bows_and_slings,plate_armor,2,2d6+3,3,8.0,1.0,15,1,0.35,2.9225
+halberd,Heavy Thrusting,13,17,shared_ladder,bows_and_slings,none,0,2d6+3,3,10.0,1.0,15,1,0.35,3.6225
+halberd,Heavy Thrusting,13,17,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+halberd,Heavy Thrusting,13,17,shared_ladder,bows_and_slings,chainmail,3,2d6+3,3,7.0,1.0,15,1,0.35,2.5725
+halberd,Heavy Thrusting,13,17,shared_ladder,bows_and_slings,plate_armor,2,2d6+3,3,8.0,1.0,15,1,0.35,2.9225
+halberd,Heavy Thrusting,13,18,shared_ladder,bows_and_slings,none,0,2d6+4,4,11.0,1.0,15,1,0.35,3.9725
+halberd,Heavy Thrusting,13,18,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+halberd,Heavy Thrusting,13,18,shared_ladder,bows_and_slings,chainmail,3,2d6+4,4,8.0,1.0,15,1,0.35,2.9225
+halberd,Heavy Thrusting,13,18,shared_ladder,bows_and_slings,plate_armor,2,2d6+4,4,9.0,1.0,15,1,0.35,3.2725
+halberd,Heavy Thrusting,13,19,shared_ladder,bows_and_slings,none,0,2d6+4,4,11.0,1.0,15,1,0.35,3.9725
+halberd,Heavy Thrusting,13,19,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+halberd,Heavy Thrusting,13,19,shared_ladder,bows_and_slings,chainmail,3,2d6+4,4,8.0,1.0,15,1,0.35,2.9225
+halberd,Heavy Thrusting,13,19,shared_ladder,bows_and_slings,plate_armor,2,2d6+4,4,9.0,1.0,15,1,0.35,3.2725
+halberd,Heavy Thrusting,13,24,shared_ladder,bows_and_slings,none,0,2d6+7,7,14.0,1.0,15,1,0.35,5.0225
+halberd,Heavy Thrusting,13,24,shared_ladder,bows_and_slings,leather_armor,2,2d6+7,7,12.0,1.0,14,1,0.4,4.94
+halberd,Heavy Thrusting,13,24,shared_ladder,bows_and_slings,chainmail,3,2d6+7,7,11.0,1.0,15,1,0.35,3.9725
+halberd,Heavy Thrusting,13,24,shared_ladder,bows_and_slings,plate_armor,2,2d6+7,7,12.0,1.0,15,1,0.35,4.3225
+halberd,Heavy Thrusting,13,30,shared_ladder,bows_and_slings,none,0,2d6+10,10,17.0,1.0,15,1,0.35,6.0725
+halberd,Heavy Thrusting,13,30,shared_ladder,bows_and_slings,leather_armor,2,2d6+10,10,15.0,1.0,14,1,0.4,6.14
+halberd,Heavy Thrusting,13,30,shared_ladder,bows_and_slings,chainmail,3,2d6+10,10,14.0,1.0,15,1,0.35,5.0225
+halberd,Heavy Thrusting,13,30,shared_ladder,bows_and_slings,plate_armor,2,2d6+10,10,15.0,1.0,15,1,0.35,5.3725
+pike_axe,Heavy Thrusting,15,3,shared_ladder,bows_and_slings,none,0,2d6-1,-3,6.0,1.0,15,-11,0.05,0.3175
+pike_axe,Heavy Thrusting,15,3,shared_ladder,bows_and_slings,leather_armor,2,2d6-1,-3,4.0278,0.9167,14,-11,0.05,0.2188
+pike_axe,Heavy Thrusting,15,3,shared_ladder,bows_and_slings,chainmail,3,2d6-1,-3,3.1111,0.8333,15,-11,0.05,0.1728
+pike_axe,Heavy Thrusting,15,3,shared_ladder,bows_and_slings,plate_armor,2,2d6-1,-3,4.0278,0.9167,15,-11,0.05,0.2188
+pike_axe,Heavy Thrusting,15,5,shared_ladder,bows_and_slings,none,0,2d6,-2,7.0,1.0,15,-9,0.05,0.3675
+pike_axe,Heavy Thrusting,15,5,shared_ladder,bows_and_slings,leather_armor,2,2d6,-2,5.0,0.9722,14,-9,0.05,0.2675
+pike_axe,Heavy Thrusting,15,5,shared_ladder,bows_and_slings,chainmail,3,2d6,-2,4.0278,0.9167,15,-9,0.05,0.2188
+pike_axe,Heavy Thrusting,15,5,shared_ladder,bows_and_slings,plate_armor,2,2d6,-2,5.0,0.9722,15,-9,0.05,0.2675
+pike_axe,Heavy Thrusting,15,8,shared_ladder,bows_and_slings,none,0,2d6+2,0,9.0,1.0,15,-6,0.05,0.4675
+pike_axe,Heavy Thrusting,15,8,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,0,7.0,1.0,14,-6,0.05,0.3675
+pike_axe,Heavy Thrusting,15,8,shared_ladder,bows_and_slings,chainmail,3,2d6+2,0,6.0,1.0,15,-6,0.05,0.3175
+pike_axe,Heavy Thrusting,15,8,shared_ladder,bows_and_slings,plate_armor,2,2d6+2,0,7.0,1.0,15,-6,0.05,0.3675
+pike_axe,Heavy Thrusting,15,10,shared_ladder,bows_and_slings,none,0,2d6+2,0,9.0,1.0,15,-4,0.1,0.935
+pike_axe,Heavy Thrusting,15,10,shared_ladder,bows_and_slings,leather_armor,2,2d6+2,0,7.0,1.0,14,-4,0.15,1.1025
+pike_axe,Heavy Thrusting,15,10,shared_ladder,bows_and_slings,chainmail,3,2d6+2,0,6.0,1.0,15,-4,0.1,0.635
+pike_axe,Heavy Thrusting,15,10,shared_ladder,bows_and_slings,plate_armor,2,2d6+2,0,7.0,1.0,15,-4,0.1,0.735
+pike_axe,Heavy Thrusting,15,12,shared_ladder,bows_and_slings,none,0,2d6+3,1,10.0,1.0,15,-2,0.2,2.07
+pike_axe,Heavy Thrusting,15,12,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,1,8.0,1.0,14,-2,0.25,2.0875
+pike_axe,Heavy Thrusting,15,12,shared_ladder,bows_and_slings,chainmail,3,2d6+3,1,7.0,1.0,15,-2,0.2,1.47
+pike_axe,Heavy Thrusting,15,12,shared_ladder,bows_and_slings,plate_armor,2,2d6+3,1,8.0,1.0,15,-2,0.2,1.67
+pike_axe,Heavy Thrusting,15,13,shared_ladder,bows_and_slings,none,0,2d6+3,1,10.0,1.0,15,-1,0.25,2.5875
+pike_axe,Heavy Thrusting,15,13,shared_ladder,bows_and_slings,leather_armor,2,2d6+3,1,8.0,1.0,14,-1,0.3,2.505
+pike_axe,Heavy Thrusting,15,13,shared_ladder,bows_and_slings,chainmail,3,2d6+3,1,7.0,1.0,15,-1,0.25,1.8375
+pike_axe,Heavy Thrusting,15,13,shared_ladder,bows_and_slings,plate_armor,2,2d6+3,1,8.0,1.0,15,-1,0.25,2.0875
+pike_axe,Heavy Thrusting,15,14,shared_ladder,bows_and_slings,none,0,2d6+4,2,11.0,1.0,15,0,0.3,3.405
+pike_axe,Heavy Thrusting,15,14,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,2,9.0,1.0,14,0,0.35,3.2725
+pike_axe,Heavy Thrusting,15,14,shared_ladder,bows_and_slings,chainmail,3,2d6+4,2,8.0,1.0,15,0,0.3,2.505
+pike_axe,Heavy Thrusting,15,14,shared_ladder,bows_and_slings,plate_armor,2,2d6+4,2,9.0,1.0,15,0,0.3,2.805
+pike_axe,Heavy Thrusting,15,15,shared_ladder,bows_and_slings,none,0,2d6+4,2,11.0,1.0,15,1,0.35,3.9725
+pike_axe,Heavy Thrusting,15,15,shared_ladder,bows_and_slings,leather_armor,2,2d6+4,2,9.0,1.0,14,1,0.4,3.74
+pike_axe,Heavy Thrusting,15,15,shared_ladder,bows_and_slings,chainmail,3,2d6+4,2,8.0,1.0,15,1,0.35,2.9225
+pike_axe,Heavy Thrusting,15,15,shared_ladder,bows_and_slings,plate_armor,2,2d6+4,2,9.0,1.0,15,1,0.35,3.2725
+pike_axe,Heavy Thrusting,15,16,shared_ladder,bows_and_slings,none,0,2d6+5,3,12.0,1.0,15,1,0.35,4.3225
+pike_axe,Heavy Thrusting,15,16,shared_ladder,bows_and_slings,leather_armor,2,2d6+5,3,10.0,1.0,14,1,0.4,4.14
+pike_axe,Heavy Thrusting,15,16,shared_ladder,bows_and_slings,chainmail,3,2d6+5,3,9.0,1.0,15,1,0.35,3.2725
+pike_axe,Heavy Thrusting,15,16,shared_ladder,bows_and_slings,plate_armor,2,2d6+5,3,10.0,1.0,15,1,0.35,3.6225
+pike_axe,Heavy Thrusting,15,17,shared_ladder,bows_and_slings,none,0,2d6+5,3,12.0,1.0,15,1,0.35,4.3225
+pike_axe,Heavy Thrusting,15,17,shared_ladder,bows_and_slings,leather_armor,2,2d6+5,3,10.0,1.0,14,1,0.4,4.14
+pike_axe,Heavy Thrusting,15,17,shared_ladder,bows_and_slings,chainmail,3,2d6+5,3,9.0,1.0,15,1,0.35,3.2725
+pike_axe,Heavy Thrusting,15,17,shared_ladder,bows_and_slings,plate_armor,2,2d6+5,3,10.0,1.0,15,1,0.35,3.6225
+pike_axe,Heavy Thrusting,15,18,shared_ladder,bows_and_slings,none,0,2d6+6,4,13.0,1.0,15,1,0.35,4.6725
+pike_axe,Heavy Thrusting,15,18,shared_ladder,bows_and_slings,leather_armor,2,2d6+6,4,11.0,1.0,14,1,0.4,4.54
+pike_axe,Heavy Thrusting,15,18,shared_ladder,bows_and_slings,chainmail,3,2d6+6,4,10.0,1.0,15,1,0.35,3.6225
+pike_axe,Heavy Thrusting,15,18,shared_ladder,bows_and_slings,plate_armor,2,2d6+6,4,11.0,1.0,15,1,0.35,3.9725
+pike_axe,Heavy Thrusting,15,19,shared_ladder,bows_and_slings,none,0,2d6+6,4,13.0,1.0,15,1,0.35,4.6725
+pike_axe,Heavy Thrusting,15,19,shared_ladder,bows_and_slings,leather_armor,2,2d6+6,4,11.0,1.0,14,1,0.4,4.54
+pike_axe,Heavy Thrusting,15,19,shared_ladder,bows_and_slings,chainmail,3,2d6+6,4,10.0,1.0,15,1,0.35,3.6225
+pike_axe,Heavy Thrusting,15,19,shared_ladder,bows_and_slings,plate_armor,2,2d6+6,4,11.0,1.0,15,1,0.35,3.9725
+pike_axe,Heavy Thrusting,15,24,shared_ladder,bows_and_slings,none,0,2d6+9,7,16.0,1.0,15,1,0.35,5.7225
+pike_axe,Heavy Thrusting,15,24,shared_ladder,bows_and_slings,leather_armor,2,2d6+9,7,14.0,1.0,14,1,0.4,5.74
+pike_axe,Heavy Thrusting,15,24,shared_ladder,bows_and_slings,chainmail,3,2d6+9,7,13.0,1.0,15,1,0.35,4.6725
+pike_axe,Heavy Thrusting,15,24,shared_ladder,bows_and_slings,plate_armor,2,2d6+9,7,14.0,1.0,15,1,0.35,5.0225
+pike_axe,Heavy Thrusting,15,30,shared_ladder,bows_and_slings,none,0,2d6+12,10,19.0,1.0,15,1,0.35,6.7725
+pike_axe,Heavy Thrusting,15,30,shared_ladder,bows_and_slings,leather_armor,2,2d6+12,10,17.0,1.0,14,1,0.4,6.94
+pike_axe,Heavy Thrusting,15,30,shared_ladder,bows_and_slings,chainmail,3,2d6+12,10,16.0,1.0,15,1,0.35,5.7225
+pike_axe,Heavy Thrusting,15,30,shared_ladder,bows_and_slings,plate_armor,2,2d6+12,10,17.0,1.0,15,1,0.35,6.0725
+sling,Missile — Bows,0,3,shared_ladder,bows_and_slings,none,0,1d6-5,-3,0.1667,0.1667,13,1,0.45,0.1225
+sling,Missile — Bows,0,3,shared_ladder,bows_and_slings,leather_armor,2,1d6-5,-3,0.0,0,14,1,0.4,0.0194
+sling,Missile — Bows,0,3,shared_ladder,bows_and_slings,chainmail,3,1d6-5,-3,0.0,0,17,1,0.25,0.0069
+sling,Missile — Bows,0,3,shared_ladder,bows_and_slings,plate_armor,5,1d6-5,-3,0.0,0,20,1,0.1,0.0006
+sling,Missile — Bows,0,3,shared_ladder,all_missiles,none,0,1d6-5,-3,0.1667,0.1667,13,1,0.45,0.1225
+sling,Missile — Bows,0,3,shared_ladder,all_missiles,leather_armor,2,1d6-5,-3,0.0,0,14,1,0.4,0.0194
+sling,Missile — Bows,0,3,shared_ladder,all_missiles,chainmail,3,1d6-5,-3,0.0,0,17,1,0.25,0.0069
+sling,Missile — Bows,0,3,shared_ladder,all_missiles,plate_armor,5,1d6-5,-3,0.0,0,20,1,0.1,0.0006
+sling,Missile — Bows,0,5,shared_ladder,bows_and_slings,none,0,1d6-4,-2,0.5,0.3333,13,1,0.45,0.2838
+sling,Missile — Bows,0,5,shared_ladder,bows_and_slings,leather_armor,2,1d6-4,-2,0.0,0,14,1,0.4,0.0311
+sling,Missile — Bows,0,5,shared_ladder,bows_and_slings,chainmail,3,1d6-4,-2,0.0,0,17,1,0.25,0.0122
+sling,Missile — Bows,0,5,shared_ladder,bows_and_slings,plate_armor,5,1d6-4,-2,0.0,0,20,1,0.1,0.0014
+sling,Missile — Bows,0,5,shared_ladder,all_missiles,none,0,1d6-4,-2,0.5,0.3333,13,1,0.45,0.2838
+sling,Missile — Bows,0,5,shared_ladder,all_missiles,leather_armor,2,1d6-4,-2,0.0,0,14,1,0.4,0.0311
+sling,Missile — Bows,0,5,shared_ladder,all_missiles,chainmail,3,1d6-4,-2,0.0,0,17,1,0.25,0.0122
+sling,Missile — Bows,0,5,shared_ladder,all_missiles,plate_armor,5,1d6-4,-2,0.0,0,20,1,0.1,0.0014
+sling,Missile — Bows,0,8,shared_ladder,bows_and_slings,none,0,1d6-2,0,1.6667,0.6667,13,1,0.45,0.825
+sling,Missile — Bows,0,8,shared_ladder,bows_and_slings,leather_armor,2,1d6-2,0,0.5,0.3333,14,1,0.4,0.2522
+sling,Missile — Bows,0,8,shared_ladder,bows_and_slings,chainmail,3,1d6-2,0,0.1667,0.1667,17,1,0.25,0.0681
+sling,Missile — Bows,0,8,shared_ladder,bows_and_slings,plate_armor,5,1d6-2,0,0.0,0,20,1,0.1,0.0049
+sling,Missile — Bows,0,8,shared_ladder,all_missiles,none,0,1d6-2,0,1.6667,0.6667,13,1,0.45,0.825
+sling,Missile — Bows,0,8,shared_ladder,all_missiles,leather_armor,2,1d6-2,0,0.5,0.3333,14,1,0.4,0.2522
+sling,Missile — Bows,0,8,shared_ladder,all_missiles,chainmail,3,1d6-2,0,0.1667,0.1667,17,1,0.25,0.0681
+sling,Missile — Bows,0,8,shared_ladder,all_missiles,plate_armor,5,1d6-2,0,0.0,0,20,1,0.1,0.0049
+sling,Missile — Bows,0,10,shared_ladder,bows_and_slings,none,0,1d6-2,0,1.6667,0.6667,13,1,0.45,0.825
+sling,Missile — Bows,0,10,shared_ladder,bows_and_slings,leather_armor,2,1d6-2,0,0.5,0.3333,14,1,0.4,0.2522
+sling,Missile — Bows,0,10,shared_ladder,bows_and_slings,chainmail,3,1d6-2,0,0.1667,0.1667,17,1,0.25,0.0681
+sling,Missile — Bows,0,10,shared_ladder,bows_and_slings,plate_armor,5,1d6-2,0,0.0,0,20,1,0.1,0.0049
+sling,Missile — Bows,0,10,shared_ladder,all_missiles,none,0,1d6-2,0,1.6667,0.6667,13,1,0.45,0.825
+sling,Missile — Bows,0,10,shared_ladder,all_missiles,leather_armor,2,1d6-2,0,0.5,0.3333,14,1,0.4,0.2522
+sling,Missile — Bows,0,10,shared_ladder,all_missiles,chainmail,3,1d6-2,0,0.1667,0.1667,17,1,0.25,0.0681
+sling,Missile — Bows,0,10,shared_ladder,all_missiles,plate_armor,5,1d6-2,0,0.0,0,20,1,0.1,0.0049
+sling,Missile — Bows,0,12,shared_ladder,bows_and_slings,none,0,1d6-1,1,2.5,0.8333,13,1,0.45,1.2037
+sling,Missile — Bows,0,12,shared_ladder,bows_and_slings,leather_armor,2,1d6-1,1,1.0,0.5,14,1,0.4,0.4606
+sling,Missile — Bows,0,12,shared_ladder,bows_and_slings,chainmail,3,1d6-1,1,0.5,0.3333,17,1,0.25,0.1576
+sling,Missile — Bows,0,12,shared_ladder,bows_and_slings,plate_armor,5,1d6-1,1,0.0,0,20,1,0.1,0.0078
+sling,Missile — Bows,0,12,shared_ladder,all_missiles,none,0,1d6-1,1,2.5,0.8333,13,1,0.45,1.2037
+sling,Missile — Bows,0,12,shared_ladder,all_missiles,leather_armor,2,1d6-1,1,1.0,0.5,14,1,0.4,0.4606
+sling,Missile — Bows,0,12,shared_ladder,all_missiles,chainmail,3,1d6-1,1,0.5,0.3333,17,1,0.25,0.1576
+sling,Missile — Bows,0,12,shared_ladder,all_missiles,plate_armor,5,1d6-1,1,0.0,0,20,1,0.1,0.0078
+sling,Missile — Bows,0,13,shared_ladder,bows_and_slings,none,0,1d6-1,1,2.5,0.8333,13,1,0.45,1.2037
+sling,Missile — Bows,0,13,shared_ladder,bows_and_slings,leather_armor,2,1d6-1,1,1.0,0.5,14,1,0.4,0.4606
+sling,Missile — Bows,0,13,shared_ladder,bows_and_slings,chainmail,3,1d6-1,1,0.5,0.3333,17,1,0.25,0.1576
+sling,Missile — Bows,0,13,shared_ladder,bows_and_slings,plate_armor,5,1d6-1,1,0.0,0,20,1,0.1,0.0078
+sling,Missile — Bows,0,13,shared_ladder,all_missiles,none,0,1d6-1,1,2.5,0.8333,13,1,0.45,1.2037
+sling,Missile — Bows,0,13,shared_ladder,all_missiles,leather_armor,2,1d6-1,1,1.0,0.5,14,1,0.4,0.4606
+sling,Missile — Bows,0,13,shared_ladder,all_missiles,chainmail,3,1d6-1,1,0.5,0.3333,17,1,0.25,0.1576
+sling,Missile — Bows,0,13,shared_ladder,all_missiles,plate_armor,5,1d6-1,1,0.0,0,20,1,0.1,0.0078
+sling,Missile — Bows,0,14,shared_ladder,bows_and_slings,none,0,1d6,2,3.5,1.0,13,1,0.45,1.6538
+sling,Missile — Bows,0,14,shared_ladder,bows_and_slings,leather_armor,2,1d6,2,1.6667,0.6667,14,1,0.4,0.7333
+sling,Missile — Bows,0,14,shared_ladder,bows_and_slings,chainmail,3,1d6,2,1.0,0.5,17,1,0.25,0.2878
+sling,Missile — Bows,0,14,shared_ladder,bows_and_slings,plate_armor,5,1d6,2,0.1667,0.1667,20,1,0.1,0.0272
+sling,Missile — Bows,0,14,shared_ladder,all_missiles,none,0,1d6,2,3.5,1.0,13,1,0.45,1.6538
+sling,Missile — Bows,0,14,shared_ladder,all_missiles,leather_armor,2,1d6,2,1.6667,0.6667,14,1,0.4,0.7333
+sling,Missile — Bows,0,14,shared_ladder,all_missiles,chainmail,3,1d6,2,1.0,0.5,17,1,0.25,0.2878
+sling,Missile — Bows,0,14,shared_ladder,all_missiles,plate_armor,5,1d6,2,0.1667,0.1667,20,1,0.1,0.0272
+sling,Missile — Bows,0,15,shared_ladder,bows_and_slings,none,0,1d6,2,3.5,1.0,13,1,0.45,1.6538
+sling,Missile — Bows,0,15,shared_ladder,bows_and_slings,leather_armor,2,1d6,2,1.6667,0.6667,14,1,0.4,0.7333
+sling,Missile — Bows,0,15,shared_ladder,bows_and_slings,chainmail,3,1d6,2,1.0,0.5,17,1,0.25,0.2878
+sling,Missile — Bows,0,15,shared_ladder,bows_and_slings,plate_armor,5,1d6,2,0.1667,0.1667,20,1,0.1,0.0272
+sling,Missile — Bows,0,15,shared_ladder,all_missiles,none,0,1d6,2,3.5,1.0,13,1,0.45,1.6538
+sling,Missile — Bows,0,15,shared_ladder,all_missiles,leather_armor,2,1d6,2,1.6667,0.6667,14,1,0.4,0.7333
+sling,Missile — Bows,0,15,shared_ladder,all_missiles,chainmail,3,1d6,2,1.0,0.5,17,1,0.25,0.2878
+sling,Missile — Bows,0,15,shared_ladder,all_missiles,plate_armor,5,1d6,2,0.1667,0.1667,20,1,0.1,0.0272
+sling,Missile — Bows,0,16,shared_ladder,bows_and_slings,none,0,1d6+1,3,4.5,1.0,13,1,0.45,2.1037
+sling,Missile — Bows,0,16,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,3,2.5,0.8333,14,1,0.4,1.07
+sling,Missile — Bows,0,16,shared_ladder,bows_and_slings,chainmail,3,1d6+1,3,1.6667,0.6667,17,1,0.25,0.4583
+sling,Missile — Bows,0,16,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,3,0.5,0.3333,20,1,0.1,0.0631
+sling,Missile — Bows,0,16,shared_ladder,all_missiles,none,0,1d6+1,3,4.5,1.0,13,1,0.45,2.1037
+sling,Missile — Bows,0,16,shared_ladder,all_missiles,leather_armor,2,1d6+1,3,2.5,0.8333,14,1,0.4,1.07
+sling,Missile — Bows,0,16,shared_ladder,all_missiles,chainmail,3,1d6+1,3,1.6667,0.6667,17,1,0.25,0.4583
+sling,Missile — Bows,0,16,shared_ladder,all_missiles,plate_armor,5,1d6+1,3,0.5,0.3333,20,1,0.1,0.0631
+sling,Missile — Bows,0,17,shared_ladder,bows_and_slings,none,0,1d6+1,3,4.5,1.0,13,1,0.45,2.1037
+sling,Missile — Bows,0,17,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,3,2.5,0.8333,14,1,0.4,1.07
+sling,Missile — Bows,0,17,shared_ladder,bows_and_slings,chainmail,3,1d6+1,3,1.6667,0.6667,17,1,0.25,0.4583
+sling,Missile — Bows,0,17,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,3,0.5,0.3333,20,1,0.1,0.0631
+sling,Missile — Bows,0,17,shared_ladder,all_missiles,none,0,1d6+1,3,4.5,1.0,13,1,0.45,2.1037
+sling,Missile — Bows,0,17,shared_ladder,all_missiles,leather_armor,2,1d6+1,3,2.5,0.8333,14,1,0.4,1.07
+sling,Missile — Bows,0,17,shared_ladder,all_missiles,chainmail,3,1d6+1,3,1.6667,0.6667,17,1,0.25,0.4583
+sling,Missile — Bows,0,17,shared_ladder,all_missiles,plate_armor,5,1d6+1,3,0.5,0.3333,20,1,0.1,0.0631
+sling,Missile — Bows,0,18,shared_ladder,bows_and_slings,none,0,1d6+2,4,5.5,1.0,13,1,0.45,2.5537
+sling,Missile — Bows,0,18,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,4,3.5,1.0,14,1,0.4,1.47
+sling,Missile — Bows,0,18,shared_ladder,bows_and_slings,chainmail,3,1d6+2,4,2.5,0.8333,17,1,0.25,0.6687
+sling,Missile — Bows,0,18,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,4,1.0,0.5,20,1,0.1,0.1151
+sling,Missile — Bows,0,18,shared_ladder,all_missiles,none,0,1d6+2,4,5.5,1.0,13,1,0.45,2.5537
+sling,Missile — Bows,0,18,shared_ladder,all_missiles,leather_armor,2,1d6+2,4,3.5,1.0,14,1,0.4,1.47
+sling,Missile — Bows,0,18,shared_ladder,all_missiles,chainmail,3,1d6+2,4,2.5,0.8333,17,1,0.25,0.6687
+sling,Missile — Bows,0,18,shared_ladder,all_missiles,plate_armor,5,1d6+2,4,1.0,0.5,20,1,0.1,0.1151
+sling,Missile — Bows,0,19,shared_ladder,bows_and_slings,none,0,1d6+2,4,5.5,1.0,13,1,0.45,2.5537
+sling,Missile — Bows,0,19,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,4,3.5,1.0,14,1,0.4,1.47
+sling,Missile — Bows,0,19,shared_ladder,bows_and_slings,chainmail,3,1d6+2,4,2.5,0.8333,17,1,0.25,0.6687
+sling,Missile — Bows,0,19,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,4,1.0,0.5,20,1,0.1,0.1151
+sling,Missile — Bows,0,19,shared_ladder,all_missiles,none,0,1d6+2,4,5.5,1.0,13,1,0.45,2.5537
+sling,Missile — Bows,0,19,shared_ladder,all_missiles,leather_armor,2,1d6+2,4,3.5,1.0,14,1,0.4,1.47
+sling,Missile — Bows,0,19,shared_ladder,all_missiles,chainmail,3,1d6+2,4,2.5,0.8333,17,1,0.25,0.6687
+sling,Missile — Bows,0,19,shared_ladder,all_missiles,plate_armor,5,1d6+2,4,1.0,0.5,20,1,0.1,0.1151
+sling,Missile — Bows,0,24,shared_ladder,bows_and_slings,none,0,1d6+5,7,8.5,1.0,13,1,0.45,3.9038
+sling,Missile — Bows,0,24,shared_ladder,bows_and_slings,leather_armor,2,1d6+5,7,6.5,1.0,14,1,0.4,2.67
+sling,Missile — Bows,0,24,shared_ladder,bows_and_slings,chainmail,3,1d6+5,7,5.5,1.0,17,1,0.25,1.4187
+sling,Missile — Bows,0,24,shared_ladder,bows_and_slings,plate_armor,5,1d6+5,7,3.5,1.0,20,1,0.1,0.3675
+sling,Missile — Bows,0,24,shared_ladder,all_missiles,none,0,1d6+5,7,8.5,1.0,13,1,0.45,3.9038
+sling,Missile — Bows,0,24,shared_ladder,all_missiles,leather_armor,2,1d6+5,7,6.5,1.0,14,1,0.4,2.67
+sling,Missile — Bows,0,24,shared_ladder,all_missiles,chainmail,3,1d6+5,7,5.5,1.0,17,1,0.25,1.4187
+sling,Missile — Bows,0,24,shared_ladder,all_missiles,plate_armor,5,1d6+5,7,3.5,1.0,20,1,0.1,0.3675
+sling,Missile — Bows,0,30,shared_ladder,bows_and_slings,none,0,1d6+8,10,11.5,1.0,13,1,0.45,5.2538
+sling,Missile — Bows,0,30,shared_ladder,bows_and_slings,leather_armor,2,1d6+8,10,9.5,1.0,14,1,0.4,3.87
+sling,Missile — Bows,0,30,shared_ladder,bows_and_slings,chainmail,3,1d6+8,10,8.5,1.0,17,1,0.25,2.1688
+sling,Missile — Bows,0,30,shared_ladder,bows_and_slings,plate_armor,5,1d6+8,10,6.5,1.0,20,1,0.1,0.6675
+sling,Missile — Bows,0,30,shared_ladder,all_missiles,none,0,1d6+8,10,11.5,1.0,13,1,0.45,5.2538
+sling,Missile — Bows,0,30,shared_ladder,all_missiles,leather_armor,2,1d6+8,10,9.5,1.0,14,1,0.4,3.87
+sling,Missile — Bows,0,30,shared_ladder,all_missiles,chainmail,3,1d6+8,10,8.5,1.0,17,1,0.25,2.1688
+sling,Missile — Bows,0,30,shared_ladder,all_missiles,plate_armor,5,1d6+8,10,6.5,1.0,20,1,0.1,0.6675
+small_bow,Missile — Bows,9,3,shared_ladder,bows_and_slings,none,0,1d6-4,-3,0.5,0.3333,13,-5,0.15,0.0946
+small_bow,Missile — Bows,9,3,shared_ladder,bows_and_slings,leather_armor,2,1d6-4,-3,0.0,0,14,-5,0.1,0.0078
+small_bow,Missile — Bows,9,3,shared_ladder,bows_and_slings,chainmail,3,1d6-4,-3,0.0,0,17,-5,0.05,0.0024
+small_bow,Missile — Bows,9,3,shared_ladder,bows_and_slings,plate_armor,5,1d6-4,-3,0.0,0,20,-5,0.05,0.0007
+small_bow,Missile — Bows,9,3,shared_ladder,all_missiles,none,0,1d6-4,-3,0.5,0.3333,13,-5,0.15,0.0946
+small_bow,Missile — Bows,9,3,shared_ladder,all_missiles,leather_armor,2,1d6-4,-3,0.0,0,14,-5,0.1,0.0078
+small_bow,Missile — Bows,9,3,shared_ladder,all_missiles,chainmail,3,1d6-4,-3,0.0,0,17,-5,0.05,0.0024
+small_bow,Missile — Bows,9,3,shared_ladder,all_missiles,plate_armor,5,1d6-4,-3,0.0,0,20,-5,0.05,0.0007
+small_bow,Missile — Bows,9,5,shared_ladder,bows_and_slings,none,0,1d6-3,-2,1.0,0.5,13,-3,0.25,0.2878
+small_bow,Missile — Bows,9,5,shared_ladder,bows_and_slings,leather_armor,2,1d6-3,-2,0.1667,0.1667,14,-3,0.2,0.0544
+small_bow,Missile — Bows,9,5,shared_ladder,bows_and_slings,chainmail,3,1d6-3,-2,0.0,0,17,-3,0.05,0.0039
+small_bow,Missile — Bows,9,5,shared_ladder,bows_and_slings,plate_armor,5,1d6-3,-2,0.0,0,20,-3,0.05,0.0014
+small_bow,Missile — Bows,9,5,shared_ladder,all_missiles,none,0,1d6-3,-2,1.0,0.5,13,-3,0.25,0.2878
+small_bow,Missile — Bows,9,5,shared_ladder,all_missiles,leather_armor,2,1d6-3,-2,0.1667,0.1667,14,-3,0.2,0.0544
+small_bow,Missile — Bows,9,5,shared_ladder,all_missiles,chainmail,3,1d6-3,-2,0.0,0,17,-3,0.05,0.0039
+small_bow,Missile — Bows,9,5,shared_ladder,all_missiles,plate_armor,5,1d6-3,-2,0.0,0,20,-3,0.05,0.0014
+small_bow,Missile — Bows,9,8,shared_ladder,bows_and_slings,none,0,1d6-1,0,2.5,0.8333,13,0,0.4,1.07
+small_bow,Missile — Bows,9,8,shared_ladder,bows_and_slings,leather_armor,2,1d6-1,0,1.0,0.5,14,0,0.35,0.403
+small_bow,Missile — Bows,9,8,shared_ladder,bows_and_slings,chainmail,3,1d6-1,0,0.5,0.3333,17,0,0.2,0.1261
+small_bow,Missile — Bows,9,8,shared_ladder,bows_and_slings,plate_armor,5,1d6-1,0,0.0,0,20,0,0.05,0.0039
+small_bow,Missile — Bows,9,8,shared_ladder,all_missiles,none,0,1d6-1,0,2.5,0.8333,13,0,0.4,1.07
+small_bow,Missile — Bows,9,8,shared_ladder,all_missiles,leather_armor,2,1d6-1,0,1.0,0.5,14,0,0.35,0.403
+small_bow,Missile — Bows,9,8,shared_ladder,all_missiles,chainmail,3,1d6-1,0,0.5,0.3333,17,0,0.2,0.1261
+small_bow,Missile — Bows,9,8,shared_ladder,all_missiles,plate_armor,5,1d6-1,0,0.0,0,20,0,0.05,0.0039
+small_bow,Missile — Bows,9,10,shared_ladder,bows_and_slings,none,0,1d6-1,0,2.5,0.8333,13,1,0.45,1.2037
+small_bow,Missile — Bows,9,10,shared_ladder,bows_and_slings,leather_armor,2,1d6-1,0,1.0,0.5,14,1,0.4,0.4606
+small_bow,Missile — Bows,9,10,shared_ladder,bows_and_slings,chainmail,3,1d6-1,0,0.5,0.3333,17,1,0.25,0.1576
+small_bow,Missile — Bows,9,10,shared_ladder,bows_and_slings,plate_armor,5,1d6-1,0,0.0,0,20,1,0.1,0.0078
+small_bow,Missile — Bows,9,10,shared_ladder,all_missiles,none,0,1d6-1,0,2.5,0.8333,13,1,0.45,1.2037
+small_bow,Missile — Bows,9,10,shared_ladder,all_missiles,leather_armor,2,1d6-1,0,1.0,0.5,14,1,0.4,0.4606
+small_bow,Missile — Bows,9,10,shared_ladder,all_missiles,chainmail,3,1d6-1,0,0.5,0.3333,17,1,0.25,0.1576
+small_bow,Missile — Bows,9,10,shared_ladder,all_missiles,plate_armor,5,1d6-1,0,0.0,0,20,1,0.1,0.0078
+small_bow,Missile — Bows,9,12,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,13,1,0.45,1.6538
+small_bow,Missile — Bows,9,12,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+small_bow,Missile — Bows,9,12,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,17,1,0.25,0.2878
+small_bow,Missile — Bows,9,12,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,20,1,0.1,0.0272
+small_bow,Missile — Bows,9,12,shared_ladder,all_missiles,none,0,1d6,1,3.5,1.0,13,1,0.45,1.6538
+small_bow,Missile — Bows,9,12,shared_ladder,all_missiles,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+small_bow,Missile — Bows,9,12,shared_ladder,all_missiles,chainmail,3,1d6,1,1.0,0.5,17,1,0.25,0.2878
+small_bow,Missile — Bows,9,12,shared_ladder,all_missiles,plate_armor,5,1d6,1,0.1667,0.1667,20,1,0.1,0.0272
+small_bow,Missile — Bows,9,13,shared_ladder,bows_and_slings,none,0,1d6,1,3.5,1.0,13,1,0.45,1.6538
+small_bow,Missile — Bows,9,13,shared_ladder,bows_and_slings,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+small_bow,Missile — Bows,9,13,shared_ladder,bows_and_slings,chainmail,3,1d6,1,1.0,0.5,17,1,0.25,0.2878
+small_bow,Missile — Bows,9,13,shared_ladder,bows_and_slings,plate_armor,5,1d6,1,0.1667,0.1667,20,1,0.1,0.0272
+small_bow,Missile — Bows,9,13,shared_ladder,all_missiles,none,0,1d6,1,3.5,1.0,13,1,0.45,1.6538
+small_bow,Missile — Bows,9,13,shared_ladder,all_missiles,leather_armor,2,1d6,1,1.6667,0.6667,14,1,0.4,0.7333
+small_bow,Missile — Bows,9,13,shared_ladder,all_missiles,chainmail,3,1d6,1,1.0,0.5,17,1,0.25,0.2878
+small_bow,Missile — Bows,9,13,shared_ladder,all_missiles,plate_armor,5,1d6,1,0.1667,0.1667,20,1,0.1,0.0272
+small_bow,Missile — Bows,9,14,shared_ladder,bows_and_slings,none,0,1d6+1,2,4.5,1.0,13,1,0.45,2.1037
+small_bow,Missile — Bows,9,14,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+small_bow,Missile — Bows,9,14,shared_ladder,bows_and_slings,chainmail,3,1d6+1,2,1.6667,0.6667,17,1,0.25,0.4583
+small_bow,Missile — Bows,9,14,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,2,0.5,0.3333,20,1,0.1,0.0631
+small_bow,Missile — Bows,9,14,shared_ladder,all_missiles,none,0,1d6+1,2,4.5,1.0,13,1,0.45,2.1037
+small_bow,Missile — Bows,9,14,shared_ladder,all_missiles,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+small_bow,Missile — Bows,9,14,shared_ladder,all_missiles,chainmail,3,1d6+1,2,1.6667,0.6667,17,1,0.25,0.4583
+small_bow,Missile — Bows,9,14,shared_ladder,all_missiles,plate_armor,5,1d6+1,2,0.5,0.3333,20,1,0.1,0.0631
+small_bow,Missile — Bows,9,15,shared_ladder,bows_and_slings,none,0,1d6+1,2,4.5,1.0,13,1,0.45,2.1037
+small_bow,Missile — Bows,9,15,shared_ladder,bows_and_slings,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+small_bow,Missile — Bows,9,15,shared_ladder,bows_and_slings,chainmail,3,1d6+1,2,1.6667,0.6667,17,1,0.25,0.4583
+small_bow,Missile — Bows,9,15,shared_ladder,bows_and_slings,plate_armor,5,1d6+1,2,0.5,0.3333,20,1,0.1,0.0631
+small_bow,Missile — Bows,9,15,shared_ladder,all_missiles,none,0,1d6+1,2,4.5,1.0,13,1,0.45,2.1037
+small_bow,Missile — Bows,9,15,shared_ladder,all_missiles,leather_armor,2,1d6+1,2,2.5,0.8333,14,1,0.4,1.07
+small_bow,Missile — Bows,9,15,shared_ladder,all_missiles,chainmail,3,1d6+1,2,1.6667,0.6667,17,1,0.25,0.4583
+small_bow,Missile — Bows,9,15,shared_ladder,all_missiles,plate_armor,5,1d6+1,2,0.5,0.3333,20,1,0.1,0.0631
+small_bow,Missile — Bows,9,16,shared_ladder,bows_and_slings,none,0,1d6+2,3,5.5,1.0,13,1,0.45,2.5537
+small_bow,Missile — Bows,9,16,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+small_bow,Missile — Bows,9,16,shared_ladder,bows_and_slings,chainmail,3,1d6+2,3,2.5,0.8333,17,1,0.25,0.6687
+small_bow,Missile — Bows,9,16,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,3,1.0,0.5,20,1,0.1,0.1151
+small_bow,Missile — Bows,9,16,shared_ladder,all_missiles,none,0,1d6+2,3,5.5,1.0,13,1,0.45,2.5537
+small_bow,Missile — Bows,9,16,shared_ladder,all_missiles,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+small_bow,Missile — Bows,9,16,shared_ladder,all_missiles,chainmail,3,1d6+2,3,2.5,0.8333,17,1,0.25,0.6687
+small_bow,Missile — Bows,9,16,shared_ladder,all_missiles,plate_armor,5,1d6+2,3,1.0,0.5,20,1,0.1,0.1151
+small_bow,Missile — Bows,9,17,shared_ladder,bows_and_slings,none,0,1d6+2,3,5.5,1.0,13,1,0.45,2.5537
+small_bow,Missile — Bows,9,17,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+small_bow,Missile — Bows,9,17,shared_ladder,bows_and_slings,chainmail,3,1d6+2,3,2.5,0.8333,17,1,0.25,0.6687
+small_bow,Missile — Bows,9,17,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,3,1.0,0.5,20,1,0.1,0.1151
+small_bow,Missile — Bows,9,17,shared_ladder,all_missiles,none,0,1d6+2,3,5.5,1.0,13,1,0.45,2.5537
+small_bow,Missile — Bows,9,17,shared_ladder,all_missiles,leather_armor,2,1d6+2,3,3.5,1.0,14,1,0.4,1.47
+small_bow,Missile — Bows,9,17,shared_ladder,all_missiles,chainmail,3,1d6+2,3,2.5,0.8333,17,1,0.25,0.6687
+small_bow,Missile — Bows,9,17,shared_ladder,all_missiles,plate_armor,5,1d6+2,3,1.0,0.5,20,1,0.1,0.1151
+small_bow,Missile — Bows,9,18,shared_ladder,bows_and_slings,none,0,1d6+3,4,6.5,1.0,13,1,0.45,3.0038
+small_bow,Missile — Bows,9,18,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+small_bow,Missile — Bows,9,18,shared_ladder,bows_and_slings,chainmail,3,1d6+3,4,3.5,1.0,17,1,0.25,0.9187
+small_bow,Missile — Bows,9,18,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,4,1.6667,0.6667,20,1,0.1,0.1833
+small_bow,Missile — Bows,9,18,shared_ladder,all_missiles,none,0,1d6+3,4,6.5,1.0,13,1,0.45,3.0038
+small_bow,Missile — Bows,9,18,shared_ladder,all_missiles,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+small_bow,Missile — Bows,9,18,shared_ladder,all_missiles,chainmail,3,1d6+3,4,3.5,1.0,17,1,0.25,0.9187
+small_bow,Missile — Bows,9,18,shared_ladder,all_missiles,plate_armor,5,1d6+3,4,1.6667,0.6667,20,1,0.1,0.1833
+small_bow,Missile — Bows,9,19,shared_ladder,bows_and_slings,none,0,1d6+3,4,6.5,1.0,13,1,0.45,3.0038
+small_bow,Missile — Bows,9,19,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+small_bow,Missile — Bows,9,19,shared_ladder,bows_and_slings,chainmail,3,1d6+3,4,3.5,1.0,17,1,0.25,0.9187
+small_bow,Missile — Bows,9,19,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,4,1.6667,0.6667,20,1,0.1,0.1833
+small_bow,Missile — Bows,9,19,shared_ladder,all_missiles,none,0,1d6+3,4,6.5,1.0,13,1,0.45,3.0038
+small_bow,Missile — Bows,9,19,shared_ladder,all_missiles,leather_armor,2,1d6+3,4,4.5,1.0,14,1,0.4,1.87
+small_bow,Missile — Bows,9,19,shared_ladder,all_missiles,chainmail,3,1d6+3,4,3.5,1.0,17,1,0.25,0.9187
+small_bow,Missile — Bows,9,19,shared_ladder,all_missiles,plate_armor,5,1d6+3,4,1.6667,0.6667,20,1,0.1,0.1833
+small_bow,Missile — Bows,9,24,shared_ladder,bows_and_slings,none,0,1d6+6,7,9.5,1.0,13,1,0.45,4.3538
+small_bow,Missile — Bows,9,24,shared_ladder,bows_and_slings,leather_armor,2,1d6+6,7,7.5,1.0,14,1,0.4,3.07
+small_bow,Missile — Bows,9,24,shared_ladder,bows_and_slings,chainmail,3,1d6+6,7,6.5,1.0,17,1,0.25,1.6687
+small_bow,Missile — Bows,9,24,shared_ladder,bows_and_slings,plate_armor,5,1d6+6,7,4.5,1.0,20,1,0.1,0.4675
+small_bow,Missile — Bows,9,24,shared_ladder,all_missiles,none,0,1d6+6,7,9.5,1.0,13,1,0.45,4.3538
+small_bow,Missile — Bows,9,24,shared_ladder,all_missiles,leather_armor,2,1d6+6,7,7.5,1.0,14,1,0.4,3.07
+small_bow,Missile — Bows,9,24,shared_ladder,all_missiles,chainmail,3,1d6+6,7,6.5,1.0,17,1,0.25,1.6687
+small_bow,Missile — Bows,9,24,shared_ladder,all_missiles,plate_armor,5,1d6+6,7,4.5,1.0,20,1,0.1,0.4675
+small_bow,Missile — Bows,9,30,shared_ladder,bows_and_slings,none,0,1d6+9,10,12.5,1.0,13,1,0.45,5.7038
+small_bow,Missile — Bows,9,30,shared_ladder,bows_and_slings,leather_armor,2,1d6+9,10,10.5,1.0,14,1,0.4,4.27
+small_bow,Missile — Bows,9,30,shared_ladder,bows_and_slings,chainmail,3,1d6+9,10,9.5,1.0,17,1,0.25,2.4188
+small_bow,Missile — Bows,9,30,shared_ladder,bows_and_slings,plate_armor,5,1d6+9,10,7.5,1.0,20,1,0.1,0.7675
+small_bow,Missile — Bows,9,30,shared_ladder,all_missiles,none,0,1d6+9,10,12.5,1.0,13,1,0.45,5.7038
+small_bow,Missile — Bows,9,30,shared_ladder,all_missiles,leather_armor,2,1d6+9,10,10.5,1.0,14,1,0.4,4.27
+small_bow,Missile — Bows,9,30,shared_ladder,all_missiles,chainmail,3,1d6+9,10,9.5,1.0,17,1,0.25,2.4188
+small_bow,Missile — Bows,9,30,shared_ladder,all_missiles,plate_armor,5,1d6+9,10,7.5,1.0,20,1,0.1,0.7675
+longbow,Missile — Bows,11,3,shared_ladder,bows_and_slings,none,0,1d6-1,-3,2.5,0.8333,13,-7,0.05,0.1338
+longbow,Missile — Bows,11,3,shared_ladder,bows_and_slings,leather_armor,2,1d6-1,-3,1.0,0.5,14,-7,0.05,0.0576
+longbow,Missile — Bows,11,3,shared_ladder,bows_and_slings,chainmail,3,1d6-1,-3,0.5,0.3333,17,-7,0.05,0.0315
+longbow,Missile — Bows,11,3,shared_ladder,bows_and_slings,plate_armor,5,1d6-1,-3,0.0,0,20,-7,0.05,0.0039
+longbow,Missile — Bows,11,3,shared_ladder,all_missiles,none,0,1d6-1,-3,2.5,0.8333,13,-7,0.05,0.1338
+longbow,Missile — Bows,11,3,shared_ladder,all_missiles,leather_armor,2,1d6-1,-3,1.0,0.5,14,-7,0.05,0.0576
+longbow,Missile — Bows,11,3,shared_ladder,all_missiles,chainmail,3,1d6-1,-3,0.5,0.3333,17,-7,0.05,0.0315
+longbow,Missile — Bows,11,3,shared_ladder,all_missiles,plate_armor,5,1d6-1,-3,0.0,0,20,-7,0.05,0.0039
+longbow,Missile — Bows,11,5,shared_ladder,bows_and_slings,none,0,1d6,-2,3.5,1.0,13,-5,0.15,0.5512
+longbow,Missile — Bows,11,5,shared_ladder,bows_and_slings,leather_armor,2,1d6,-2,1.6667,0.6667,14,-5,0.1,0.1833
+longbow,Missile — Bows,11,5,shared_ladder,bows_and_slings,chainmail,3,1d6,-2,1.0,0.5,17,-5,0.05,0.0576
+longbow,Missile — Bows,11,5,shared_ladder,bows_and_slings,plate_armor,5,1d6,-2,0.1667,0.1667,20,-5,0.05,0.0136
+longbow,Missile — Bows,11,5,shared_ladder,all_missiles,none,0,1d6,-2,3.5,1.0,13,-5,0.15,0.5512
+longbow,Missile — Bows,11,5,shared_ladder,all_missiles,leather_armor,2,1d6,-2,1.6667,0.6667,14,-5,0.1,0.1833
+longbow,Missile — Bows,11,5,shared_ladder,all_missiles,chainmail,3,1d6,-2,1.0,0.5,17,-5,0.05,0.0576
+longbow,Missile — Bows,11,5,shared_ladder,all_missiles,plate_armor,5,1d6,-2,0.1667,0.1667,20,-5,0.05,0.0136
+longbow,Missile — Bows,11,8,shared_ladder,bows_and_slings,none,0,1d6+2,0,5.5,1.0,13,-2,0.3,1.7025
+longbow,Missile — Bows,11,8,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,0,3.5,1.0,14,-2,0.25,0.9187
+longbow,Missile — Bows,11,8,shared_ladder,bows_and_slings,chainmail,3,1d6+2,0,2.5,0.8333,17,-2,0.1,0.2675
+longbow,Missile — Bows,11,8,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,0,1.0,0.5,20,-2,0.05,0.0576
+longbow,Missile — Bows,11,8,shared_ladder,all_missiles,none,0,1d6+2,0,5.5,1.0,13,-2,0.3,1.7025
+longbow,Missile — Bows,11,8,shared_ladder,all_missiles,leather_armor,2,1d6+2,0,3.5,1.0,14,-2,0.25,0.9187
+longbow,Missile — Bows,11,8,shared_ladder,all_missiles,chainmail,3,1d6+2,0,2.5,0.8333,17,-2,0.1,0.2675
+longbow,Missile — Bows,11,8,shared_ladder,all_missiles,plate_armor,5,1d6+2,0,1.0,0.5,20,-2,0.05,0.0576
+longbow,Missile — Bows,11,10,shared_ladder,bows_and_slings,none,0,1d6+2,0,5.5,1.0,13,0,0.4,2.27
+longbow,Missile — Bows,11,10,shared_ladder,bows_and_slings,leather_armor,2,1d6+2,0,3.5,1.0,14,0,0.35,1.2862
+longbow,Missile — Bows,11,10,shared_ladder,bows_and_slings,chainmail,3,1d6+2,0,2.5,0.8333,17,0,0.2,0.535
+longbow,Missile — Bows,11,10,shared_ladder,bows_and_slings,plate_armor,5,1d6+2,0,1.0,0.5,20,0,0.05,0.0576
+longbow,Missile — Bows,11,10,shared_ladder,all_missiles,none,0,1d6+2,0,5.5,1.0,13,0,0.4,2.27
+longbow,Missile — Bows,11,10,shared_ladder,all_missiles,leather_armor,2,1d6+2,0,3.5,1.0,14,0,0.35,1.2862
+longbow,Missile — Bows,11,10,shared_ladder,all_missiles,chainmail,3,1d6+2,0,2.5,0.8333,17,0,0.2,0.535
+longbow,Missile — Bows,11,10,shared_ladder,all_missiles,plate_armor,5,1d6+2,0,1.0,0.5,20,0,0.05,0.0576
+longbow,Missile — Bows,11,12,shared_ladder,bows_and_slings,none,0,1d6+3,1,6.5,1.0,13,1,0.45,3.0038
+longbow,Missile — Bows,11,12,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,1,4.5,1.0,14,1,0.4,1.87
+longbow,Missile — Bows,11,12,shared_ladder,bows_and_slings,chainmail,3,1d6+3,1,3.5,1.0,17,1,0.25,0.9187
+longbow,Missile — Bows,11,12,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,1,1.6667,0.6667,20,1,0.1,0.1833
+longbow,Missile — Bows,11,12,shared_ladder,all_missiles,none,0,1d6+3,1,6.5,1.0,13,1,0.45,3.0038
+longbow,Missile — Bows,11,12,shared_ladder,all_missiles,leather_armor,2,1d6+3,1,4.5,1.0,14,1,0.4,1.87
+longbow,Missile — Bows,11,12,shared_ladder,all_missiles,chainmail,3,1d6+3,1,3.5,1.0,17,1,0.25,0.9187
+longbow,Missile — Bows,11,12,shared_ladder,all_missiles,plate_armor,5,1d6+3,1,1.6667,0.6667,20,1,0.1,0.1833
+longbow,Missile — Bows,11,13,shared_ladder,bows_and_slings,none,0,1d6+3,1,6.5,1.0,13,1,0.45,3.0038
+longbow,Missile — Bows,11,13,shared_ladder,bows_and_slings,leather_armor,2,1d6+3,1,4.5,1.0,14,1,0.4,1.87
+longbow,Missile — Bows,11,13,shared_ladder,bows_and_slings,chainmail,3,1d6+3,1,3.5,1.0,17,1,0.25,0.9187
+longbow,Missile — Bows,11,13,shared_ladder,bows_and_slings,plate_armor,5,1d6+3,1,1.6667,0.6667,20,1,0.1,0.1833
+longbow,Missile — Bows,11,13,shared_ladder,all_missiles,none,0,1d6+3,1,6.5,1.0,13,1,0.45,3.0038
+longbow,Missile — Bows,11,13,shared_ladder,all_missiles,leather_armor,2,1d6+3,1,4.5,1.0,14,1,0.4,1.87
+longbow,Missile — Bows,11,13,shared_ladder,all_missiles,chainmail,3,1d6+3,1,3.5,1.0,17,1,0.25,0.9187
+longbow,Missile — Bows,11,13,shared_ladder,all_missiles,plate_armor,5,1d6+3,1,1.6667,0.6667,20,1,0.1,0.1833
+longbow,Missile — Bows,11,14,shared_ladder,bows_and_slings,none,0,1d6+4,2,7.5,1.0,13,1,0.45,3.4537
+longbow,Missile — Bows,11,14,shared_ladder,bows_and_slings,leather_armor,2,1d6+4,2,5.5,1.0,14,1,0.4,2.27
+longbow,Missile — Bows,11,14,shared_ladder,bows_and_slings,chainmail,3,1d6+4,2,4.5,1.0,17,1,0.25,1.1687
+longbow,Missile — Bows,11,14,shared_ladder,bows_and_slings,plate_armor,5,1d6+4,2,2.5,0.8333,20,1,0.1,0.2675
+longbow,Missile — Bows,11,14,shared_ladder,all_missiles,none,0,1d6+4,2,7.5,1.0,13,1,0.45,3.4537
+longbow,Missile — Bows,11,14,shared_ladder,all_missiles,leather_armor,2,1d6+4,2,5.5,1.0,14,1,0.4,2.27
+longbow,Missile — Bows,11,14,shared_ladder,all_missiles,chainmail,3,1d6+4,2,4.5,1.0,17,1,0.25,1.1687
+longbow,Missile — Bows,11,14,shared_ladder,all_missiles,plate_armor,5,1d6+4,2,2.5,0.8333,20,1,0.1,0.2675
+longbow,Missile — Bows,11,15,shared_ladder,bows_and_slings,none,0,1d6+4,2,7.5,1.0,13,1,0.45,3.4537
+longbow,Missile — Bows,11,15,shared_ladder,bows_and_slings,leather_armor,2,1d6+4,2,5.5,1.0,14,1,0.4,2.27
+longbow,Missile — Bows,11,15,shared_ladder,bows_and_slings,chainmail,3,1d6+4,2,4.5,1.0,17,1,0.25,1.1687
+longbow,Missile — Bows,11,15,shared_ladder,bows_and_slings,plate_armor,5,1d6+4,2,2.5,0.8333,20,1,0.1,0.2675
+longbow,Missile — Bows,11,15,shared_ladder,all_missiles,none,0,1d6+4,2,7.5,1.0,13,1,0.45,3.4537
+longbow,Missile — Bows,11,15,shared_ladder,all_missiles,leather_armor,2,1d6+4,2,5.5,1.0,14,1,0.4,2.27
+longbow,Missile — Bows,11,15,shared_ladder,all_missiles,chainmail,3,1d6+4,2,4.5,1.0,17,1,0.25,1.1687
+longbow,Missile — Bows,11,15,shared_ladder,all_missiles,plate_armor,5,1d6+4,2,2.5,0.8333,20,1,0.1,0.2675
+longbow,Missile — Bows,11,16,shared_ladder,bows_and_slings,none,0,1d6+5,3,8.5,1.0,13,1,0.45,3.9038
+longbow,Missile — Bows,11,16,shared_ladder,bows_and_slings,leather_armor,2,1d6+5,3,6.5,1.0,14,1,0.4,2.67
+longbow,Missile — Bows,11,16,shared_ladder,bows_and_slings,chainmail,3,1d6+5,3,5.5,1.0,17,1,0.25,1.4187
+longbow,Missile — Bows,11,16,shared_ladder,bows_and_slings,plate_armor,5,1d6+5,3,3.5,1.0,20,1,0.1,0.3675
+longbow,Missile — Bows,11,16,shared_ladder,all_missiles,none,0,1d6+5,3,8.5,1.0,13,1,0.45,3.9038
+longbow,Missile — Bows,11,16,shared_ladder,all_missiles,leather_armor,2,1d6+5,3,6.5,1.0,14,1,0.4,2.67
+longbow,Missile — Bows,11,16,shared_ladder,all_missiles,chainmail,3,1d6+5,3,5.5,1.0,17,1,0.25,1.4187
+longbow,Missile — Bows,11,16,shared_ladder,all_missiles,plate_armor,5,1d6+5,3,3.5,1.0,20,1,0.1,0.3675
+longbow,Missile — Bows,11,17,shared_ladder,bows_and_slings,none,0,1d6+5,3,8.5,1.0,13,1,0.45,3.9038
+longbow,Missile — Bows,11,17,shared_ladder,bows_and_slings,leather_armor,2,1d6+5,3,6.5,1.0,14,1,0.4,2.67
+longbow,Missile — Bows,11,17,shared_ladder,bows_and_slings,chainmail,3,1d6+5,3,5.5,1.0,17,1,0.25,1.4187
+longbow,Missile — Bows,11,17,shared_ladder,bows_and_slings,plate_armor,5,1d6+5,3,3.5,1.0,20,1,0.1,0.3675
+longbow,Missile — Bows,11,17,shared_ladder,all_missiles,none,0,1d6+5,3,8.5,1.0,13,1,0.45,3.9038
+longbow,Missile — Bows,11,17,shared_ladder,all_missiles,leather_armor,2,1d6+5,3,6.5,1.0,14,1,0.4,2.67
+longbow,Missile — Bows,11,17,shared_ladder,all_missiles,chainmail,3,1d6+5,3,5.5,1.0,17,1,0.25,1.4187
+longbow,Missile — Bows,11,17,shared_ladder,all_missiles,plate_armor,5,1d6+5,3,3.5,1.0,20,1,0.1,0.3675
+longbow,Missile — Bows,11,18,shared_ladder,bows_and_slings,none,0,1d6+6,4,9.5,1.0,13,1,0.45,4.3538
+longbow,Missile — Bows,11,18,shared_ladder,bows_and_slings,leather_armor,2,1d6+6,4,7.5,1.0,14,1,0.4,3.07
+longbow,Missile — Bows,11,18,shared_ladder,bows_and_slings,chainmail,3,1d6+6,4,6.5,1.0,17,1,0.25,1.6687
+longbow,Missile — Bows,11,18,shared_ladder,bows_and_slings,plate_armor,5,1d6+6,4,4.5,1.0,20,1,0.1,0.4675
+longbow,Missile — Bows,11,18,shared_ladder,all_missiles,none,0,1d6+6,4,9.5,1.0,13,1,0.45,4.3538
+longbow,Missile — Bows,11,18,shared_ladder,all_missiles,leather_armor,2,1d6+6,4,7.5,1.0,14,1,0.4,3.07
+longbow,Missile — Bows,11,18,shared_ladder,all_missiles,chainmail,3,1d6+6,4,6.5,1.0,17,1,0.25,1.6687
+longbow,Missile — Bows,11,18,shared_ladder,all_missiles,plate_armor,5,1d6+6,4,4.5,1.0,20,1,0.1,0.4675
+longbow,Missile — Bows,11,19,shared_ladder,bows_and_slings,none,0,1d6+6,4,9.5,1.0,13,1,0.45,4.3538
+longbow,Missile — Bows,11,19,shared_ladder,bows_and_slings,leather_armor,2,1d6+6,4,7.5,1.0,14,1,0.4,3.07
+longbow,Missile — Bows,11,19,shared_ladder,bows_and_slings,chainmail,3,1d6+6,4,6.5,1.0,17,1,0.25,1.6687
+longbow,Missile — Bows,11,19,shared_ladder,bows_and_slings,plate_armor,5,1d6+6,4,4.5,1.0,20,1,0.1,0.4675
+longbow,Missile — Bows,11,19,shared_ladder,all_missiles,none,0,1d6+6,4,9.5,1.0,13,1,0.45,4.3538
+longbow,Missile — Bows,11,19,shared_ladder,all_missiles,leather_armor,2,1d6+6,4,7.5,1.0,14,1,0.4,3.07
+longbow,Missile — Bows,11,19,shared_ladder,all_missiles,chainmail,3,1d6+6,4,6.5,1.0,17,1,0.25,1.6687
+longbow,Missile — Bows,11,19,shared_ladder,all_missiles,plate_armor,5,1d6+6,4,4.5,1.0,20,1,0.1,0.4675
+longbow,Missile — Bows,11,24,shared_ladder,bows_and_slings,none,0,1d6+9,7,12.5,1.0,13,1,0.45,5.7038
+longbow,Missile — Bows,11,24,shared_ladder,bows_and_slings,leather_armor,2,1d6+9,7,10.5,1.0,14,1,0.4,4.27
+longbow,Missile — Bows,11,24,shared_ladder,bows_and_slings,chainmail,3,1d6+9,7,9.5,1.0,17,1,0.25,2.4188
+longbow,Missile — Bows,11,24,shared_ladder,bows_and_slings,plate_armor,5,1d6+9,7,7.5,1.0,20,1,0.1,0.7675
+longbow,Missile — Bows,11,24,shared_ladder,all_missiles,none,0,1d6+9,7,12.5,1.0,13,1,0.45,5.7038
+longbow,Missile — Bows,11,24,shared_ladder,all_missiles,leather_armor,2,1d6+9,7,10.5,1.0,14,1,0.4,4.27
+longbow,Missile — Bows,11,24,shared_ladder,all_missiles,chainmail,3,1d6+9,7,9.5,1.0,17,1,0.25,2.4188
+longbow,Missile — Bows,11,24,shared_ladder,all_missiles,plate_armor,5,1d6+9,7,7.5,1.0,20,1,0.1,0.7675
+longbow,Missile — Bows,11,30,shared_ladder,bows_and_slings,none,0,1d6+12,10,15.5,1.0,13,1,0.45,7.0538
+longbow,Missile — Bows,11,30,shared_ladder,bows_and_slings,leather_armor,2,1d6+12,10,13.5,1.0,14,1,0.4,5.47
+longbow,Missile — Bows,11,30,shared_ladder,bows_and_slings,chainmail,3,1d6+12,10,12.5,1.0,17,1,0.25,3.1688
+longbow,Missile — Bows,11,30,shared_ladder,bows_and_slings,plate_armor,5,1d6+12,10,10.5,1.0,20,1,0.1,1.0675
+longbow,Missile — Bows,11,30,shared_ladder,all_missiles,none,0,1d6+12,10,15.5,1.0,13,1,0.45,7.0538
+longbow,Missile — Bows,11,30,shared_ladder,all_missiles,leather_armor,2,1d6+12,10,13.5,1.0,14,1,0.4,5.47
+longbow,Missile — Bows,11,30,shared_ladder,all_missiles,chainmail,3,1d6+12,10,12.5,1.0,17,1,0.25,3.1688
+longbow,Missile — Bows,11,30,shared_ladder,all_missiles,plate_armor,5,1d6+12,10,10.5,1.0,20,1,0.1,1.0675
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-8,0.05,0.3675
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-8,0.05,0.2675
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-8,0.05,0.2188
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,-8,0.05,0.1307
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,all_missiles,none,0,2d6-3,-3,4.0278,0.9167,14,-8,0.05,0.2188
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,all_missiles,leather_armor,2,2d6-3,-3,2.2778,0.7222,14,-8,0.05,0.1307
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,all_missiles,chainmail,3,2d6-3,-3,1.5556,0.5833,15,-8,0.05,0.0939
+light_crossbow,Missile — Crossbows,12,3,shared_ladder,all_missiles,plate_armor,5,2d6-3,-3,0.5556,0.2778,16,-8,0.05,0.0415
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-6,0.05,0.3675
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-6,0.05,0.2675
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-6,0.05,0.2188
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,-6,0.05,0.1307
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,all_missiles,none,0,2d6-2,-2,5.0,0.9722,14,-6,0.05,0.2675
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,all_missiles,leather_armor,2,2d6-2,-2,3.1111,0.8333,14,-6,0.05,0.1728
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,all_missiles,chainmail,3,2d6-2,-2,2.2778,0.7222,15,-6,0.05,0.1307
+light_crossbow,Missile — Crossbows,12,5,shared_ladder,all_missiles,plate_armor,5,2d6-2,-2,0.9722,0.4167,16,-6,0.05,0.0637
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-3,0.2,1.47
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-3,0.2,1.07
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-3,0.15,0.6565
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,-3,0.1,0.2614
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,all_missiles,none,0,2d6,0,7.0,1.0,14,-3,0.2,1.47
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,all_missiles,leather_armor,2,2d6,0,5.0,0.9722,14,-3,0.2,1.07
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,all_missiles,chainmail,3,2d6,0,4.0278,0.9167,15,-3,0.15,0.6565
+light_crossbow,Missile — Crossbows,12,8,shared_ladder,all_missiles,plate_armor,5,2d6,0,2.2778,0.7222,16,-3,0.1,0.2614
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,-1,0.3,2.205
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,-1,0.3,1.605
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,-1,0.25,1.0941
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,-1,0.2,0.5228
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,all_missiles,none,0,2d6,0,7.0,1.0,14,-1,0.3,2.205
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,all_missiles,leather_armor,2,2d6,0,5.0,0.9722,14,-1,0.3,1.605
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,all_missiles,chainmail,3,2d6,0,4.0278,0.9167,15,-1,0.25,1.0941
+light_crossbow,Missile — Crossbows,12,10,shared_ladder,all_missiles,plate_armor,5,2d6,0,2.2778,0.7222,16,-1,0.2,0.5228
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,all_missiles,none,0,2d6+1,1,8.0,1.0,14,1,0.4,3.34
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,all_missiles,leather_armor,2,2d6+1,1,6.0,1.0,14,1,0.4,2.54
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,all_missiles,chainmail,3,2d6+1,1,5.0,0.9722,15,1,0.35,1.8725
+light_crossbow,Missile — Crossbows,12,12,shared_ladder,all_missiles,plate_armor,5,2d6+1,1,3.1111,0.8333,16,1,0.3,1.0367
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,all_missiles,none,0,2d6+1,1,8.0,1.0,14,1,0.4,3.34
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,all_missiles,leather_armor,2,2d6+1,1,6.0,1.0,14,1,0.4,2.54
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,all_missiles,chainmail,3,2d6+1,1,5.0,0.9722,15,1,0.35,1.8725
+light_crossbow,Missile — Crossbows,12,13,shared_ladder,all_missiles,plate_armor,5,2d6+1,1,3.1111,0.8333,16,1,0.3,1.0367
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,all_missiles,none,0,2d6+2,2,9.0,1.0,14,1,0.4,3.74
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,all_missiles,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,all_missiles,chainmail,3,2d6+2,2,6.0,1.0,15,1,0.35,2.2225
+light_crossbow,Missile — Crossbows,12,14,shared_ladder,all_missiles,plate_armor,5,2d6+2,2,4.0278,0.9167,16,1,0.3,1.3129
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,all_missiles,none,0,2d6+2,2,9.0,1.0,14,1,0.4,3.74
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,all_missiles,leather_armor,2,2d6+2,2,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,all_missiles,chainmail,3,2d6+2,2,6.0,1.0,15,1,0.35,2.2225
+light_crossbow,Missile — Crossbows,12,15,shared_ladder,all_missiles,plate_armor,5,2d6+2,2,4.0278,0.9167,16,1,0.3,1.3129
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,all_missiles,none,0,2d6+3,3,10.0,1.0,14,1,0.4,4.14
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,all_missiles,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,all_missiles,chainmail,3,2d6+3,3,7.0,1.0,15,1,0.35,2.5725
+light_crossbow,Missile — Crossbows,12,16,shared_ladder,all_missiles,plate_armor,5,2d6+3,3,5.0,0.9722,16,1,0.3,1.605
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,all_missiles,none,0,2d6+3,3,10.0,1.0,14,1,0.4,4.14
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,all_missiles,leather_armor,2,2d6+3,3,8.0,1.0,14,1,0.4,3.34
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,all_missiles,chainmail,3,2d6+3,3,7.0,1.0,15,1,0.35,2.5725
+light_crossbow,Missile — Crossbows,12,17,shared_ladder,all_missiles,plate_armor,5,2d6+3,3,5.0,0.9722,16,1,0.3,1.605
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,all_missiles,none,0,2d6+4,4,11.0,1.0,14,1,0.4,4.54
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,all_missiles,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,all_missiles,chainmail,3,2d6+4,4,8.0,1.0,15,1,0.35,2.9225
+light_crossbow,Missile — Crossbows,12,18,shared_ladder,all_missiles,plate_armor,5,2d6+4,4,6.0,1.0,16,1,0.3,1.905
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,all_missiles,none,0,2d6+4,4,11.0,1.0,14,1,0.4,4.54
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,all_missiles,leather_armor,2,2d6+4,4,9.0,1.0,14,1,0.4,3.74
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,all_missiles,chainmail,3,2d6+4,4,8.0,1.0,15,1,0.35,2.9225
+light_crossbow,Missile — Crossbows,12,19,shared_ladder,all_missiles,plate_armor,5,2d6+4,4,6.0,1.0,16,1,0.3,1.905
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,all_missiles,none,0,2d6+7,7,14.0,1.0,14,1,0.4,5.74
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,all_missiles,leather_armor,2,2d6+7,7,12.0,1.0,14,1,0.4,4.94
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,all_missiles,chainmail,3,2d6+7,7,11.0,1.0,15,1,0.35,3.9725
+light_crossbow,Missile — Crossbows,12,24,shared_ladder,all_missiles,plate_armor,5,2d6+7,7,9.0,1.0,16,1,0.3,2.805
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,bows_and_slings,none,0,2d6,0,7.0,1.0,14,1,0.4,2.94
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,bows_and_slings,leather_armor,2,2d6,0,5.0,0.9722,14,1,0.4,2.14
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,bows_and_slings,chainmail,3,2d6,0,4.0278,0.9167,15,1,0.35,1.5317
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,bows_and_slings,plate_armor,5,2d6,0,2.2778,0.7222,16,1,0.3,0.7842
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,all_missiles,none,0,2d6+10,10,17.0,1.0,14,1,0.4,6.94
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,all_missiles,leather_armor,2,2d6+10,10,15.0,1.0,14,1,0.4,6.14
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,all_missiles,chainmail,3,2d6+10,10,14.0,1.0,15,1,0.35,5.0225
+light_crossbow,Missile — Crossbows,12,30,shared_ladder,all_missiles,plate_armor,5,2d6+10,10,12.0,1.0,16,1,0.3,3.705
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-11,0.05,0.5513
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-11,0.05,0.4513
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-11,0.05,0.4013
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-11,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,all_missiles,none,0,3d6-3,-3,7.5,0.9954,14,-11,0.05,0.4013
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,all_missiles,leather_armor,2,3d6-3,-3,5.5231,0.9537,14,-11,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,all_missiles,chainmail,3,3d6-3,-3,4.5694,0.9074,15,-11,0.05,0.2545
+heavy_crossbow,Missile — Crossbows,15,3,shared_ladder,all_missiles,plate_armor,5,3d6-3,-3,2.8241,0.7407,16,-11,0.05,0.1666
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-9,0.05,0.5513
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-9,0.05,0.4513
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-9,0.05,0.4013
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-9,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,all_missiles,none,0,3d6-2,-2,8.5,1.0,14,-9,0.05,0.4513
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,all_missiles,leather_armor,2,3d6-2,-2,6.5046,0.9815,14,-9,0.05,0.3515
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,all_missiles,chainmail,3,3d6-2,-2,5.5231,0.9537,15,-9,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,5,shared_ladder,all_missiles,plate_armor,5,3d6-2,-2,3.662,0.838,16,-9,0.05,0.2089
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-6,0.05,0.5513
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-6,0.05,0.4513
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-6,0.05,0.4013
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-6,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,all_missiles,none,0,3d6,0,10.5,1.0,14,-6,0.05,0.5513
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,all_missiles,leather_armor,2,3d6,0,8.5,1.0,14,-6,0.05,0.4513
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,all_missiles,chainmail,3,3d6,0,7.5,0.9954,15,-6,0.05,0.4013
+heavy_crossbow,Missile — Crossbows,15,8,shared_ladder,all_missiles,plate_armor,5,3d6,0,5.5231,0.9537,16,-6,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-4,0.15,1.6538
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-4,0.15,1.3538
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-4,0.1,0.8025
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-4,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,all_missiles,none,0,3d6,0,10.5,1.0,14,-4,0.15,1.6538
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,all_missiles,leather_armor,2,3d6,0,8.5,1.0,14,-4,0.15,1.3538
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,all_missiles,chainmail,3,3d6,0,7.5,0.9954,15,-4,0.1,0.8025
+heavy_crossbow,Missile — Crossbows,15,10,shared_ladder,all_missiles,plate_armor,5,3d6,0,5.5231,0.9537,16,-4,0.05,0.3023
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-2,0.25,2.7563
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-2,0.25,2.2563
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-2,0.2,1.605
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-2,0.15,0.907
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,all_missiles,none,0,3d6+1,1,11.5,1.0,14,-2,0.25,3.0063
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,all_missiles,leather_armor,2,3d6+1,1,9.5,1.0,14,-2,0.25,2.5063
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,all_missiles,chainmail,3,3d6+1,1,8.5,1.0,15,-2,0.2,1.805
+heavy_crossbow,Missile — Crossbows,15,12,shared_ladder,all_missiles,plate_armor,5,3d6+1,1,6.5046,0.9815,16,-2,0.15,1.0544
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,-1,0.3,3.3075
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,-1,0.3,2.7075
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,-1,0.25,2.0063
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,-1,0.2,1.2094
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,all_missiles,none,0,3d6+1,1,11.5,1.0,14,-1,0.3,3.6075
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,all_missiles,leather_armor,2,3d6+1,1,9.5,1.0,14,-1,0.3,3.0075
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,all_missiles,chainmail,3,3d6+1,1,8.5,1.0,15,-1,0.25,2.2563
+heavy_crossbow,Missile — Crossbows,15,13,shared_ladder,all_missiles,plate_armor,5,3d6+1,1,6.5046,0.9815,16,-1,0.2,1.4059
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,0,0.35,3.8587
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,0,0.35,3.1587
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,0,0.3,2.4075
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,0,0.25,1.5117
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,all_missiles,none,0,3d6+2,2,12.5,1.0,14,0,0.35,4.5587
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,all_missiles,leather_armor,2,3d6+2,2,10.5,1.0,14,0,0.35,3.8587
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,all_missiles,chainmail,3,3d6+2,2,9.5,1.0,15,0,0.3,3.0075
+heavy_crossbow,Missile — Crossbows,15,14,shared_ladder,all_missiles,plate_armor,5,3d6+2,2,7.5,0.9954,16,0,0.25,2.0063
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,all_missiles,none,0,3d6+2,2,12.5,1.0,14,1,0.4,5.21
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,all_missiles,leather_armor,2,3d6+2,2,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,all_missiles,chainmail,3,3d6+2,2,9.5,1.0,15,1,0.35,3.5088
+heavy_crossbow,Missile — Crossbows,15,15,shared_ladder,all_missiles,plate_armor,5,3d6+2,2,7.5,0.9954,16,1,0.3,2.4075
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,all_missiles,none,0,3d6+3,3,13.5,1.0,14,1,0.4,5.61
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,all_missiles,leather_armor,2,3d6+3,3,11.5,1.0,14,1,0.4,4.81
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,all_missiles,chainmail,3,3d6+3,3,10.5,1.0,15,1,0.35,3.8587
+heavy_crossbow,Missile — Crossbows,15,16,shared_ladder,all_missiles,plate_armor,5,3d6+3,3,8.5,1.0,16,1,0.3,2.7075
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,all_missiles,none,0,3d6+3,3,13.5,1.0,14,1,0.4,5.61
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,all_missiles,leather_armor,2,3d6+3,3,11.5,1.0,14,1,0.4,4.81
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,all_missiles,chainmail,3,3d6+3,3,10.5,1.0,15,1,0.35,3.8587
+heavy_crossbow,Missile — Crossbows,15,17,shared_ladder,all_missiles,plate_armor,5,3d6+3,3,8.5,1.0,16,1,0.3,2.7075
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,all_missiles,none,0,3d6+4,4,14.5,1.0,14,1,0.4,6.01
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,all_missiles,leather_armor,2,3d6+4,4,12.5,1.0,14,1,0.4,5.21
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,all_missiles,chainmail,3,3d6+4,4,11.5,1.0,15,1,0.35,4.2088
+heavy_crossbow,Missile — Crossbows,15,18,shared_ladder,all_missiles,plate_armor,5,3d6+4,4,9.5,1.0,16,1,0.3,3.0075
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,all_missiles,none,0,3d6+4,4,14.5,1.0,14,1,0.4,6.01
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,all_missiles,leather_armor,2,3d6+4,4,12.5,1.0,14,1,0.4,5.21
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,all_missiles,chainmail,3,3d6+4,4,11.5,1.0,15,1,0.35,4.2088
+heavy_crossbow,Missile — Crossbows,15,19,shared_ladder,all_missiles,plate_armor,5,3d6+4,4,9.5,1.0,16,1,0.3,3.0075
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,all_missiles,none,0,3d6+7,7,17.5,1.0,14,1,0.4,7.21
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,all_missiles,leather_armor,2,3d6+7,7,15.5,1.0,14,1,0.4,6.41
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,all_missiles,chainmail,3,3d6+7,7,14.5,1.0,15,1,0.35,5.2588
+heavy_crossbow,Missile — Crossbows,15,24,shared_ladder,all_missiles,plate_armor,5,3d6+7,7,12.5,1.0,16,1,0.3,3.9075
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,bows_and_slings,none,0,3d6,0,10.5,1.0,14,1,0.4,4.41
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,bows_and_slings,leather_armor,2,3d6,0,8.5,1.0,14,1,0.4,3.61
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,bows_and_slings,chainmail,3,3d6,0,7.5,0.9954,15,1,0.35,2.8087
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,bows_and_slings,plate_armor,5,3d6,0,5.5231,0.9537,16,1,0.3,1.8141
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,all_missiles,none,0,3d6+10,10,20.5,1.0,14,1,0.4,8.41
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,all_missiles,leather_armor,2,3d6+10,10,18.5,1.0,14,1,0.4,7.61
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,all_missiles,chainmail,3,3d6+10,10,17.5,1.0,15,1,0.35,6.3087
+heavy_crossbow,Missile — Crossbows,15,30,shared_ladder,all_missiles,plate_armor,5,3d6+10,10,15.5,1.0,16,1,0.3,4.8075

@@ -1,6 +1,6 @@
 """STR-to-damage variants for the analysis probes: a probe-level patch, nothing in the engine.
 
-Five rules for what Strength adds to a weapon's damage:
+Six rules for what Strength adds to a weapon's damage:
 
 * ``today``    : nothing (attack-rolls.md as published).
 * ``full``     : variant A, the whole attribute modifier.
@@ -10,6 +10,12 @@ Five rules for what Strength adds to a weapon's damage:
 * ``dex_ladder``: variant E, DEX's to-hit ladder applied to STR:
   ``tarmar_rules.combat.dex_modifier(strength)``, ``floor((STR - 10) / 2)``,
   unclamped, negative below 10. It ignores the attribute modifier table.
+* ``shared_ladder``: variant F, one ladder for STR and DEX (:func:`shared_ladder`):
+  STR adds it to damage, DEX reads it for to-hit, dodge and initiative in place of
+  ``tarmar_rules``' ``dex_modifier``, and a Piercing weapon (the class read from
+  the weapon) adds the larger of the STR and DEX steps instead of the STR step
+  (finesse). DEX's step is read from the figure's combat DEX, its armour's
+  penalty included, as the engine's ``dex_bonus`` reads it.
 
 A to D read the modifier from the canon's ``skill-rules.json`` (``attribute_modifier``,
 the table attributes.md prints, clamped at 3 and 18), the same table
@@ -41,12 +47,20 @@ How it is wired, with no edit to ``tarmar_engine``:
   wrapped to hold an adjusted copy of the actor's weapon in its hand while the
   forecast is computed, then put the original back. The AI therefore scores
   blows with the damage the engine will roll.
+* DEX under F: :func:`install` rebinds every module attribute in ``tarmar_rules``
+  and ``tarmar_engine`` that holds the published ``dex_modifier`` (the function
+  itself in ``tarmar_rules.combat``, which its ``to_hit_bonus`` and
+  ``dodge_modifier`` call; the package's and ``tarmar_engine.resolution``'s
+  re-exports; ``tarmar_engine.state``'s import, which ``dex_bonus`` and so
+  initiative read) to :func:`shared_ladder`, and back for every other variant.
+  ``check_patch.py`` checks the engine's rolls and the policy's forecasts read it.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -63,7 +77,16 @@ _MODIFIER_TABLE = json.loads((CANON_DIRECTORY / "skill-rules.json").read_text())
 LOWEST_SCORE: int = _MODIFIER_TABLE["lowest_score"]
 MODIFIERS: tuple[int, ...] = tuple(_MODIFIER_TABLE["modifiers"])
 
-VARIANTS = ("today", "full", "half", "positive", "half_floor", "dex_ladder")
+SHARED_LADDER = "shared_ladder"
+VARIANTS = (
+    "today",
+    "full",
+    "half",
+    "positive",
+    "half_floor",
+    "dex_ladder",
+    SHARED_LADDER,
+)
 VARIANT_LABELS = {
     "today": "today (no STR)",
     "full": "A: full modifier",
@@ -71,10 +94,14 @@ VARIANT_LABELS = {
     "positive": "C: positive side only",
     "half_floor": "D: half of the positive side",
     "dex_ladder": "E: DEX's ladder",
+    SHARED_LADDER: "F: shared ladder + finesse",
 }
 MISSILE_POLICIES = ("bows_and_slings", "all_missiles", "no_missiles")
 BOW_CLASS = "Missile — Bows"
 CROSSBOW_CLASS = "Missile — Crossbows"
+FINESSE_CLASS = "Piercing"
+#: The packages whose ``dex_modifier`` bindings F replaces.
+ENGINE_PACKAGES = ("tarmar_rules", "tarmar_engine")
 
 
 def attribute_modifier(score: int) -> int:
@@ -83,12 +110,34 @@ def attribute_modifier(score: int) -> int:
     return MODIFIERS[index]
 
 
+def shared_ladder(score: int) -> int:
+    """Variant F's one ladder for STR and DEX.
+
+    3 -> -3, 4-5 -> -2, 6-7 -> -1, 8-11 -> 0, 12-13 -> +1, 14-15 -> +2,
+    16-17 -> +3, 18-19 -> +4, then +1 for every 2 points above 18. Below 3 the
+    same two-point steps continue (2 -> -3, 1 -> -4); the rule names no score
+    below 3.
+    """
+    if score >= 10:
+        return (score - 10) // 2
+    return -((9 - score) // 2)
+
+
+def dexterity_modifier(variant: str, dexterity: int) -> int:
+    """DEX's to-hit step under ``variant``: F's shared ladder, else the published."""
+    if variant == SHARED_LADDER:
+        return shared_ladder(dexterity)
+    return dex_modifier(dexterity)
+
+
 def variant_bonus(variant: str, strength: int) -> int:
     """The damage a variant adds for ``strength``, before asking whether the weapon takes it."""
     if variant == "today":
         return 0
     if variant == "dex_ladder":
         return dex_modifier(strength)  # DEX's to-hit ladder, from the rules package
+    if variant == SHARED_LADDER:
+        return shared_ladder(strength)
     modifier = attribute_modifier(strength)
     if variant == "full":
         return modifier
@@ -123,11 +172,23 @@ def adjusted_expression(expression: str, bonus: int) -> str:
     return f"{count}d{sides}" if total == 0 else f"{count}d{sides}{total:+d}"
 
 
+def weapon_damage_bonus(
+    variant: str, strength: int, dexterity: int, weapon_class: str
+) -> int:
+    """``variant_bonus``, with F's finesse: a Piercing weapon takes the larger step."""
+    bonus = variant_bonus(variant, strength)
+    if variant == SHARED_LADDER and weapon_class == FINESSE_CLASS:
+        return max(bonus, shared_ladder(dexterity))
+    return bonus
+
+
 def damage_bonus(combatant: CombatantState, weapon: WeaponState) -> int:
     """The bonus the active variant gives ``combatant`` with ``weapon``."""
     if not weapon_takes_strength(weapon, ACTIVE["missile_policy"]):
         return 0
-    return variant_bonus(ACTIVE["variant"], combatant.strength)
+    return weapon_damage_bonus(
+        ACTIVE["variant"], combatant.strength, combatant.dexterity, weapon.weapon_class
+    )
 
 
 ACTIVE: dict[str, str] = {"variant": "today", "missile_policy": "bows_and_slings"}
@@ -183,6 +244,21 @@ def _hth_strike_forecast(state, actor, defender, **keywords):
     )
 
 
+def dex_modifier_bindings() -> list[tuple[object, str]]:
+    """Every ``(module, name)`` in :data:`ENGINE_PACKAGES` bound to DEX's step.
+
+    Matches the published ``dex_modifier`` and :func:`shared_ladder` alike, so the
+    bindings F replaced are found again to put back.
+    """
+    return [
+        (module, name)
+        for module_name, module in list(sys.modules.items())
+        if module is not None and module_name.split(".")[0] in ENGINE_PACKAGES
+        for name, value in list(vars(module).items())
+        if value is dex_modifier or value is shared_ladder
+    ]
+
+
 def install(variant: str, missile_policy: str = "bows_and_slings") -> None:
     """Make ``variant`` the rule for every attack and forecast in this process."""
     if variant not in VARIANTS:
@@ -195,3 +271,6 @@ def install(variant: str, missile_policy: str = "bows_and_slings") -> None:
     engine.TurnRunner.roll = _roll
     policy._attack_forecast = _attack_forecast
     policy._hth_strike_forecast = _hth_strike_forecast
+    ladder = shared_ladder if variant == SHARED_LADDER else dex_modifier
+    for module, name in dex_modifier_bindings():
+        setattr(module, name, ladder)

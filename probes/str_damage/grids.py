@@ -11,7 +11,7 @@ Grids:
 * ``mirror_half_floor`` : the mirror grid's cells under variant D (``half_floor``),
   every STR pair played, none taken from B by identity.
 * ``mirror_str8`` : STR 8 against STR 12 on the mirror grid's weapons and
-  armour, today and variant E only (added with E).
+  armour, today, E and F only (added with E; F added with F).
 * ``armour``  : the figure's armour (none/leather/chainmail/plate) against a
   partner in leather, same weapon, same STR both sides.
 * ``weapons`` : the figure's weapon at STR 12/15/18 against a STR 12 broadsword,
@@ -20,12 +20,18 @@ Grids:
   both in leather, under each missile policy.
 * ``builds``  : 26 points split between STR and DEX, every build against every
   other, with a broadsword or the heaviest sword-line weapon it can wield.
+* ``builds_rapier`` : the STR 8/DEX 18 build with a rapier (STR 9 required, so
+  it rolls at -1) against each other build with its heaviest sword-line weapon,
+  both seating orders, today, E and F (added with F).
 * ``beasts``  : a broadsword figure in leather at STR 9-18 against four bestiary
   creatures; natural attacks never take the bonus.
 
 Variant E (``dex_ladder``) is one of the main variants: it is played in every
 cell of every grid (and, in the missile grid, under each missile policy), because
 it changes damage at every STR except 10 and 11, the STR 12 partners included.
+Variant F (``shared_ladder``) is one too: it changes damage at the same scores and
+moves DEX's to-hit and initiative step below DEX 10, which every figure in
+chainmail or plate (DEX 12 less 3 or 5) and the low-DEX builds reach.
 
 Variant C (``positive``) differs from A (``full``) only for a score whose
 modifier is negative, below 8; a cell whose figures are all STR 8 or more would
@@ -38,7 +44,7 @@ from __future__ import annotations
 import itertools
 from dataclasses import asdict, dataclass
 
-from variants import attribute_modifier
+from variants import SHARED_LADDER, attribute_modifier
 
 TURN_LIMIT = 150
 ADJACENT = ((0, 0), 0, (1, 0), 3)
@@ -46,7 +52,9 @@ APART = ((-3, 0), 0, (3, 0), 3)
 ARENA_RADIUS = 8
 
 STRENGTHS = (6, 9, 12, 15, 18)
-MAIN_VARIANTS = ("today", "full", "half", "dex_ladder")
+MAIN_VARIANTS = ("today", "full", "half", "dex_ladder", SHARED_LADDER)
+#: The variants the STR 8 and nimble-rapier grids play: A to D add nothing there.
+LADDER_VARIANTS = ("today", "dex_ladder", SHARED_LADDER)
 DEFAULT_MISSILE_POLICY = "bows_and_slings"
 #: The sword line by STR requirement: a figure's "fit" weapon is the heaviest it meets.
 SWORD_LINE = (
@@ -128,11 +136,11 @@ def mirror_half_floor(fights: int) -> list[Cell]:
 
 
 def mirror_str8(fights: int) -> list[Cell]:
-    """STR 8 against STR 12 on the mirror grid's weapons and armour, today and E.
+    """STR 8 against STR 12 on the mirror grid's weapons and armour, today, E, F.
 
     Added with variant E: STR 8 is the lowest score E penalises that A to D leave
     at 0, and the mirror grid has no STR 8. A to D give neither side a bonus here,
-    so they would replay today's fights and are not played.
+    so they would replay today's fights and are not played. F was added with F.
     """
     loadouts = itertools.product(
         ("dagger", "broadsword", "great_sword", "halberd"),
@@ -149,7 +157,7 @@ def mirror_str8(fights: int) -> list[Cell]:
             fights,
         )
         for weapon, worn in loadouts
-        for variant in ("today", "dex_ladder")
+        for variant in LADDER_VARIANTS
     ]
 
 
@@ -187,7 +195,7 @@ def missile(fights: int) -> list[Cell]:
     ):
         rules = [("today", DEFAULT_MISSILE_POLICY)] + [
             (variant, policy)
-            for variant in ("full", "half", "dex_ladder")
+            for variant in MAIN_VARIANTS[1:]
             for policy in ("bows_and_slings", "all_missiles", "no_missiles")
         ]
         for variant, policy in rules:
@@ -212,6 +220,35 @@ def builds(fights: int) -> list[Cell]:
     return cells
 
 
+NIMBLE = (8, 18)
+NIMBLE_WEAPON = "rapier"
+
+
+def builds_rapier(fights: int) -> list[Cell]:
+    """The STR 8/DEX 18 build with a rapier against the field, today, E and F."""
+    nimble = Side(NIMBLE[0], NIMBLE_WEAPON, "leather_armor", dexterity=NIMBLE[1])
+    cells = []
+    for strength, dexterity in BUILDS:
+        if (strength, dexterity) == NIMBLE:
+            continue
+        weapon = fit_weapon(strength)
+        other = Side(strength, weapon, "leather_armor", dexterity=dexterity)
+        for first, second in ((nimble, other), (other, nimble)):
+            for variant in LADDER_VARIANTS:
+                cells.append(
+                    Cell(
+                        "builds_rapier",
+                        variant,
+                        DEFAULT_MISSILE_POLICY,
+                        first,
+                        second,
+                        "adjacent",
+                        fights,
+                    )
+                )
+    return cells
+
+
 BEASTS = ("Gray Wolf", "Black Bear", "Lion", "Tiger")
 
 
@@ -233,5 +270,6 @@ GRIDS = {
     "weapons": (weapons, 500),
     "missile": (missile, 500),
     "builds": (builds, 300),
+    "builds_rapier": (builds_rapier, 300),
     "beasts": (beasts, 500),
 }

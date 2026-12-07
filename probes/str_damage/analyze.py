@@ -22,7 +22,14 @@ PROBE_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROBE_DIRECTORY))
 
 import variants  # noqa: E402
-from grids import MAIN_VARIANTS  # noqa: E402
+from grids import (  # noqa: E402
+    BUILDS,
+    LADDER_VARIANTS,
+    MAIN_VARIANTS,
+    NIMBLE,
+    NIMBLE_WEAPON,
+)
+from variants import SHARED_LADDER  # noqa: E402
 
 RESULTS = PROBE_DIRECTORY / "results"
 SHORT = {
@@ -32,8 +39,13 @@ SHORT = {
     "positive": "C",
     "half_floor": "D",
     "dex_ladder": "E",
+    SHARED_LADDER: "F",
 }
-MIRROR_VARIANTS = ("today", "full", "half", "half_floor", "dex_ladder")
+MIRROR_VARIANTS = ("today", "full", "half", "half_floor", "dex_ladder", SHARED_LADDER)
+#: The heaviest build, the nimble build's opponent head to head.
+BRUTE = BUILDS[0]
+#: What identifies a seated build in a row: ``<seat>_strength`` and so on.
+SIDE_KEYS = ("strength", "dexterity", "weapon")
 ARMOUR_NAMES = {"none": "none", "leather_armor": "leather", "chainmail": "chain", "plate_armor": "plate"}
 
 
@@ -88,6 +100,11 @@ def difference_text(first: Tally, second: Tally) -> str:
     return f"{delta:+.0%} ±{margin:.0%}"
 
 
+def names(played) -> list[str]:
+    """The report's short names for ``played``: today, A, B, ..."""
+    return [SHORT[variant] for variant in played]
+
+
 def table(header: list[str], body: list[list[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
     lines += ["| " + " | ".join(row) + " |" for row in body]
@@ -121,10 +138,7 @@ def damage_tables() -> str:
                 else:
                     cells.append("")
                 body.append(cells)
-        header = [
-            "weapon", "STR", "today", "A full", "B half", "C positive",
-            "D half floor", "E DEX ladder", "A, crossbows too",
-        ]
+        header = ["weapon", "STR", *names(variants.VARIANTS), "A, crossbows too"]
         out.append(
             f"#### Against {label}\n\n"
             "E[damage of an ordinary hit] / P(it gets through)\n\n"
@@ -170,7 +184,7 @@ def mirror_tables() -> str:
     out.append(
         "#### Win rate of the stronger side by STR difference"
         " (all weapons and armour, both sides STR 6-18)\n\n"
-        + table(["STR difference", "today", "A", "B", "D", "E"], body)
+        + table(["STR difference", *names(MIRROR_VARIANTS)], body)
     )
 
     body = []
@@ -182,7 +196,7 @@ def mirror_tables() -> str:
         body.append(cells)
     out.append(
         "#### Selected pairings (pooled over weapons and armour)\n\n"
-        + table(["STR figure v partner", "today", "A", "B", "D", "E"], body)
+        + table(["STR figure v partner", *names(MIRROR_VARIANTS)], body)
     )
 
     body = []
@@ -197,7 +211,7 @@ def mirror_tables() -> str:
     out.append(
         "#### Fight length (mean turns) / share unfinished at 150 turns,"
         " mirror matchups\n\n"
-        + table(["armour", "weapon", "today", "A", "B", "D", "E"], body)
+        + table(["armour", "weapon", *names(MIRROR_VARIANTS)], body)
     )
 
     body = []
@@ -213,7 +227,7 @@ def mirror_tables() -> str:
         body.append(cells)
     header = ["armour"]
     for band in ("STR 12 v 12", "STR 15-18", "STR 18 v 18"):
-        header += [f"{band} today", "A", "B", "D", "E"]
+        header += [f"{band} today", *names(MIRROR_VARIANTS[1:])]
     out.append(
         "#### Fight length / unfinished at STR 12 against 12 and when both sides"
         " are strong (pooled over weapons)\n\n" + table(header, body)
@@ -229,15 +243,15 @@ def mirror_tables() -> str:
     out.append(
         "#### Weak figures: STR 6 (modifier −2), where A and C part"
         " (pooled over weapons and armour)\n\n"
-        + table(["STR figure v partner", "today", "A", "B", "C", "D", "E"], body)
+        + table(["STR figure v partner", *names(variants.VARIANTS)], body)
     )
     return "\n\n".join(out)
 
 
 def strength_eight_table() -> str:
-    """STR 8 against STR 12 (``grids.mirror_str8``): only E gives a side a bonus."""
+    """STR 8 against STR 12 (``grids.mirror_str8``): only E and F move these."""
     rows = load("mirror_str8")
-    played = ("today", "dex_ladder")
+    played = LADDER_VARIANTS
     groups = tally(
         rows, lambda row: (row["variant"], row["figure_armour"], row["figure_weapon"])
     )
@@ -253,7 +267,7 @@ def strength_eight_table() -> str:
     return (
         "#### STR 8 against STR 12, mirror weapons and armour: the STR 8 side's"
         " win rate (200 fights a cell; A to D are today here)\n\n"
-        + table(["armour", "weapon", "today", "E"], body)
+        + table(["armour", "weapon", *names(played)], body)
     )
 
 
@@ -273,7 +287,7 @@ def armour_table() -> str:
         out.append(
             f"#### The figure against an equal partner in leather ({label}):"
             " won / lost / unfinished, 500 fights a cell\n\n"
-            + table(["STR both", "figure wears", "today", "A", "B", "E"], body)
+            + table(["STR both", "figure wears", *names(MAIN_VARIANTS)], body)
         )
     return "\n\n".join(out)
 
@@ -292,7 +306,7 @@ def weapons_table() -> str:
             body.append(cells)
         header = ["weapon"]
         for strength in (12, 15, 18):
-            header += [f"STR {strength} today", "A", "B", "E"]
+            header += [f"STR {strength} today", *names(MAIN_VARIANTS[1:])]
         out.append(
             "#### Win rate against a STR 12 broadsword, both in"
             f" {ARMOUR_NAMES[armour]} (each cell 500 fights, margin about ±4%)\n\n"
@@ -343,9 +357,69 @@ def builds_table() -> str:
         out.append(
             f"#### Round robin of 26-point STR/DEX builds in leather, {label}:"
             " each build's win rate against the other six\n\n"
-            + table(["build", "weapon", "today", "A", "B", "E"], body)
+            + table(["build", "weapon", *names(MAIN_VARIANTS)], body)
         )
     return "\n\n".join(out)
+
+
+def nimble_record(rows: list[dict], weapon: str, opponent=None) -> Tally:
+    """The nimble build's fights with ``weapon``: won is the nimble side's wins.
+
+    Against the field, only the cells where the nimble build is figure 1 count, as
+    the round robin counts each build. With ``opponent`` (STR, DEX), both seating
+    orders count.
+    """
+    record = Tally()
+    for row in rows:
+        sides = {
+            seat: tuple(row[f"{seat}_{key}"] for key in SIDE_KEYS)
+            for seat in ("figure", "partner")
+        }
+        for seat, other in (("figure", "partner"), ("partner", "figure")):
+            if sides[seat] != (*NIMBLE, weapon):
+                continue
+            if opponent is None and seat == "partner":
+                continue
+            if opponent is not None and sides[other][:2] != opponent:
+                continue
+            won, lost = row["wins"], row["losses"]
+            if seat == "partner":
+                won, lost = lost, won
+            record.add({**row, "wins": won, "losses": lost})
+    return record
+
+
+def nimble_table() -> str:
+    """STR 8/DEX 18 with a dagger (``builds``) and a rapier (``builds_rapier``)."""
+    by_variant = {}
+    for name in ("builds", "builds_rapier"):
+        for row in load(name):
+            by_variant.setdefault(row["variant"], []).append(row)
+    body = []
+    for variant in LADDER_VARIANTS:
+        rows = by_variant[variant]
+        cells = [SHORT[variant]]
+        for weapon in ("dagger", NIMBLE_WEAPON):
+            cells.append(nimble_record(rows, weapon).win_text())
+        for weapon in ("dagger", NIMBLE_WEAPON):
+            cells.append(nimble_record(rows, weapon, BRUTE).win_text())
+        body.append(cells)
+    return (
+        f"#### STR {NIMBLE[0]}/DEX {NIMBLE[1]} in leather: win rate against the"
+        " other six builds with their heaviest sword-line weapons (300 fights each,"
+        f" as figure 1), and against STR {BRUTE[0]}/DEX {BRUTE[1]}'s great sword"
+        " (both seating orders, 600 fights)\n\n"
+        + table(
+            [
+                "variant",
+                "dagger v field",
+                "rapier v field",
+                "dagger v brute",
+                "rapier v brute",
+            ],
+            body,
+        )
+    )
 
 
 def beasts_table() -> str:
@@ -362,7 +436,7 @@ def beasts_table() -> str:
     return (
         "#### A broadsword figure in leather against bestiary creatures:"
         " win rate (mean turns); natural attacks take no bonus\n\n"
-        + table(["creature", "figure STR", "today", "A", "B", "E"], body)
+        + table(["creature", "figure STR", *names(MAIN_VARIANTS)], body)
     )
 
 
@@ -378,11 +452,17 @@ def ladder_table() -> str:
         cells = [str(strength), f"{variants.attribute_modifier(strength):+d}"]
         cells += [
             f"{variants.variant_bonus(variant, strength):+d}"
-            for variant in ("full", "half", "positive", "half_floor", "dex_ladder")
+            for variant in variants.VARIANTS[1:]
+        ]
+        cells += [
+            f"{variants.dexterity_modifier(variant, strength):+d}"
+            for variant in ("today", SHARED_LADDER)
         ]
         cells.append(bare_handed_damage(strength))
         body.append(cells)
-    return table(["STR", "modifier", "A", "B", "C", "D", "E", "bare hands today"], body)
+    header = ["STR", "modifier", *names(variants.VARIANTS[1:])]
+    header += ["DEX to-hit today", "DEX to-hit F", "bare hands today"]
+    return table(header, body)
 
 
 SECTIONS = {
@@ -395,6 +475,7 @@ SECTIONS = {
     "weapons": weapons_table,
     "missile": missile_table,
     "builds": builds_table,
+    "nimble": nimble_table,
     "beasts": beasts_table,
 }
 

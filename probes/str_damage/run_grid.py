@@ -6,6 +6,11 @@ The fight loop is grid.py's (probes/standoff): the policy on both sides, one
 partner is down), L, D (both down), U (both still up at the turn limit).
 
 usage: run_grid.py GRID OUT.csv [--fights N] [--processes N] [--check-identity]
+                   [--variant NAME]
+
+``--variant`` plays only that variant's cells and appends their rows to OUT.csv,
+leaving the rows already there untouched (added with F, so F joins the committed
+results without replaying the other variants).
 
 ``--check-identity`` plays variant C on the first 40 cells whose sides are all
 STR 8 or more and fails unless every one matches variant A fight for fight
@@ -15,7 +20,6 @@ STR 8 or more and fails unless every one matches variant A fight for fight
 from __future__ import annotations
 
 import argparse
-import csv
 import sys
 import zlib
 from multiprocessing import Pool
@@ -25,9 +29,11 @@ PROBE_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROBE_DIRECTORY))
 sys.path.insert(0, str(PROBE_DIRECTORY.parents[1]))  # the worktree, for tests.*
 
+import csv_rows  # noqa: E402
 import figures  # noqa: E402
 import grids  # noqa: E402
 import variants  # noqa: E402
+
 from tarmar_engine import engine, policy  # noqa: E402
 from tarmar_engine.state import BattleState  # noqa: E402
 from tests.test_engine import SeededStubRoller  # noqa: E402
@@ -129,6 +135,7 @@ def main() -> None:
     parser.add_argument("--fights", type=int, default=None)
     parser.add_argument("--processes", type=int, default=MAX_PROCESSES)
     parser.add_argument("--check-identity", action="store_true")
+    parser.add_argument("--variant", choices=variants.VARIANTS, default=None)
     arguments = parser.parse_args()
     if arguments.processes > MAX_PROCESSES:
         raise SystemExit(f"at most {MAX_PROCESSES} processes on this machine")
@@ -137,13 +144,11 @@ def main() -> None:
     if arguments.check_identity:
         check_identity(cells, arguments.processes)
         return
+    if arguments.variant:
+        cells = [cell for cell in cells if cell.variant == arguments.variant]
     with Pool(arguments.processes) as pool:
         rows = pool.map(evaluate, cells, chunksize=1)
-    arguments.output.parent.mkdir(parents=True, exist_ok=True)
-    with arguments.output.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    csv_rows.write_rows(arguments.output, rows, append=bool(arguments.variant))
     fights = sum(row["fights"] for row in rows)
     print(f"{arguments.grid}: {len(rows)} cells, {fights} fights -> {arguments.output}")
 

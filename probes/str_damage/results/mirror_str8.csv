@@ -23,3 +23,15 @@ mirror_str8,today,bows_and_slings,8,halberd,leather_armor,12,,12,halberd,leather
 mirror_str8,dex_ladder,bows_and_slings,8,halberd,leather_armor,12,,12,halberd,leather_armor,12,,adjacent,200,0,199,10,189,0,1,6857,350297,6707,2773697480
 mirror_str8,today,bows_and_slings,8,halberd,plate_armor,12,,12,halberd,plate_armor,12,,adjacent,200,0,199,60,124,0,16,11636,921166,9236,3028255908
 mirror_str8,dex_ladder,bows_and_slings,8,halberd,plate_armor,12,,12,halberd,plate_armor,12,,adjacent,200,0,199,44,140,0,16,10929,846041,8529,1158745802
+mirror_str8,shared_ladder,bows_and_slings,8,dagger,none,12,,12,dagger,none,12,,adjacent,200,0,199,112,88,0,0,4809,121679,4809,3066719221
+mirror_str8,shared_ladder,bows_and_slings,8,dagger,leather_armor,12,,12,dagger,leather_armor,12,,adjacent,200,0,199,50,146,0,4,14410,1150868,13810,2246872651
+mirror_str8,shared_ladder,bows_and_slings,8,dagger,plate_armor,12,,12,dagger,plate_armor,12,,adjacent,200,0,199,0,0,0,200,30000,4500000,0,2383572817
+mirror_str8,shared_ladder,bows_and_slings,8,broadsword,none,12,,12,broadsword,none,12,,adjacent,200,0,199,25,175,0,0,3180,61322,3180,4006965187
+mirror_str8,shared_ladder,bows_and_slings,8,broadsword,leather_armor,12,,12,broadsword,leather_armor,12,,adjacent,200,0,199,22,178,0,0,5075,175989,5075,950642532
+mirror_str8,shared_ladder,bows_and_slings,8,broadsword,plate_armor,12,,12,broadsword,plate_armor,12,,adjacent,200,0,199,63,91,0,46,18132,2007438,11232,1239088551
+mirror_str8,shared_ladder,bows_and_slings,8,great_sword,none,12,,12,great_sword,none,12,,adjacent,200,0,199,55,145,0,0,4821,176565,4821,3173644446
+mirror_str8,shared_ladder,bows_and_slings,8,great_sword,leather_armor,12,,12,great_sword,leather_armor,12,,adjacent,200,0,199,57,140,0,3,5806,282866,5356,2929814743
+mirror_str8,shared_ladder,bows_and_slings,8,great_sword,plate_armor,12,,12,great_sword,plate_armor,12,,adjacent,200,0,199,93,97,0,10,8763,611497,7263,1051707281
+mirror_str8,shared_ladder,bows_and_slings,8,halberd,none,12,,12,halberd,none,12,,adjacent,200,0,199,12,188,0,0,4538,151676,4538,3361257228
+mirror_str8,shared_ladder,bows_and_slings,8,halberd,leather_armor,12,,12,halberd,leather_armor,12,,adjacent,200,0,199,13,187,0,0,6736,326706,6736,554110953
+mirror_str8,shared_ladder,bows_and_slings,8,halberd,plate_armor,12,,12,halberd,plate_armor,12,,adjacent,200,0,199,32,160,0,8,8381,514687,7181,2290747489
