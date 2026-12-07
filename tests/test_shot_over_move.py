@@ -132,8 +132,7 @@ class TheShotDoesTheMovesWorkTest(TestCase):
 
 class AMoveScoredAtNothingLosesTheTieTest(TestCase):
     """MOVE is first on the menu, and the first of equal scores is chosen:
-    a MOVE scored at nothing because another option does its work comes
-    after the rest."""
+    a MOVE scored at nothing comes after the rest."""
 
     def test_the_loading_crossbow_ties_at_nothing_and_does_not_run(self):
         loading = replace(LIGHT_CROSSBOW, reload_turns_left=2)
@@ -188,18 +187,22 @@ class AMoveScoredAtNothingLosesTheTieTest(TestCase):
         self.assertEqual(option(state, CHARGE).score, 0.0)
         self.assertEqual(chosen_letter(state), CHARGE)
 
-    def test_a_move_that_scores_nothing_for_its_own_reason_ties_as_it_did(self):
+    def test_a_move_that_scores_nothing_for_its_own_reason_loses_it_too(self):
         """A crossbow being loaded, already beside an unarmed enemy, which
         engages nobody: every option scores nothing, the MOVE because the
-        figure is there already, and the first on the menu is chosen as
-        before. The engine's move then stands."""
+        figure is there already. This test held that tie to the menu's
+        order, so the MOVE was chosen and the figure was logged as moving
+        and then stood. A MOVE that scores nothing now comes after its
+        equals whatever its reason (tarmar-engine #115), and the figure
+        dodges where it stands, which is what it did."""
         loading = replace(LIGHT_CROSSBOW, reload_turns_left=2)
         state = apart(1, {"weapon": loading}, {"weapon": WeaponState()})
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
-        self.assertIs(decision.chosen, decision.candidates[0])
-        self.assertEqual(decision.chosen.letter, MOVE)
-        self.assertIn("already adjacent", decision.chosen.rationale)
+        self.assertEqual(decision.candidates[0].letter, MOVE)
+        self.assertIn("already adjacent", decision.candidates[0].rationale)
+        self.assertEqual(decision.chosen.letter, DODGE)
+        self.assertIsNone(decision.chosen.target_id)
 
 
 class TheMoveKeepsItsScoreTest(TestCase):

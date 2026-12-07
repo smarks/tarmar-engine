@@ -430,9 +430,16 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         plate it may not take into hand-to-hand: nothing lies on the ground
         and there is nothing beside the swordsman for it. Its MOVE scored
         the half for closing within a jog, and it ran at the sword. It now
-        scores nothing and names no enemy, so the figure stands."""
+        scores nothing and names no enemy. Every option then scores
+        nothing, and the MOVE, the first of them, comes after its equals:
+        the figure dodges where it stands, and is not logged as choosing a
+        MOVE it then stands through."""
         state = apart(3, self.DISARMED, PLATE)
         figure = state.by_id(1)
+        decision = policy.choose_option(state, figure)
+        self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
+        self.assertEqual(decision.candidates[0].letter, MOVE)
+        self.assertEqual(decision.chosen.letter, DODGE)
         move = option(state, MOVE)
         self.assertEqual(move.score, 0.0)
         self.assertIsNone(move.target_id)
@@ -518,6 +525,96 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
                     engine.run_turn(state, roller, sink, policy.choose_option)
                 self.assertEqual(run, [])
                 self.assertTrue(swordsman.active)
+
+
+class ARunThatWouldFellTheFigureTest(TestCase):
+    """A turn's run costs a Fatigue, and a figure with one left falls to it.
+    MOVE was priced without that cost, by main and by this branch alike, so
+    a figure on its last Fatigue ran at its enemy and fell where it ran to.
+    Such a MOVE now scores nothing and comes after its equals, for any
+    figure."""
+
+    #: Hexes to an enemy past the reach of a charge at a Jog of 7. The enemy
+    #: is the swordsman in plate that walks a hex a turn, so it is still out
+    #: of that reach when the figure moves.
+    BEYOND_A_CHARGE = 10
+    FELLS = "it has 1 Fatigue left and the run costs 1, which would fell it"
+
+    def test_a_swordsman_on_its_last_fatigue_jogs_and_does_not_run(self):
+        """Ten hexes from its enemy, past its charge's reach: the MOVE kept
+        the full score and the swordsman ran and fell. It now charges, a
+        jog that costs nothing and falls short, and is still standing."""
+        state = apart(self.BEYOND_A_CHARGE, {"fatigue": 1}, SEATED_PLATE)
+        figure = state.by_id(1)
+        decision = policy.choose_option(state, figure)
+        move = decision.candidates[0]
+        self.assertEqual(move.letter, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertEqual(move.target_id, 2)
+        self.assertIn(self.FELLS, move.rationale)
+        self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
+        self.assertEqual(decision.chosen.letter, CHARGE)
+        play_turn(state)
+        self.assertTrue(figure.active)
+        self.assertEqual(figure.fatigue, 1)
+        self.assertEqual(
+            figure.position, (movement.option_allowance(figure, CHARGE), 0)
+        )
+
+    def test_with_fatigue_to_spare_it_runs(self):
+        state = apart(self.BEYOND_A_CHARGE, {"fatigue": 2}, SEATED_PLATE)
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, policy.MOVE_BASE_SCORE)
+        self.assertNotIn("would fell it", move.rationale)
+        self.assertEqual(chosen(state), MOVE)
+        play_turn(state)
+        self.assertTrue(figure.active)
+        self.assertEqual(figure.fatigue, 2 - movement.RUN_FATIGUE_COST)
+
+    def test_the_run_itself_would_have_felled_it(self):
+        """What the price guards against: the same swordsman held to the
+        MOVE runs, pays its last Fatigue and collapses."""
+        state = apart(self.BEYOND_A_CHARGE, {"fatigue": 1}, SEATED_PLATE)
+        figure = state.by_id(1)
+
+        def running(board: BattleState, actor: CombatantState) -> policy.Decision:
+            decision = policy.choose_option(board, actor)
+            if actor is figure:
+                decision.chosen = decision.candidates[0]
+            return decision
+
+        engine.run_turn(state, SeededStubRoller(0), lambda _event: None, running)
+        self.assertFalse(figure.conscious)
+
+    def test_a_disarmed_figure_on_its_last_fatigue_jogs_to_its_weapon(self):
+        """A Broadsword six hexes behind a figure that jogs one hex: with
+        Fatigue to spare it runs there, and on its last it takes the jog,
+        which costs nothing."""
+        lying = [GroundWeapon(q=-6, r=0, weapon=make_combatant().weapon)]
+        runner = {**DISARMED_IN_PLATE, "move_run": 12, "fatigue": 1}
+        state = apart(3, runner, DISARMED_IN_PLATE, ground_weapons=lying)
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertEqual(move.destination, (-5, 0))
+        self.assertIn(self.FELLS, move.rationale)
+        decision = policy.choose_option(state, figure)
+        self.assertEqual(decision.chosen.letter, DODGE)
+        self.assertEqual(decision.chosen.destination, (-1, 0))
+        play_turn(state)
+        self.assertTrue(figure.active)
+        self.assertEqual(figure.position, (-1, 0))
+        self.assertEqual(figure.fatigue, 1)
+
+    def test_a_move_that_scores_nothing_anyway_gives_its_own_reason(self):
+        """Within its charge's reach the MOVE already scores nothing, for
+        the charge that does its work, and says so."""
+        state = apart(3, {"fatigue": 1}, {})
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertIn("a CHARGE ATTACK jogs to Partner", move.rationale)
+        self.assertNotIn("would fell it", move.rationale)
 
 
 class TheHexItComesUpInTest(TestCase):

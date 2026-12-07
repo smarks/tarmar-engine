@@ -381,11 +381,13 @@ class Candidate:
     #: Is the cast a True cast (tarmar-engine #77)? The engine copies it to
     #: ``CombatantState.chosen_true_cast`` when the choice is recorded.
     true_cast: bool = False
-    #: Does the option score nothing because another on the menu does its
-    #: work (a MOVE where a charge or a shot strikes from here, tarmar-engine
-    #: #88)? Such an option comes after its equals when the AI chooses
-    #: (:func:`_first_of_the_best`). It says how the AI breaks a tie and nothing a
-    #: menu shows, so it is no part of the payload.
+    #: Does the option come after its equals when the AI chooses
+    #: (:func:`_first_of_the_best`)? A MOVE that scores nothing with an enemy
+    #: standing does: another option on the menu does its work (a charge or
+    #: a shot strikes from here, tarmar-engine #88), it has nowhere to go,
+    #: or its run would fell the figure (tarmar-engine #115). It says how
+    #: the AI breaks a tie and nothing a menu shows, so it is no part of the
+    #: payload.
     yields_ties: bool = False
 
     def to_payload(self) -> dict:
@@ -447,12 +449,14 @@ def _first_of_the_best(candidates: list[Candidate]) -> Candidate:
     """The option the AI takes from scored candidates: the best score, the
     first listed of equals.
 
-    One exception, the same wherever the AI chooses or chooses again: an
-    option scored at nothing because another on the menu does its work
+    One exception, the same wherever the AI chooses or chooses again: a
+    MOVE that scores nothing with an enemy standing
     (:attr:`Candidate.yields_ties`) comes after every other option that
-    scores what it does. MOVE is first on the menu, so left to the order it
-    won every tie at 0.000, and a figure with nothing better to do ran at
-    its enemy for a Fatigue (tarmar-engine #88). No other tie is touched.
+    scores what it does. MOVE is first on the menu,
+    so left to the order it won every tie at 0.000: a figure with nothing
+    better to do ran at its enemy for a Fatigue (tarmar-engine #88), and one
+    with nowhere to go was logged as choosing a MOVE it then stood through
+    (tarmar-engine #115). No other tie is touched.
 
     Raises:
         ValueError: with no candidates.
@@ -820,6 +824,25 @@ def _why_closing_gains_a_shooter_nothing(
     )
 
 
+def _run_would_fell(actor: CombatantState) -> str | None:
+    """Why the run of a MOVE (a) would fell ``actor``, as the MOVE's
+    rationale says it, or ``None`` when it would not (tarmar-engine #115).
+
+    A turn's run costs Fatigue (:data:`movement.GAIT_FATIGUE_COSTS`), paid
+    as the figure moves, and a pool at nothing fells it
+    (:meth:`.reactions.TarmarReactions.unconscious`). A MOVE priced without
+    that cost sent a figure on its last Fatigue running at its enemy, and
+    it fell where it ran to.
+    """
+    cost = movement.GAIT_FATIGUE_COSTS[movement.option_gait("a")]
+    if not TarmarReactions().unconscious(replace(actor, fatigue=actor.fatigue - cost)):
+        return None
+    return (
+        f"it has {actor.fatigue} Fatigue left and the run costs {cost}, which "
+        "would fell it, so moving gains nothing"
+    )
+
+
 @dataclass(frozen=True)
 class _Jog:
     """Where a move takes a figure with no weapon in hand: to a weapon lying
@@ -1004,21 +1027,19 @@ def _disarmed_move(
             "No weapon in hand: no run gets nearer to a weapon lying on the "
             "ground or to an enemy it may fight in close, so moving gains "
             f"nothing = {score_text(0.0)}",
+            yields_ties=True,
         )
     score = round_score(MOVE_BASE_SCORE)
     band = f"no jog gets as near, so the full {score_text(MOVE_BASE_SCORE)}"
-    yields_ties = False
     if run.target_id is None:
         if dodge_jog is not None and dodge_jog.gets_as_near_as(run):
             score = 0.0
             band = (
                 "a DODGE jogs as near for no Fatigue, so moving gains nothing over it"
             )
-            yields_ties = True
     elif dodge_closes_on == run.target_id:
         score = 0.0
         band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
-        yields_ties = True
     else:
         enemy = state.by_id(run.target_id)
         # The run was offered at an enemy its walk comes up beside, so the
@@ -1036,6 +1057,10 @@ def _disarmed_move(
                 f"its strike in close does nothing through {enemy.name}'s "
                 "armour, so moving gains nothing"
             )
+    fells = _run_would_fell(actor)
+    if score > 0 and fells is not None:
+        score = 0.0
+        band = fells
     return Candidate(
         letter,
         name,
@@ -1043,7 +1068,7 @@ def _disarmed_move(
         f"No weapon in hand: run {run.goal_words}: {band} = {score_text(score)}",
         target_id=run.target_id,
         destination=run.destination,
-        yields_ties=yields_ties,
+        yields_ties=score <= 0,
     )
 
 
@@ -4685,9 +4710,14 @@ def _score_options(
             )
         elif letter == "a":
             if enemy is None:
+                # With no enemy standing the choice is idle, and this MOVE
+                # keeps its place in the tie: there is nothing to dodge.
                 candidates.append(
                     Candidate(
-                        letter, name, 0.0, "No enemies remain to close on = 0.000"
+                        letter,
+                        name,
+                        0.0,
+                        "No enemies remain to close on = 0.000",
                     )
                 )
             else:
@@ -4704,9 +4734,6 @@ def _score_options(
                 target, target_distance = nearable or (enemy, distance)
                 passed_over = _passed_over_note(enemy, distance, target)
                 distance = target_distance
-                # Does the move score nothing because a charge or a shot on
-                # the menu does its work (Candidate.yields_ties)?
-                yields_ties = False
                 # Each band says which side of the line the distance fell on,
                 # so a bare 0.5 is no longer an unexplained half (#301).
                 if distance <= 1:
@@ -4733,7 +4760,6 @@ def _score_options(
                         f"a CHARGE ATTACK jogs to {target.name} and strikes this "
                         "turn, so moving gains nothing over it"
                     )
-                    yields_ties = True
                 elif (
                     stands := _why_closing_gains_a_shooter_nothing(
                         actor, target, rearm_choices["m"]
@@ -4743,7 +4769,12 @@ def _score_options(
                     # (tarmar-engine #88).
                     score = 0.0
                     band = stands
-                    yields_ties = True
+                elif (fells := _run_would_fell(actor)) is not None:
+                    # The flat scores below would send a figure on its last
+                    # Fatigue running, to fall where it ran to
+                    # (tarmar-engine #115).
+                    score = 0.0
+                    band = fells
                 elif distance <= jog:
                     score = round_score(MOVE_BASE_SCORE / 2)
                     band = (
@@ -4764,7 +4795,8 @@ def _score_options(
                         f"Close the {distance} hexes to {target.name}"
                         f"{passed_over}: {band} = {score_text(score)}",
                         target_id=target.combatant_id,
-                        yields_ties=yields_ties,
+                        # A MOVE that scores nothing comes after its equals.
+                        yields_ties=score <= 0,
                     )
                 )
         elif letter == "b" and enemy is not None:

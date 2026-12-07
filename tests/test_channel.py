@@ -243,11 +243,15 @@ class ChannelMenuTest(TestCase):
             [candidate for candidate in bounded.candidates if candidate.spell_key]
         )
         self.assertEqual(bounded.chosen.spell_key, "")
-        expected = max(
-            (candidate for candidate in plain.candidates if not candidate.spell_key),
-            key=lambda candidate: candidate.score,
+        # The best of what remains, by the rule the AI chooses with. Every
+        # option left scores nothing, and the unarmed caster's MOVE, which
+        # has nowhere to go, comes after its equals (tarmar-engine #115): it
+        # was the first of them and was taken, for a move that stood.
+        expected = policy._first_of_the_best(
+            [candidate for candidate in plain.candidates if not candidate.spell_key]
         )
         self.assertEqual(bounded.chosen, expected)
+        self.assertEqual(bounded.chosen.letter, "c")
 
     def test_a_cast_within_the_channel_keeps_the_ai_choice(self):
         state = channel_caster({"fire_missile": 3, "shield": 3, "heal": 3})

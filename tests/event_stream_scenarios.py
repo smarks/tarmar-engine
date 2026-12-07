@@ -137,7 +137,32 @@ scores 0.000 and names no enemy:
 The DODGE of a figure with no weapon in hand, which #115 also gave a jog
 to a weapon or into a foe, changes no recorded decision. With the STR term
 held at 0 the Sword is never disarmed, so skirmish on seed 1 is as it was
-and standoff on seed 1 changes in the same decision and the same way;
+and standoff on seed 1 changes in the same decision and the same way.
+
+Re-recorded once more for #115's last two rules for MOVE. Two battles
+changed, one for each rule:
+
+* A MOVE that scores nothing comes after its equals, whatever its reason
+  (it did so only where a charge or a shot did its work). standoff on seed
+  1: the Bowman above, in the five decisions from turn 4 on in which every
+  option scores 0.000, takes the DODGE where it took the MOVE and stood,
+  and each is followed by the DODGE's own line, "Bowman dodges (+4 TN vs
+  missiles this turn)". 176 events where 171 were recorded; no other
+  event's wording changed, and the final state differs in the Bowman's
+  last choice and its dodging, and in the sequence numbers after them.
+* A MOVE whose run would cost the figure its last Fatigue scores nothing.
+  skirmish-mages on seed 3: the Mage, down to 1 Fatigue ten hexes from the
+  Sword, in the four decisions of turns 4 to 7. Its MOVE and the yielded
+  copy go from 1.000 to 0.000, "it has 1 Fatigue left and the run costs 1,
+  which would fell it, so moving gains nothing". The battle is drawn from
+  the menu and the draws landed on no MOVE, so no choice, no other event
+  and no final state changed.
+
+The first rule leaves one MOVE alone: with no enemy standing ("No enemies
+remain to close on") the choice is idle and the MOVE keeps its place in the
+tie, so the recorded decisions that end a battle on it are as they were.
+Both battles change in the same
+decisions and the same way with the STR term held at 0, and
 ``test_event_stream_regression`` holds every battle run with the term at 0
 to the hash of that recording.
 
