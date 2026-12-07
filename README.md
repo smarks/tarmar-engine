@@ -1525,10 +1525,13 @@ scores and some AI choices change.** The rules resolve as they did: for the
 same choices the battle log rolls the same dice. No spec page changed.
 
 Measured with the policy on both sides, figures seated as tarmar-studio
-seats a character (`probes/common_sense`, `probes/hold_or_leave`): of the
+seats a character (`probes/common_sense`, `probes/hold_or_leave`). Of the
 23,040 fights of the seated grid, 603 stood unfinished at 1000 turns on
-v0.9.28 and 1,962 ended with a figure felled by the Fatigue of its own run.
-Now none does either.
+v0.9.28 and 1,962 ended with a figure felled by the Fatigue of its own run
+(`probes/common_sense/results/grid_main_v_branch.txt`, its baseline, main
+at 4c9bfb1). Now none does either: the whole grid, all 384 rows of 60
+seeds, was played again at 097271e, the last change to the AI's choices
+(`probes/hold_or_leave/results/grid_dodge_priced.txt`, its candidate).
 
 - **MOVE and DISENGAGE stand for something (#88).** MOVE scores nothing
   where the menu's own CHARGE ATTACK reaches the enemy it would close on,
@@ -1552,17 +1555,21 @@ Now none does either.
   picked up from (the candidate's `destination`), or with none at the
   nearest enemy it may fight in close, by the entry condition that holds in
   the hex the engine's own walk arrives in. Its MOVE goes where the jog
-  goes, and keeps its score only for a weapon the jog does not get as near
-  to. Two figures whose weapons had broken stood apart and dodged nothing
+  goes, and keeps its score in two cases: for a weapon the jog does not
+  get as near to, and for an enemy no jog is closing on (its DODGE is
+  dodging another's shot) whom its strike in close can hurt. Two figures
+  whose weapons had broken stood apart and dodged nothing
   for the rest of the fight, and a disarmed archer ran at a swordsman in
   plate. On #89's own board, an archer in plate held by a bare-handed
   partner, 85 fights in 200 stood at the 1000th turn that way; all end.
 - **A hit carries the natural 20's whole share (#65).** A natural 20 is one
   face in twenty of the attacks, so 1 / (20 x P(hit)) of the hits, and a
   confirm roll makes it severe. `combat_math.expected_landed_damage` gave
-  it one hit in twenty and left the severe critical out, which against
-  armour, where the 20 is most of what a blow deals, forecast a quarter or
-  less of the damage fights measured. Every forecast reads it: a Broadsword's
+  it one hit in twenty and left the severe critical out. Against armour,
+  where the 20 is most of what a blow deals, that forecast far less than
+  the fights measured: through plate, 0.015 a turn for bare hands that
+  dealt about 0.083, under a fifth, and 0.027 for a dagger that dealt
+  about 0.1, a little over a quarter. Every forecast reads it: a Broadsword's
   `2d6+1` less 3 stops at P(hit) 0.300 is 6.517 a hit where it was 5.350,
   and a dagger's strike in close through plate scores 0.138 where it
   scored 0.027.
@@ -1584,8 +1591,9 @@ Now none does either.
   swordsman in plate now takes it back into hand-to-hand each time it gets
   free, where it stood off and defended on a strike forecast at a fifth of
   its worth. Begun in close, the sword wins 112 fights in 200 where it won
-  172. With equal movement the dagger has no way in, and the sword wins as
-  it did.
+  172. With equal movement the dagger has no way in: begun five hexes
+  apart the sword wins 95 fights in 100, where on v0.9.28 it won 90, lost
+  7 and left 3 unfinished.
 - **Recordings.** The event streams of `tests/event_stream_scenarios.py`
   are re-recorded for each change, and the module's docstring says by class
   what moved. One figure's choices changed: in standoff on seed 1 a Bowman
@@ -1604,6 +1612,7 @@ For a consuming game:
   (`resolution.hit_probability`). tarmar-studio's
   `battle/tests/test_combat_math.py` calls the two-argument form.
 - **Names added, none renamed.** `policy.FULL_THREAT`,
+  `policy.INITIATIVE_DIE_SIDES`, `policy.REARM_OPTIONS`,
   `Candidate.yields_ties`, `movement.WALK_SLOW_OPTIONS`,
   `weapons.PICK_UP_REACH`, and `resolution.SEVERE_CRIT_DAMAGE_ROLLS`
   re-exported.

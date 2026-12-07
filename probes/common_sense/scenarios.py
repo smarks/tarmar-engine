@@ -411,8 +411,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "plate archer with a sword at its belt, held in close by plate dagger",
         "The archer changes to the sword, the weapon that works, once it "
         "is out of close. The dagger is the quicker figure and takes it "
-        "back into close each time it gets free, so the archer wins the "
-        "majority, not the large majority.",
+        "back into close each time it gets free, so the fight is near even.",
         figure=Sheet(armour=PLATE, weapon=BOW, spares=("Broadsword",)),
         partner=QUICK_DAGGER_IN_PLATE,
         in_close=True,
