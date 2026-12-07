@@ -4,10 +4,10 @@ The True Magic work (tarmar-engine #77) rebuilds a cast out of pieces a
 working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
-threats, tarmar-rules#4's STR damage bonus and, twice, #88's MOVE and
-DISENGAGE scores); each is run here on the current engine and compared
-event for event, a decision's whole menu included, and by the state it
-ends in.
+threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
+DISENGAGE scores, and #115's MOVE for a figure with no weapon in hand);
+each is run here on the current engine and compared event for event, a
+decision's whole menu included, and by the state it ends in.
 """
 
 import hashlib
@@ -21,16 +21,19 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as tarmar-engine #88
-#: changed it twice, each time in the candidates ``event_stream_scenarios``
-#: names and nowhere else: MOVE and DISENGAGE scored by what they buy, which
-#: #88 recorded on the engine before the bonus
-#: (b98aaf61308d00440018e13428284331372741bc3091945390a4185b3dd2f070), and
-#: then MOVE for a figure with a missile weapon in hand, measured against
-#: that recording with the term held at 0. (The #90 recording itself hashed
-#: to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
+#: :func:`recordings_hash` does. It is the #90 recording as three changes
+#: left it, each in what ``event_stream_scenarios`` names and nowhere else:
+#: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
+#: recorded on the engine before the bonus
+#: (b98aaf61308d00440018e13428284331372741bc3091945390a4185b3dd2f070); then
+#: #88's MOVE for a figure with a missile weapon in hand
+#: (41669fd3938c68dc9818e245bc5186dade9e28a61473bbeb4ddf56ddd475a1c7); then
+#: tarmar-engine #115's MOVE for a figure with no weapon in hand. The last
+#: two were measured against the recording before them with the term held
+#: at 0. (The #90 recording itself hashed to
+#: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "41669fd3938c68dc9818e245bc5186dade9e28a61473bbeb4ddf56ddd475a1c7"
+    "f62d06729669133862cf31e38ee86306a47677c74ed896c8c50eb1482181bcf6"
 )
 
 
@@ -71,9 +74,9 @@ class EventStreamRegressionTest(TestCase):
     ):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
-        # before the bonus holds once #88's MOVE and DISENGAGE scores are
-        # in it (the constant says how that is known), event for event, and
-        # ends as it did.
+        # before the bonus holds once #88's and #115's scores are in it
+        # (the constant says how that is known), event for event, and ends
+        # as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(

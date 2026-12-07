@@ -111,8 +111,35 @@ draws of the other eight do not read the scores and landed on no MOVE. No
 other event and no final state changed. No recorded decision is one the
 tie rule that came with the price decides, a MOVE scored at nothing coming
 after its equals. The same 54 decisions, and nothing else, change with the
-STR term held at 0, and ``test_event_stream_regression`` holds every battle
-run that way to the hash of that recording.
+STR term held at 0.
+
+Re-recorded for tarmar-engine #115, which prices the MOVE of a figure with
+no weapon in hand by what the run carries it to: a weapon lying on the
+ground, or an enemy it may fight in close. Two battles changed, each in one
+figure whose weapon a fumble had taken and whose MOVE scored 0.500 for
+closing within a jog on a swordsman it may not take into hand-to-hand. It
+now reads "No weapon in hand: no run gets nearer to a weapon lying on the
+ground or to an enemy it may fight in close, so moving gains nothing",
+scores 0.000 and names no enemy:
+
+* skirmish on seed 1, turn 6: the Sword, its Broadsword dropped beside it.
+  One decision, in the MOVE and its yielded copy. It chose PICK UP WEAPON
+  and still does; no other event and no final state changed.
+* standoff on seed 1, turn 4: the Bowman, whose Small Bow broke on its
+  second fumble the turn before, three hexes from the Blade with nothing on
+  the ground. Every option on its menu then scored less than the MOVE's
+  half, so it ran two hexes at the Blade for a Fatigue, and ran again. With
+  every option at 0.000 the MOVE is still the first of them, but it names
+  nowhere to go and the Bowman stands. From that decision the battle is
+  another one: 171 events where 177 were recorded, and the Bowman ends it
+  with the 2 Fatigue it had spent running.
+
+The DODGE of a figure with no weapon in hand, which #115 also gave a jog
+to a weapon or into a foe, changes no recorded decision. With the STR term
+held at 0 the Sword is never disarmed, so skirmish on seed 1 is as it was
+and standoff on seed 1 changes in the same decision and the same way;
+``test_event_stream_regression`` holds every battle run with the term at 0
+to the hash of that recording.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

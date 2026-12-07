@@ -7,6 +7,10 @@ from tarmar_engine.state import BattleState, WeaponState
 
 from .test_state import make_combatant
 
+#: Armour no blow or shot in these tests gets through, a critical's doubled
+#: dice included.
+PROOF = {"armour_tier": "Heavy", "stops": 40}
+
 
 def bow(name="Longbow"):
     return WeaponState(
@@ -401,13 +405,16 @@ class CheckableRationaleTest(TestCase):
         self.assertIn("Longbow", shot.rationale)
 
     def test_move_says_which_side_of_the_jog_line_it_fell(self):
-        # Bare hands: no CHARGE ATTACK and no shot does the move's work, so
-        # MOVE keeps the flat score whose band is read here. A bow in hand
-        # read it until its MOVE was priced by the shot (tarmar-engine #88).
+        # A bow whose shot does nothing through the enemy's armour: no
+        # CHARGE ATTACK and no shot does the move's work, so MOVE keeps the
+        # flat score whose band is read here. A bow against any armour read
+        # it until its MOVE was priced by the shot (tarmar-engine #88), and
+        # then bare hands, until theirs was priced by what the run carries
+        # them to (tarmar-engine #115).
         near = BattleState(
             combatants=[
-                make_combatant(1, q=0, r=0, weapon=WeaponState()),
-                make_combatant(2, q=3, r=0),
+                make_combatant(1, q=0, r=0, weapon=bow()),
+                make_combatant(2, q=3, r=0, **PROOF),
             ]
         )
         move = next(
@@ -421,8 +428,8 @@ class CheckableRationaleTest(TestCase):
         far = BattleState(
             arena_radius=20,
             combatants=[
-                make_combatant(1, q=0, r=0, weapon=WeaponState()),
-                make_combatant(2, q=12, r=0),
+                make_combatant(1, q=0, r=0, weapon=bow()),
+                make_combatant(2, q=12, r=0, **PROOF),
             ],
         )
         move = next(
@@ -445,9 +452,10 @@ class CheckableRationaleTest(TestCase):
                 state = BattleState(
                     arena_radius=20,
                     combatants=[
-                        # Bare hands, for the flat MOVE (the test above).
-                        make_combatant(1, q=0, r=0, weapon=WeaponState(), move_jog=jog),
-                        make_combatant(2, q=distance, r=0),
+                        # A bow no shot of which gets through, for the flat
+                        # MOVE (the test above).
+                        make_combatant(1, q=0, r=0, weapon=bow(), move_jog=jog),
+                        make_combatant(2, q=distance, r=0, **PROOF),
                     ],
                 )
                 move = next(

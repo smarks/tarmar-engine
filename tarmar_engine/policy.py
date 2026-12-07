@@ -822,40 +822,69 @@ def _why_closing_gains_a_shooter_nothing(
 
 @dataclass(frozen=True)
 class _Jog:
-    """Where a disarmed figure's DODGE jogs, with no missile threat to close
-    on and no Run to MOVE at (:func:`_disarmed_jog`).
+    """Where a move takes a figure with no weapon in hand: to a weapon lying
+    on the ground, or at an enemy it may fight in close (:func:`_disarmed_jog`).
 
     Attributes:
-        destination: The hex it jogs to, for a weapon lying on the ground;
-            ``None`` when it closes on an enemy.
-        target_id: The enemy it closes on, to fight in close; ``None`` when
-            it makes for ``destination``.
-        note: What the DODGE's rationale says of the move.
+        destination: The hex it moves to, for a weapon; ``None`` when it
+            closes on an enemy.
+        target_id: The enemy it closes on; ``None`` when it makes for a
+            weapon.
+        weapon_at: The hex the weapon lies in; ``None`` when it closes on
+            an enemy.
+        left: How far short of it the move ends: hexes from the weapon,
+            counted no nearer than it can be picked up from, or from the
+            enemy.
+        goal_words: How far it goes and what for, as a rationale says it
+            after the gait: "2 hexes toward the Dagger lying 3 hexes off",
+            "toward Partner to fight in close (both bare-handed)". The hex
+            itself is the candidate's ``destination``.
     """
 
     destination: hexes.Hex | None
     target_id: int | None
-    note: str
+    weapon_at: hexes.Hex | None
+    left: int
+    goal_words: str
+
+    def gets_as_near_as(self, other: _Jog) -> bool:
+        """Does this move make for what ``other`` makes for, and end as near
+        to it?"""
+        return (
+            self.target_id == other.target_id
+            and self.weapon_at == other.weapon_at
+            and self.left <= other.left
+        )
 
 
-def _beside(actor: CombatantState, target: CombatantState) -> CombatantState:
-    """A copy of ``actor`` standing in the hex beside ``target`` nearest to
-    where it stands now, the side a walk straight at ``target`` comes up
-    on: whom ``combat_math.hth_entry_reason`` is asked about before the walk
-    is made. ``actor`` is not touched."""
-    q, r = min(
-        hexes.neighbors(target.position),
-        key=lambda cell: hexes.distance(cell, actor.position),
+def _arriving_beside(
+    state: BattleState, actor: CombatantState, target: CombatantState
+) -> CombatantState | None:
+    """A copy of ``actor`` standing where the engine's own walk at ``target``
+    brings it up beside it, or ``None`` when that walk ends short of it.
+
+    The hex is read off :func:`movement.approach_route`, the route every
+    move at a target walks, given the whole distance to cover: the side the
+    figure comes up on decides which entry condition holds there
+    (``combat_math.hth_entry_reason``: the rear, a back to the wall), so the
+    AI asks about the hex the engine will put it in and not one of its own
+    guessing. ``actor`` is not touched.
+    """
+    approach = movement.approach_route(
+        state, actor, target, combat_math.figure_distance(actor, target)
     )
-    return replace(actor, q=q, r=r)
+    if not approach.route or approach.distance > movement.CHARGE_REACH:
+        return None
+    (q, r), facing = approach.route[-1]
+    return replace(actor, q=q, r=r, facing=facing)
 
 
 def _disarmed_jog(
     state: BattleState, actor: CombatantState, option_key: str
 ) -> _Jog | None:
-    """Where the "Jog or less" of ``option_key`` takes a figure with no
-    weapon in hand, or ``None`` when no jog brings it nearer to anything it
-    can fight with (tarmar-engine #115).
+    """Where the move of ``option_key`` (DODGE's "Jog or less", MOVE's run)
+    takes a figure with no weapon in hand, or ``None`` when it brings the
+    figure no nearer to anything it can fight with (tarmar-engine #115).
 
     A figure that may not run has no MOVE (action-options.md: "a | MOVE |
     Run/Sprint"), and bare hands make no CHARGE ATTACK. Its DODGE and DROP
@@ -867,14 +896,14 @@ def _disarmed_jog(
     gets nearer to, as far as the hex it can be picked up from ("q | PICK UP
     WEAPON | Still | Drop yours, grab from hex/adjacent"). With none, the
     nearest enemy it may fight in close once beside it, by the entry
-    condition that holds on the side it would come up on
-    (:func:`combat_math.hth_entry_reason` of :func:`_beside`). An armed enemy
-    that no condition admits is left to come to it.
+    condition that holds in the hex its walk comes up beside it in
+    (:func:`combat_math.hth_entry_reason` of :func:`_arriving_beside`). An
+    armed enemy that no condition admits is left to come to it.
 
     Args:
         state: The board.
         actor: The figure, bare-handed.
-        option_key: The jogging option the move is made with.
+        option_key: The option the move is made with, DODGE or MOVE.
     """
     here = actor.position
     lying = sorted(
@@ -899,25 +928,118 @@ def _disarmed_jog(
             default=None,
         )
         if cell is not None and hexes.distance(cell, weapon.position) < off:
+            path = movement.path_to(state, actor, option_key, cell) or []
             return _Jog(
                 destination=cell,
                 target_id=None,
-                note=(
-                    f", jogging to {cell} for the {weapon.weapon.name} lying "
-                    f"{combat_math.hexes_text(off)} off"
+                weapon_at=weapon.position,
+                left=max(hexes.distance(cell, weapon.position), weapons.PICK_UP_REACH),
+                goal_words=(
+                    f"{combat_math.hexes_text(len(path))} toward the "
+                    f"{weapon.weapon.name} lying {combat_math.hexes_text(off)} off"
                 ),
             )
     for enemy, now, approach in _approaches(state, actor, option_key):
         if approach.distance >= now:
             continue
-        reason = combat_math.hth_entry_reason(state, _beside(actor, enemy), enemy)
+        beside = _arriving_beside(state, actor, enemy)
+        if beside is None:
+            continue
+        reason = combat_math.hth_entry_reason(state, beside, enemy)
         if reason is not None:
             return _Jog(
                 destination=None,
                 target_id=enemy.combatant_id,
-                note=f", jogging toward {enemy.name} to fight in close ({reason})",
+                weapon_at=None,
+                left=approach.distance,
+                goal_words=f"toward {enemy.name} to fight in close ({reason})",
             )
     return None
+
+
+def _disarmed_move(
+    state: BattleState,
+    actor: CombatantState,
+    letter: str,
+    dodge_jog: _Jog | None,
+) -> Candidate:
+    """MOVE (a) for a figure with no weapon in hand, priced by what the run
+    carries it to (tarmar-engine #115).
+
+    MOVE's flat score stands for the blow a move sets up, and it closed on
+    the nearest enemy whatever the figure could do there. An archer whose
+    bow had broken ran at a swordsman in plate, stepped away from its sword
+    and ran back, a Fatigue a run, until it fell.
+
+    The run now goes where the figure's jog goes (:func:`_disarmed_jog`): to
+    a weapon lying on the ground, or with none at an enemy it may fight in
+    close. A weapon is worth a run's Fatigue to have a turn sooner: the run
+    keeps the flat score unless the jog of the figure's DODGE gets as near
+    to it. A fight with bare hands is not: where that jog is closing on the
+    enemy at all, the run gains nothing over it, and where it is not (a
+    missile threat names the jog) the run keeps the flat score only if the
+    strike in close can hurt. A run that gains nothing over the jog comes
+    after its equals, and with nothing to run to it scores nothing.
+
+    Args:
+        state: The board.
+        actor: The figure, bare-handed.
+        letter: The MOVE's key.
+        dodge_jog: Where the figure's DODGE jogs for a weapon or an enemy
+            this turn, or ``None`` when it does not (a missile threat names
+            its jog, or there is nothing to jog to).
+    """
+    name = actions.option_name(letter)
+    run = _disarmed_jog(state, actor, letter)
+    if run is None:
+        return Candidate(
+            letter,
+            name,
+            0.0,
+            "No weapon in hand: no run gets nearer to a weapon lying on the "
+            "ground or to an enemy it may fight in close, so moving gains "
+            f"nothing = {score_text(0.0)}",
+        )
+    score = round_score(MOVE_BASE_SCORE)
+    band = f"no jog gets as near, so the full {score_text(MOVE_BASE_SCORE)}"
+    yields_ties = False
+    if run.target_id is None:
+        if dodge_jog is not None and dodge_jog.gets_as_near_as(run):
+            score = 0.0
+            band = (
+                "a DODGE jogs as near for no Fatigue, so moving gains nothing over it"
+            )
+            yields_ties = True
+    elif dodge_jog is not None and dodge_jog.target_id == run.target_id:
+        score = 0.0
+        band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
+        yields_ties = True
+    else:
+        enemy = state.by_id(run.target_id)
+        # The run was offered at an enemy its walk comes up beside, so the
+        # walk does; a figure it did not reach strikes nothing.
+        beside = _arriving_beside(state, actor, enemy)
+        strike = (
+            0.0
+            if beside is None
+            else _hth_strike_forecast(state, beside, enemy, next_turn=True)[0].score
+        )
+        band = f"no jog closes on it, so the full {score_text(MOVE_BASE_SCORE)}"
+        if strike <= 0:
+            score = 0.0
+            band = (
+                f"its strike in close does nothing through {enemy.name}'s "
+                "armour, so moving gains nothing"
+            )
+    return Candidate(
+        letter,
+        name,
+        score,
+        f"No weapon in hand: run {run.goal_words}: {band} = {score_text(score)}",
+        target_id=run.target_id,
+        destination=run.destination,
+        yields_ties=yields_ties,
+    )
 
 
 def _one_casting_failure(
@@ -4501,6 +4623,23 @@ def _score_options(
         f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
         f"expected incoming damage / {FULL_MELEE_THREAT:g}, capped at 1.000)"
     )
+    # DODGE (c): the enemies with a missile weapon in hand whose own menus
+    # hold a shot at the actor this turn, not every one of them: an unloaded
+    # crossbow and an engaged archer whose last shot is spent loose nothing
+    # (tarmar-engine #90).
+    missile_threats = (
+        [other for other in state.enemies_of(actor) if _shoots_at(state, other, actor)]
+        if "c" in letters
+        else []
+    )
+    # With no missile threat to close on, the DODGE of a figure with no weapon
+    # in hand jogs to a weapon or into a foe (tarmar-engine #115); read once
+    # for the DODGE and for the MOVE (a) it may leave nothing to gain by.
+    dodge_jog = (
+        _disarmed_jog(state, actor, "c")
+        if bare_handed and "c" in letters and not missile_threats
+        else None
+    )
     candidates: list[Candidate] = []
     for letter in letters:
         name = actions.option_name(letter)
@@ -4513,6 +4652,8 @@ def _score_options(
                     f"Prone: must stand up, flat = {score_text(STAND_UP_SCORE)}",
                 )
             )
+        elif letter == "a" and bare_handed and enemy is not None:
+            candidates.append(_disarmed_move(state, actor, letter, dodge_jog))
         elif letter == "a":
             if enemy is None:
                 candidates.append(
@@ -4632,15 +4773,6 @@ def _score_options(
                         )
                     )
         elif letter == "c":
-            # The enemies with a missile weapon in hand whose own menus
-            # hold a shot at the actor this turn, not every one of them: an
-            # unloaded crossbow and an engaged archer whose last shot is
-            # spent loose nothing (tarmar-engine #90).
-            missile_threats = [
-                other
-                for other in state.enemies_of(actor)
-                if _shoots_at(state, other, actor)
-            ]
             score = product_of(DODGE_BASE_SCORE, len(missile_threats))
             # DODGE moves "Jog or less" (movement.md, #819): the AI closes on
             # the nearest missile threat while dodging it.
@@ -4667,15 +4799,13 @@ def _score_options(
                 )
             dodge_target = None if closing_on is None else closing_on.combatant_id
             destination = None
-            if closing_on is None and bare_handed and "a" not in letters:
-                # With no missile threat to close on, a disarmed figure that
-                # has no MOVE to close with jogs to a weapon or into a foe
-                # (tarmar-engine #115). The score is the dodge's own.
-                jog = _disarmed_jog(state, actor, letter)
-                if jog is not None:
-                    dodge_target = jog.target_id
-                    destination = jog.destination
-                    movement_note = jog.note
+            if dodge_jog is not None:
+                # The jog of a figure with no weapon in hand, to a weapon or
+                # into a foe (tarmar-engine #115). The score is the dodge's
+                # own.
+                dodge_target = dodge_jog.target_id
+                destination = dodge_jog.destination
+                movement_note = f", jogging {dodge_jog.goal_words}"
             candidates.append(
                 Candidate(
                     letter,

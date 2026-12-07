@@ -39,6 +39,7 @@ from .test_engine import SeededStubRoller
 from .test_forecast_penalties import option
 from .test_hth_table_and_destinations import LIGHT_CROSSBOW, PLATE
 from .test_magic import example_magic_rules
+from .test_policy import PROOF
 from .test_state import make_combatant
 from .test_swing_through_plate import apart, chosen_letter
 
@@ -48,8 +49,6 @@ DODGE = "c"
 MISSILE_ATTACK = "f"
 CHANGE_WEAPON = "m"
 LEATHER = {"armour_tier": "Light", "stops": 2}
-#: Armour no blow here gets through, a critical's doubled dice included.
-PROOF = {"armour_tier": "Heavy", "stops": 40}
 #: The words a MOVE carries when a shot from where the figure stands does
 #: its work, and when the weapon is still being loaded.
 SHOT_WORDS = (

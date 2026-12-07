@@ -9,6 +9,12 @@ ATTACK; and the AI's DODGE, which the same table moves at "Jog or less",
 jogged only at a missile threat. Both chose DODGE, standing, every turn to
 the 1000th.
 
+A figure that can run had the opposite fault. Its MOVE closed on the nearest
+enemy whatever it could do there, so an archer whose bow had broken ran at
+a swordsman in plate, stepped away and ran back, and fell to the Fatigue of
+a run in one fight in ten. Its MOVE now goes where the jog goes and is
+priced by what the run carries it to.
+
 The menu is the rules' and is not changed. The AI's DODGE now says where
 its jog goes when no missile threat names it and the figure has no weapon
 in hand and no MOVE: to a weapon lying on the ground, as far as the hex it
@@ -27,6 +33,8 @@ from .test_battle_rules_pass import DAGGER, SMALL_BOW
 from .test_engine import SeededStubRoller
 from .test_forecast_penalties import option
 from .test_hth_table_and_destinations import LIGHT_CROSSBOW, PLATE
+from .test_policy import PROOF
+from .test_shot_over_move import RUNNING, SEATED_PLATE
 from .test_state import make_combatant
 
 MOVE = "a"
@@ -211,7 +219,8 @@ class AWeaponOnTheGroundComesFirstTest(TestCase):
     def test_the_dodge_jogs_to_where_the_weapon_can_be_picked_up(self):
         """A Broadsword four hexes behind a figure in leather: its DODGE
         names the hex beside the sword nearest to it, three hexes off and
-        within its Jog of 5, and no target."""
+        within its Jog of 5, and no target. The rationale counts the hexes;
+        the hex itself is the candidate's destination."""
         sword = make_combatant().weapon
         lying = [GroundWeapon(q=-4, r=0, weapon=sword)]
         state = apart(3, DISARMED_IN_LEATHER, DISARMED_IN_PLATE, ground_weapons=lying)
@@ -220,7 +229,7 @@ class AWeaponOnTheGroundComesFirstTest(TestCase):
         self.assertEqual(dodge.destination, (-3, 0))
         self.assertIsNone(dodge.target_id)
         self.assertIn(
-            "jogging to (-3, 0) for the Broadsword lying 4 hexes off", dodge.rationale
+            "jogging 3 hexes toward the Broadsword lying 4 hexes off", dodge.rationale
         )
         yielded = option(state, actions.yield_key(DODGE))
         self.assertEqual(yielded.destination, dodge.destination)
@@ -261,12 +270,14 @@ class AWeaponOnTheGroundComesFirstTest(TestCase):
         state = apart(3, DISARMED_IN_PLATE, DISARMED_IN_PLATE, ground_weapons=lying)
         dodge = option(state, DODGE)
         self.assertEqual(dodge.destination, (0, 1))
-        self.assertIn("for the Dagger lying 3 hexes off", dodge.rationale)
+        self.assertIn(
+            "jogging 1 hex toward the Dagger lying 3 hexes off", dodge.rationale
+        )
 
 
 class TheJogIsLeftAloneTest(TestCase):
-    """Where the dodge's jog was already spoken for, or the figure has
-    another way to close, DODGE is what it was."""
+    """Where the dodge's jog is spoken for, or bare hands have nothing to
+    jog to, DODGE is what it was."""
 
     def assert_dodge_as_it_was(self, state: BattleState) -> policy.Candidate:
         dodge = option(state, DODGE)
@@ -280,11 +291,10 @@ class TheJogIsLeftAloneTest(TestCase):
         the open: no entry condition holds, so there is nothing beside it
         to jog for, and the figure stands."""
         state = apart(3, DISARMED_IN_PLATE, PLATE)
-        self.assertIsNone(
-            combat_math.hth_entry_reason(
-                state, policy._beside(state.by_id(1), state.by_id(2)), state.by_id(2)
-            )
-        )
+        figure, swordsman = state.by_id(1), state.by_id(2)
+        arriving = policy._arriving_beside(state, figure, swordsman)
+        assert arriving is not None
+        self.assertIsNone(combat_math.hth_entry_reason(state, arriving, swordsman))
         dodge = self.assert_dodge_as_it_was(state)
         self.assertIsNone(dodge.target_id)
 
@@ -296,16 +306,6 @@ class TheJogIsLeftAloneTest(TestCase):
         dodge = option(state, DODGE)
         self.assertEqual(dodge.target_id, 2)
         self.assertIn("to fight in close (they are slower)", dodge.rationale)
-
-    def test_a_figure_that_can_run_closes_with_its_move(self):
-        runner = {**DISARMED_IN_PLATE, "move_run": 12}
-        state = apart(3, runner, DISARMED_IN_PLATE)
-        self.assertIn(MOVE, letters(state))
-        dodge = self.assert_dodge_as_it_was(state)
-        self.assertIsNone(dodge.target_id)
-        self.assertEqual(
-            policy.choose_option(state, state.by_id(1)).chosen.letter, MOVE
-        )
 
     def test_a_missile_threat_still_names_the_jog(self):
         """An archer with a shot at the figure is what its dodge closes
@@ -339,13 +339,242 @@ class TheJogIsLeftAloneTest(TestCase):
         self.assertIsNone(option(in_front, DODGE).target_id)
 
 
-class TheSideAskedAboutTest(TestCase):
-    """The copy an entry condition is asked about leaves the board's figure
-    where it stands."""
+class ARunGoesWhereTheJogGoesTest(TestCase):
+    """A figure with no weapon in hand that can run: its MOVE goes where its
+    jog goes, and is priced by what the run carries it to."""
 
-    def test_beside_does_not_move_the_figure(self):
+    #: The disarmed figures above, able to run.
+    RUNNER_IN_PLATE = {**DISARMED_IN_PLATE, "move_run": 12}
+    RUNNER_IN_LEATHER = {**DISARMED_IN_LEATHER, "move_run": 12}
+    #: A figure in no armour whose weapon is gone, as ``make_combatant``
+    #: moves one: Walk 4, Jog 7, Run 12.
+    DISARMED = {"weapon": BARE_HANDS}
+
+    def test_a_weapon_beyond_a_jog_is_run_to(self):
+        """A Broadsword six hexes behind a figure that jogs one hex: the
+        run reaches the hex beside it this turn, for a Fatigue, and the
+        figure takes it up the next."""
+        lying = [GroundWeapon(q=-6, r=0, weapon=make_combatant().weapon)]
+        state = apart(3, self.RUNNER_IN_PLATE, DISARMED_IN_PLATE, ground_weapons=lying)
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, policy.MOVE_BASE_SCORE)
+        self.assertEqual(move.destination, (-5, 0))
+        self.assertIsNone(move.target_id)
+        self.assertIn(
+            "No weapon in hand: run 5 hexes toward the Broadsword lying 6 hexes "
+            "off: no jog gets as near, so the full 1.000",
+            move.rationale,
+        )
+        self.assertEqual(option(state, DODGE).destination, (-1, 0))
+        self.assertEqual(policy.choose_option(state, figure).chosen.letter, MOVE)
+        fatigue = figure.fatigue
+        play_turn(state)
+        self.assertEqual(figure.position, (-5, 0))
+        self.assertEqual(figure.fatigue, fatigue - movement.RUN_FATIGUE_COST)
+        self.assertEqual(
+            policy.choose_option(state, figure).chosen.letter, PICK_UP_WEAPON
+        )
+
+    def test_a_weapon_within_a_jog_is_jogged_to(self):
+        """The same sword four hexes behind a figure that jogs five: the
+        DODGE's jog gets as near as the run for no Fatigue, so the MOVE
+        scores nothing, comes after its equals, and the figure jogs."""
+        lying = [GroundWeapon(q=-4, r=0, weapon=make_combatant().weapon)]
+        state = apart(
+            3, self.RUNNER_IN_LEATHER, DISARMED_IN_PLATE, ground_weapons=lying
+        )
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertEqual(move.destination, (-3, 0))
+        self.assertIn(
+            "a DODGE jogs as near for no Fatigue, so moving gains nothing over it",
+            move.rationale,
+        )
+        decision = policy.choose_option(state, figure)
+        self.assertEqual(decision.candidates[0].letter, MOVE)
+        self.assertEqual(decision.chosen.letter, DODGE)
+        self.assertEqual(decision.chosen.destination, (-3, 0))
+        fatigue = figure.fatigue
+        play_turn(state)
+        self.assertEqual(figure.position, (-3, 0))
+        self.assertEqual(figure.fatigue, fatigue)
+
+    def test_a_foe_to_fight_in_close_is_jogged_at_and_not_run_at(self):
+        """Two disarmed figures in plate three hexes apart, one able to
+        run: its jog closes on the other a hex a turn for no Fatigue, and
+        a fight with bare hands is not worth a run's to begin a turn
+        sooner."""
+        state = apart(3, self.RUNNER_IN_PLATE, DISARMED_IN_PLATE)
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertEqual(move.target_id, 2)
+        self.assertIn(
+            "run toward Partner to fight in close (both bare-handed): a DODGE "
+            "jogs at it for no Fatigue, so moving gains nothing over it",
+            move.rationale,
+        )
+        decision = policy.choose_option(state, figure)
+        self.assertEqual(decision.chosen.letter, DODGE)
+        self.assertEqual(decision.chosen.target_id, 2)
+
+    def test_an_armed_enemy_no_condition_admits_is_not_run_at(self):
+        """The archer whose bow has broken, three hexes from a swordsman in
+        plate it may not take into hand-to-hand: nothing lies on the ground
+        and there is nothing beside the swordsman for it. Its MOVE scored
+        the half for closing within a jog, and it ran at the sword. It now
+        scores nothing and names no enemy, so the figure stands."""
+        state = apart(3, self.DISARMED, PLATE)
+        figure = state.by_id(1)
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertIsNone(move.target_id)
+        self.assertIsNone(move.destination)
+        self.assertIn(
+            "no run gets nearer to a weapon lying on the ground or to an enemy "
+            "it may fight in close",
+            move.rationale,
+        )
+        self.assertIsNone(option(state, DODGE).target_id)
+        stood_at, fatigue = figure.position, figure.fatigue
+        play_turn(state)
+        self.assertEqual(figure.position, stood_at)
+        self.assertEqual(figure.fatigue, fatigue)
+
+    def test_a_run_at_a_foe_the_jog_is_not_closing_on_is_priced_by_the_strike(self):
+        """An archer with a shot at the figure names the jog of its DODGE,
+        so no jog is closing on the archer to fight it. Slower than the
+        figure, it may be taken into hand-to-hand, and the run keeps its
+        score while the strike there can hurt; through armour no strike
+        gets through it scores nothing."""
+        quicker = {**self.DISARMED, "movement_modifier": 1}
+        for label, armour, score, words in (
+            ("no armour", {}, policy.MOVE_BASE_SCORE, "no jog closes on it"),
+            ("proof", PROOF, 0.0, "its strike in close does nothing through"),
+        ):
+            with self.subTest(archer=label):
+                state = apart(8, quicker, {"weapon": SMALL_BOW, **armour})
+                self.assertGreater(option(state, DODGE).score, 0.0)
+                move = option(state, MOVE)
+                self.assertEqual(move.score, score)
+                self.assertEqual(move.target_id, 2)
+                self.assertIn("to fight in close (they are slower)", move.rationale)
+                self.assertIn(words, move.rationale)
+
+    def test_the_disarmed_archer_spends_no_fatigue_running(self):
+        """Whole fights from the board the archer's bow broke on: bare
+        hands, no armour, a swordsman in plate seated as a game seats one
+        coming on a hex a turn. Before, the archer ran at it and stepped
+        away by turns and fell to the Fatigue of a run in one fight in ten.
+        It now runs nowhere, and falls to the sword."""
+        for seed in FIGHT_SEEDS:
+            with self.subTest(seed=seed):
+                state = apart(3, self.DISARMED, SEATED_PLATE)
+                figure, swordsman = state.by_id(1), state.by_id(2)
+                roller = SeededStubRoller(seed)
+                run: list[int] = []
+
+                def sink(event: dict, spent: list[int] = run) -> None:
+                    payload = event.get("payload") or {}
+                    if payload.get("reason") == RUNNING:
+                        spent.append(payload["cost"])
+
+                turns = 0
+                while figure.active and swordsman.active:
+                    turns += 1
+                    self.assertLessEqual(turns, FIGHT_TURN_LIMIT)
+                    engine.run_turn(state, roller, sink, policy.choose_option)
+                self.assertEqual(run, [])
+                self.assertTrue(swordsman.active)
+
+
+class TheHexItComesUpInTest(TestCase):
+    """The entry condition is asked of the hex the engine's own walk ends
+    in, so a jog is offered only where the figure may fight when it gets
+    there, and for the reason given."""
+
+    #: How far from the swordsman the figure starts, at most.
+    SWEEP_RADIUS = 4
+
+    def test_the_copy_stands_where_the_engines_walk_ends(self):
         state = apart(3, DISARMED_IN_PLATE, DISARMED_IN_PLATE)
-        figure: CombatantState = state.by_id(1)
-        copy = policy._beside(figure, state.by_id(2))
+        figure, partner = state.by_id(1), state.by_id(2)
+        arriving = policy._arriving_beside(state, figure, partner)
+        assert arriving is not None
+        route = movement.approach_route(state, figure, partner, 3).route
+        self.assertEqual(arriving.position, route[-1][0])
+        self.assertEqual(arriving.position, (2, 0))
         self.assertEqual(figure.position, (0, 0))
-        self.assertEqual(copy.position, (2, 0))
+
+    def test_a_walk_that_ends_short_comes_up_beside_nobody(self):
+        """A third figure's sword holds the walker a hex short of the
+        enemy it set out for: it is engaged there and goes no further."""
+        state = apart(3, DISARMED_IN_PLATE, DISARMED_IN_PLATE)
+        state.combatants.append(
+            make_combatant(3, name="Guard", q=1, r=1, facing=2, **PLATE)
+        )
+        figure, partner = state.by_id(1), state.by_id(2)
+        route = movement.approach_route(state, figure, partner, 3)
+        self.assertGreater(route.distance, 1)
+        self.assertIsNone(policy._arriving_beside(state, figure, partner))
+
+    def test_every_jog_offered_arrives_where_its_reason_holds(self):
+        """A disarmed figure started in every hex within four of a standing
+        swordsman of its own speed, the swordsman facing each way in turn,
+        in the open: only the rear admits it. Wherever its DODGE names the
+        swordsman, walking the jog out brings it up where that reason
+        holds. A hex guessed as the neighbour nearest its start did not, on
+        48 of these boards.
+        """
+        offered = 0
+        for label, figure_fields in (
+            ("a hex a turn", DISARMED_IN_PLATE),
+            ("a jog of five", DISARMED_IN_LEATHER),
+        ):
+            for start in (
+                cell
+                for radius in range(2, self.SWEEP_RADIUS + 1)
+                for cell in hexes.ring(radius)
+            ):
+                for facing in range(6):
+                    state = board((figure_fields, start, 0), (PLATE, (0, 0), facing))
+                    figure, swordsman = state.by_id(1), state.by_id(2)
+                    dodge = option(state, DODGE)
+                    if dodge.target_id is None:
+                        continue
+                    offered += 1
+                    with self.subTest(figure=label, start=start, facing=facing):
+                        self.assertIn(
+                            "to fight in close (from their rear)", dodge.rationale
+                        )
+                        for _turn in range(self.SWEEP_RADIUS):
+                            if combat_math.figures_adjacent(figure, swordsman):
+                                break
+                            engine.run_turn(
+                                state,
+                                SeededStubRoller(0),
+                                lambda _event: None,
+                                self.the_swordsman_stands,
+                            )
+                        self.assertEqual(
+                            combat_math.hth_entry_reason(state, figure, swordsman),
+                            "from their rear",
+                        )
+        self.assertGreater(offered, 100)
+
+    @staticmethod
+    def the_swordsman_stands(
+        state: BattleState, actor: CombatantState
+    ) -> policy.Decision:
+        """The policy's choice for the Figure; the Partner dodges where it
+        stands, facing as it faced."""
+        decision = policy.choose_option(state, actor)
+        if actor.combatant_id == 2:
+            decision.chosen = next(
+                candidate
+                for candidate in decision.candidates
+                if candidate.letter == DODGE
+            )
+        return decision

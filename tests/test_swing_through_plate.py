@@ -115,20 +115,27 @@ class MoveLeavesTheBlowToTheChargeTest(TestCase):
         self.assertEqual(option(state, CHARGE).score, 0.0)
         self.assertEqual(chosen_letter(state), MOVE)
 
-    def test_a_figure_with_no_charge_on_its_menu_keeps_the_move(self):
-        """Bare hands make no swing: the menu holds no CHARGE ATTACK, and
-        closing within a jog scores its half. A bow is no club and its menu
-        holds none either, but its MOVE is priced by the shot it has from
-        where it stands (``test_shot_over_move``); it held this half until
-        an archer was seen to run at a swordsman in plate rather than
-        shoot."""
-        state = apart(3, {"weapon": WeaponState()})
-        letters = {
-            candidate.letter
-            for candidate in policy.choose_option(state, state.by_id(1)).candidates
-        }
-        self.assertNotIn(CHARGE, letters)
-        self.assertEqual(option(state, MOVE).score, policy.MOVE_BASE_SCORE / 2)
+    def test_a_figure_with_no_charge_on_its_menu_is_priced_by_its_own_rule(self):
+        """Bare hands make no swing and a bow is no club: neither menu holds
+        a CHARGE ATTACK, so the charge leaves their MOVE alone. Each held
+        the flat half for closing within a jog until it was seen to run at a
+        swordsman in plate to no purpose. A bow's MOVE is now priced by the
+        shot it has from where it stands (``test_shot_over_move``), and bare
+        hands' by what the run carries them to (``test_disarmed_jog``):
+        here, a swordsman they may not take into hand-to-hand, so nothing."""
+        for label, weapon in (("a bow", SMALL_BOW), ("bare hands", WeaponState())):
+            with self.subTest(figure=label):
+                state = apart(3, {"weapon": weapon})
+                letters = {
+                    candidate.letter
+                    for candidate in policy.choose_option(
+                        state, state.by_id(1)
+                    ).candidates
+                }
+                self.assertNotIn(CHARGE, letters)
+                move = option(state, MOVE)
+                self.assertEqual(move.score, 0.0)
+                self.assertNotIn("CHARGE ATTACK", move.rationale)
 
     def test_the_move_stays_on_the_menu_for_a_player(self):
         """Scored at nothing, MOVE and its yielded copy are still offered:
