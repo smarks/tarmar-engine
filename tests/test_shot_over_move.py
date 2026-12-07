@@ -15,20 +15,30 @@ closing sets something up: a shot where the one from here forecasts
 nothing, or a change to a hand weapon it carries whose swing forecasts more
 than the shots it keeps up. A MOVE scored at nothing then comes after the
 rest of the menu that scores the same, where the first option on the menu,
-which MOVE is, won every tie. The tests hold MOVE to each of those, leave
-it on the menu, and play the archer's fight on seeded dice.
+which MOVE is, won every tie; and it does so in each of the three places
+the AI chooses, the menu and the two where a cast it chose is taken back.
+The tests hold MOVE to each of those, leave it on the menu, and play the
+archer's fight on seeded dice.
 """
 
 from dataclasses import replace
 from unittest import TestCase
 
 from tarmar_engine import actions, combat_math, engine, movement, policy, weapons
-from tarmar_engine.state import BattleState, CombatantState, WeaponState
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    ContestState,
+    WeaponState,
+)
 
 from .test_battle_rules_pass import DAGGER, SMALL_BOW
+from .test_channel import channel_caster, channel_magic_rules
+from .test_counterspell import counter_state, decide
 from .test_engine import SeededStubRoller
 from .test_forecast_penalties import option
 from .test_hth_table_and_destinations import LIGHT_CROSSBOW, PLATE
+from .test_magic import example_magic_rules
 from .test_state import make_combatant
 from .test_swing_through_plate import apart, chosen_letter
 
@@ -130,6 +140,41 @@ class AMoveScoredAtNothingLosesTheTieTest(TestCase):
         loading = replace(LIGHT_CROSSBOW, reload_turns_left=2)
         state = apart(8, {"weapon": loading}, PLATE)
         decision = policy.choose_option(state, state.by_id(1))
+        self.assertEqual(decision.candidates[0].letter, MOVE)
+        self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
+        self.assertEqual(decision.chosen.letter, DODGE)
+
+    def test_the_ai_choosing_again_after_a_withheld_cast_does_not_run(self):
+        """The AI chooses again when the cast it chose is past its Channel,
+        by the rule it chose with. A crossbowman waiting on its loading
+        whose one spell is withheld is left every option at 0.000, and
+        stands; the second choice took the first on the menu, the MOVE."""
+        loading = replace(LIGHT_CROSSBOW, reload_turns_left=2)
+        state = channel_caster({}, spells=["fire_missile"], weapon=loading)
+        caster = state.by_id(1)
+        unbounded = policy.choose_option(state, caster, magic=example_magic_rules())
+        self.assertEqual(unbounded.chosen.spell_key, "fire_missile")
+        decision = policy.choose_option(state, caster, magic=channel_magic_rules())
+        self.assertEqual(len(decision.withheld), 1)
+        self.assertEqual(decision.candidates[0].letter, MOVE)
+        self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
+        self.assertEqual(decision.chosen.letter, DODGE)
+
+    def test_the_ai_choosing_again_after_a_countered_cast_does_not_run(self):
+        """The same for the third place the AI chooses: its cast stands
+        countered, it does not press it again, and of the rest, every one at
+        0.000, the crossbowman waiting on its loading takes the DODGE."""
+        loading = replace(LIGHT_CROSSBOW, reload_turns_left=2)
+        state = counter_state()
+        caster = state.by_id(1)
+        caster.weapon = loading
+        caster.spells = ["fire_missile"]
+        self.assertEqual(decide(state, 1).chosen.spell_key, "fire_missile")
+        caster.contest = ContestState("fire_missile", 2, [2], 1)
+        for combatant in state.combatants:
+            combatant.reset_for_turn()
+        decision = decide(state, 1)
+        self.assertTrue(any(candidate.escalate for candidate in decision.candidates))
         self.assertEqual(decision.candidates[0].letter, MOVE)
         self.assertEqual({candidate.score for candidate in decision.candidates}, {0.0})
         self.assertEqual(decision.chosen.letter, DODGE)

@@ -381,6 +381,12 @@ class Candidate:
     #: Is the cast a True cast (tarmar-engine #77)? The engine copies it to
     #: ``CombatantState.chosen_true_cast`` when the choice is recorded.
     true_cast: bool = False
+    #: Does the option score nothing because another on the menu does its
+    #: work (a MOVE where a charge or a shot strikes from here, tarmar-engine
+    #: #88)? Such an option comes after its equals when the AI chooses
+    #: (:func:`_first_of_the_best`). It says how the AI breaks a tie and nothing a
+    #: menu shows, so it is no part of the payload.
+    yields_ties: bool = False
 
     def to_payload(self) -> dict:
         payload = {
@@ -435,6 +441,26 @@ class Decision:
     #: actor's Channel, or a spell the Channel rules give no kind of magic
     #: (tarmar-engine #29). Empty with no Channel rules injected.
     withheld: list[str] = field(default_factory=list)
+
+
+def _first_of_the_best(candidates: list[Candidate]) -> Candidate:
+    """The option the AI takes from scored candidates: the best score, the
+    first listed of equals.
+
+    One exception, the same wherever the AI chooses or chooses again: an
+    option scored at nothing because another on the menu does its work
+    (:attr:`Candidate.yields_ties`) comes after every other option that
+    scores what it does. MOVE is first on the menu, so left to the order it
+    won every tie at 0.000, and a figure with nothing better to do ran at
+    its enemy for a Fatigue (tarmar-engine #88). No other tie is touched.
+
+    Raises:
+        ValueError: with no candidates.
+    """
+    return max(
+        candidates,
+        key=lambda candidate: (candidate.score, not candidate.yields_ties),
+    )
 
 
 def three_d6_at_most(target: int) -> float:
@@ -3554,8 +3580,8 @@ def _mark_escalations(
     ``escalate`` and scored :data:`PLAYER_ONLY_SCORE`, for a player; the AI
     does not escalate (house reading ``ai_neither_counters_nor_escalates``),
     so when it had chosen one it takes the best of the rest by the rule it
-    chose with (the highest score, the first listed on a tie). Any other
-    choice ends the contest when the engine records it.
+    chose with (:func:`_first_of_the_best`). Any other choice ends the contest
+    when the engine records it.
     """
     contest = actor.contest
     if contest is None:
@@ -3578,7 +3604,7 @@ def _mark_escalations(
     if not decision.chosen.escalate:
         return
     others = [candidate for candidate in decision.candidates if not candidate.escalate]
-    decision.chosen = max(others, key=lambda candidate: candidate.score)
+    decision.chosen = _first_of_the_best(others)
 
 
 def _counter_candidates(
@@ -3798,7 +3824,7 @@ def _within_channel(
     per spell and kind of magic. The withheld casts leave the player's menu
     and the AI's choice
     alike. When the AI had chosen one, it takes the best of what remains by
-    the rule it chose with (the highest score, the first listed on a tie).
+    the rule it chose with (:func:`_first_of_the_best`).
 
     Only a kind of magic that counts the cost
     (:attr:`.magic.ChannelDerivation.counts_cost`) withholds a cast for its
@@ -3865,11 +3891,7 @@ def _within_channel(
         return Decision(chosen=decision.chosen, candidates=kept, withheld=reasons)
     if not kept:
         kept = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
-    return Decision(
-        chosen=max(kept, key=lambda candidate: candidate.score),
-        candidates=kept,
-        withheld=reasons,
-    )
+    return Decision(chosen=_first_of_the_best(kept), candidates=kept, withheld=reasons)
 
 
 def _push_candidates(
@@ -4378,9 +4400,6 @@ def _score_options(
         f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
         f"expected incoming damage / {FULL_MELEE_THREAT:g}, capped at 1.000)"
     )
-    # The options scored at nothing because another on the menu does their
-    # work, which lose a tie to the rest of the menu (the choice below).
-    gains_nothing_over_the_menu: set[str] = set()
     candidates: list[Candidate] = []
     for letter in letters:
         name = actions.option_name(letter)
@@ -4414,6 +4433,9 @@ def _score_options(
                 target, target_distance = nearable or (enemy, distance)
                 passed_over = _passed_over_note(enemy, distance, target)
                 distance = target_distance
+                # Does the move score nothing because a charge or a shot on
+                # the menu does its work (Candidate.yields_ties)?
+                yields_ties = False
                 # Each band says which side of the line the distance fell on,
                 # so a bare 0.5 is no longer an unexplained half (#301).
                 if distance <= 1:
@@ -4440,7 +4462,7 @@ def _score_options(
                         f"a CHARGE ATTACK jogs to {target.name} and strikes this "
                         "turn, so moving gains nothing over it"
                     )
-                    gains_nothing_over_the_menu.add(letter)
+                    yields_ties = True
                 elif (
                     stands := _why_closing_gains_a_shooter_nothing(
                         actor, target, rearm_choices["m"]
@@ -4450,7 +4472,7 @@ def _score_options(
                     # (tarmar-engine #88).
                     score = 0.0
                     band = stands
-                    gains_nothing_over_the_menu.add(letter)
+                    yields_ties = True
                 elif distance <= jog:
                     score = round_score(MOVE_BASE_SCORE / 2)
                     band = (
@@ -4471,6 +4493,7 @@ def _score_options(
                         f"Close the {distance} hexes to {target.name}"
                         f"{passed_over}: {band} = {score_text(score)}",
                         target_id=target.combatant_id,
+                        yields_ties=yields_ties,
                     )
                 )
         elif letter == "b" and enemy is not None:
@@ -4855,17 +4878,4 @@ def _score_options(
             )
     if not candidates:
         candidates = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
-    # The best score, the first of equals, as the menu orders them. One
-    # exception: a MOVE scored at nothing because a charge or a shot on this
-    # menu does its work comes after every other option that scores what it
-    # does. MOVE is first on the menu, so left to the order it won every tie
-    # at 0.000, and a figure with nothing better to do ran at its enemy for a
-    # Fatigue (tarmar-engine #88). No other tie is touched.
-    chosen = max(
-        candidates,
-        key=lambda candidate: (
-            candidate.score,
-            actions.base_option(candidate.letter) not in gains_nothing_over_the_menu,
-        ),
-    )
-    return Decision(chosen=chosen, candidates=candidates)
+    return Decision(chosen=_first_of_the_best(candidates), candidates=candidates)
