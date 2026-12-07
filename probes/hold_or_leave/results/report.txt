@@ -1,0 +1,729 @@
+23 boards, each figure in turn the subject, 200 seeds a course, to 1000 turns
+
+[dealt] fighter held in close by a brawler | subject: Figure
+    scores at the first turn: strike 1.087, break away 0.522; the AI takes t
+    in close      forecast: deals 1.087, takes 2.449 a turn; partner falls in 36.80, subject in 16.33
+                  measured, held to striking: deals 0.985, takes 1.800 a turn in close (100% of its turns); W38 L162 U0, 21.6 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.74 (167 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (4.525), then ATTACK (4.525 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 1.021, takes 2.394 a turn once settled; partner falls in 39.18, subject in 16.71
+                  measured, held to breaking away: deals 1.077, takes 2.048 a turn after it is first free; taken back into close 1.6 times a fight; W11 L189 U0, 19.0 turns
+    as the AI plays it     W38 L162 U0, 21.8 turns
+    held to striking       W38 L162 U0, 21.6 turns
+    held to breaking away  W11 L189 U0, 19.0 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.135 (se 0.032)
+    the fights it wins take, against held to striking +1.7 turns (se 2.8); against held to breaking away +21.1 turns (se 3.4) SLOWER
+    verdict: the AI's play, against held to striking +0.000 (se 0.007); against held to breaking away +0.135 (se 0.032)
+
+[dealt] fighter held in close by a brawler | subject: Partner
+    scores at the first turn: strike 2.449, break away 0.393; the AI takes t
+    in close      forecast: deals 2.449, takes 1.087 a turn; partner falls in 16.33, subject in 36.80
+                  measured, held to striking: deals 1.788, takes 0.969 a turn in close (100% of its turns); W162 L38 U0, 21.8 turns
+    getting free  forecast: 1.80 turns; measured, held to breaking away: 1.75 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (1.914), then HTH ATTACK (2.449 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand resumes
+                  forecast: deals 0.783, takes 2.440 a turn once settled; partner falls in 51.08, subject in 16.39
+                  measured, held to breaking away: deals 1.013, takes 2.345 a turn after it is first free; taken back into close 4.3 times a fight; W12 L188 U0, 19.7 turns
+    as the AI plays it     W162 L38 U0, 21.8 turns
+    held to striking       W162 L38 U0, 21.8 turns
+    held to breaking away  W12 L188 U0, 19.7 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.750 (se 0.032)
+    the fights it wins take, against held to striking +0.0 turns (se 0.8); against held to breaking away -10.4 turns (se 3.6)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.750 (se 0.032)
+
+[dealt] fighter v brawler, begun 6 hexes apart (scenario 32) | subject: Figure
+    as the AI plays it     W50 L150 U0, 19.9 turns
+    held to striking       W50 L150 U0, 19.8 turns
+    held to breaking away  W20 L180 U0, 18.9 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.150 (se 0.037)
+    the fights it wins take, against held to striking +0.5 turns (se 2.3); against held to breaking away +7.4 turns (se 3.0) SLOWER
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.150 (se 0.037)
+
+[dealt] fighter v brawler, begun 6 hexes apart (scenario 32) | subject: Partner
+    as the AI plays it     W150 L50 U0, 19.9 turns
+    held to striking       W150 L50 U0, 19.9 turns
+    held to breaking away  W13 L187 U0, 17.6 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.685 (se 0.034)
+    the fights it wins take, against held to striking +0.0 turns (se 0.7); against held to breaking away -7.7 turns (se 2.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.685 (se 0.034)
+
+[dealt] archer who can run held in close by a brawler (scenario 44) | subject: Figure
+    scores at the first turn: strike 1.512, break away 0.538; the AI takes t
+    in close      forecast: deals 1.512, takes 2.449 a turn; partner falls in 26.45, subject in 16.33
+                  measured, held to striking: deals 1.386, takes 2.387 a turn in close (33% of its turns); W71 L129 U0, 19.3 turns
+    getting free  forecast: 4.18 turns; measured, held to breaking away: 3.42 (189 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (4.396), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 1.914 a turn once settled; partner falls in never, subject in 19.73
+                  measured, held to breaking away: deals 1.339, takes 1.764 a turn after it is first free; taken back into close 0.4 times a fight; W42 L158 U0, 20.4 turns
+    as the AI plays it     W67 L133 U0, 19.4 turns
+    held to striking       W71 L129 U0, 19.3 turns
+    held to breaking away  W42 L158 U0, 20.4 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.145 (se 0.042)
+    the fights it wins take, against held to striking -0.3 turns (se 1.0); against held to breaking away -2.4 turns (se 1.5)
+    verdict: the AI's play, against held to striking -0.020 (se 0.010) LOSES; against held to breaking away +0.125 (se 0.041)
+
+[dealt] archer who can run held in close by a brawler (scenario 44) | subject: Partner
+    scores at the first turn: strike 2.449, break away 1.762; the AI takes t
+    in close      forecast: deals 2.449, takes 1.512 a turn; partner falls in 16.33, subject in 26.45
+                  measured, held to striking: deals 2.361, takes 1.366 a turn in close (34% of its turns); W131 L69 U0, 19.4 turns
+    getting free  forecast: 1.80 turns; measured, held to breaking away: 1.33 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (1.914), then ATTACK (1.914 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand does not resume
+                  forecast: deals 1.914, takes 0.000 a turn once settled; partner falls in 22.70, subject in never
+                  measured, held to breaking away: deals 1.658, takes 1.266 a turn after it is first free; taken back into close 0.6 times a fight; W124 L76 U0, 23.6 turns
+    as the AI plays it     W133 L67 U0, 19.4 turns
+    held to striking       W131 L69 U0, 19.4 turns
+    held to breaking away  W124 L76 U0, 23.6 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.035 (se 0.041)
+    the fights it wins take, against held to striking +0.0 turns (se 0.7); against held to breaking away -3.8 turns (se 0.8)
+    verdict: the AI's play, against held to striking +0.010 (se 0.010); against held to breaking away +0.045 (se 0.041)
+
+[dealt] archer held in close by a brawler | subject: Figure
+    scores at the first turn: strike 1.087, break away 0.398; the AI takes t
+    in close      forecast: deals 1.087, takes 2.449 a turn; partner falls in 36.80, subject in 16.33
+                  measured, held to striking: deals 0.990, takes 2.315 a turn in close (66% of its turns); W43 L157 U0, 18.4 turns
+    getting free  forecast: 4.18 turns; measured, held to breaking away: 3.42 (189 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (3.296), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.735, takes 2.259 a turn once settled; partner falls in 54.42, subject in 17.71
+                  measured, held to breaking away: deals 1.096, takes 2.032 a turn after it is first free; taken back into close 1.6 times a fight; W19 L181 U0, 18.9 turns
+    as the AI plays it     W43 L157 U0, 18.5 turns
+    held to striking       W43 L157 U0, 18.4 turns
+    held to breaking away  W19 L181 U0, 18.9 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.120 (se 0.034)
+    the fights it wins take, against held to striking +0.2 turns (se 1.4); against held to breaking away -2.4 turns (se 1.9)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.120 (se 0.034)
+
+[dealt] archer held in close by a brawler | subject: Partner
+    scores at the first turn: strike 2.449, break away 0.490; the AI takes t
+    in close      forecast: deals 2.449, takes 1.087 a turn; partner falls in 16.33, subject in 36.80
+                  measured, held to striking: deals 2.268, takes 1.006 a turn in close (67% of its turns); W159 L41 U0, 18.6 turns
+    getting free  forecast: 1.80 turns; measured, held to breaking away: 1.41 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (1.914), then HTH ATTACK (2.449 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand resumes
+                  forecast: deals 0.783, takes 1.956 a turn once settled; partner falls in 51.08, subject in 20.45
+                  measured, held to breaking away: deals 1.263, takes 1.692 a turn after it is first free; taken back into close 3.9 times a fight; W63 L137 U0, 23.0 turns
+    as the AI plays it     W157 L43 U0, 18.5 turns
+    held to striking       W159 L41 U0, 18.6 turns
+    held to breaking away  W63 L137 U0, 23.0 turns
+    the AI's turns in close: t 98%, v 2%
+    held to breaking away against held to striking: -0.480 (se 0.042)
+    the fights it wins take, against held to striking -0.1 turns (se 0.6); against held to breaking away -7.3 turns (se 0.9)
+    verdict: the AI's play, against held to striking -0.010 (se 0.014); against held to breaking away +0.470 (se 0.042)
+
+[dealt] hurt fighter at STR 18 held in close by a hurt brawler (scenario 41) | subject: Figure
+    scores at the first turn: strike 2.279, break away 0.000; the AI takes t
+    in close      forecast: deals 2.279, takes 1.271 a turn; partner falls in 5.26, subject in 9.44
+                  measured, held to striking: deals 1.972, takes 1.100 a turn in close (100% of its turns); W144 L56 U0, 6.3 turns
+    getting free  forecast: 18.52 turns; measured, held to breaking away: 7.72 (86 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (5.008), then ATTACK (5.008 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 5.008, takes 0.903 a turn once settled; partner falls in 20.91, subject in 9.44
+                  measured, held to breaking away: deals 4.144, takes 0.773 a turn after it is first free; taken back into close 0.0 times a fight; W71 L129 U0, 10.8 turns
+    as the AI plays it     W144 L56 U0, 6.3 turns
+    held to striking       W144 L56 U0, 6.3 turns
+    held to breaking away  W71 L129 U0, 10.8 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: -0.365 (se 0.047)
+    the fights it wins take, against held to striking +0.0 turns (se 0.3); against held to breaking away -5.1 turns (se 1.4)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.365 (se 0.047)
+
+[dealt] hurt fighter at STR 18 held in close by a hurt brawler (scenario 41) | subject: Partner
+    scores at the first turn: strike 1.271, break away 0.000; the AI takes t
+    in close      forecast: deals 1.271, takes 2.279 a turn; partner falls in 9.44, subject in 5.26
+                  measured, held to striking: deals 1.100, takes 1.972 a turn in close (100% of its turns); W56 L144 U0, 6.3 turns
+    getting free  forecast: 2.25 turns; measured, held to breaking away: 1.99 (182 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.903), then ATTACK (0.903 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.903, takes 5.008 a turn once settled; partner falls in 15.54, subject in 3.62
+                  measured, held to breaking away: deals 0.774, takes 4.911 a turn after it is first free; taken back into close 0.1 times a fight; W9 L191 U0, 5.1 turns
+    as the AI plays it     W56 L144 U0, 6.3 turns
+    held to striking       W56 L144 U0, 6.3 turns
+    held to breaking away  W9 L191 U0, 5.1 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: -0.235 (se 0.032)
+    the fights it wins take, against held to striking +0.0 turns (se 0.6); against held to breaking away +0.4 turns (se 0.9)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.235 (se 0.032)
+
+[dealt] fighter at STR 18 held in close by a brawler | subject: Figure
+    scores at the first turn: strike 2.513, break away 2.279; the AI takes t
+    in close      forecast: deals 2.513, takes 1.364 a turn; partner falls in 15.92, subject in 29.33
+                  measured, held to striking: deals 2.421, takes 1.178 a turn in close (97% of its turns); W184 L16 U0, 16.8 turns
+    getting free  forecast: 10.31 turns; measured, held to breaking away: 7.39 (183 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (5.525), then ATTACK (5.525 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 5.525, takes 0.995 a turn once settled; partner falls in 17.55, subject in 36.38
+                  measured, held to breaking away: deals 3.716, takes 0.927 a turn after it is first free; taken back into close 0.3 times a fight; W156 L44 U0, 19.2 turns
+    as the AI plays it     W184 L16 U0, 16.8 turns
+    held to striking       W184 L16 U0, 16.8 turns
+    held to breaking away  W156 L44 U0, 19.2 turns
+    the AI's turns in close: t 98%, v 2%
+    held to breaking away against held to striking: -0.140 (se 0.037)
+    the fights it wins take, against held to striking +0.0 turns (se 0.5); against held to breaking away +0.9 turns (se 0.8)
+    verdict: the AI's play, against held to striking +0.000 (se 0.007); against held to breaking away +0.140 (se 0.037)
+
+[dealt] fighter at STR 18 held in close by a brawler | subject: Partner
+    scores at the first turn: strike 1.364, break away 0.144; the AI takes t
+    in close      forecast: deals 1.364, takes 2.513 a turn; partner falls in 29.33, subject in 15.92
+                  measured, held to striking: deals 1.161, takes 2.285 a turn in close (97% of its turns); W16 L184 U0, 17.4 turns
+    getting free  forecast: 1.80 turns; measured, held to breaking away: 1.74 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.995), then ATTACK (0.995 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.995, takes 5.525 a turn once settled; partner falls in 42.00, subject in 8.22
+                  measured, held to breaking away: deals 0.817, takes 4.853 a turn after it is first free; taken back into close 0.5 times a fight; W0 L200 U0, 10.8 turns
+    as the AI plays it     W16 L184 U0, 16.8 turns
+    held to striking       W16 L184 U0, 17.4 turns
+    held to breaking away  W0 L200 U0, 10.8 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.080 (se 0.019)
+    the fights it wins take, against held to striking +0.0 turns (se 1.7); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.080 (se 0.019)
+
+[dealt] fighter held in close by an archer who can run | subject: Figure
+    scores at the first turn: strike 0.499, break away 4.844; the AI takes v
+    in close      forecast: deals 0.499, takes 0.000 a turn, the partner rolling to break away too; partner falls in 80.16, subject in 50.19
+                  measured, held to striking: deals 0.309, takes 0.031 a turn in close (22% of its turns); W160 L40 U0, 20.6 turns
+    getting free  forecast: 2.78 turns; measured, held to breaking away: 2.69 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (3.842), then ATTACK (3.842 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand does not resume
+                  forecast: deals 3.842, takes 0.000 a turn once settled; partner falls in 13.19, subject in never
+                  measured, held to breaking away: deals 2.316, takes 1.410 a turn after it is first free; taken back into close 0.1 times a fight; W149 L51 U0, 19.4 turns
+    as the AI plays it     W149 L51 U0, 19.6 turns
+    held to striking       W160 L40 U0, 20.6 turns
+    held to breaking away  W149 L51 U0, 19.4 turns
+    the AI's turns in close: v 88%, t 12%
+    held to breaking away against held to striking: -0.055 (se 0.033)
+    the fights it wins take, against held to striking -1.5 turns (se 0.8); against held to breaking away +0.0 turns (se 0.7)
+    verdict: the AI's play, against held to striking -0.055 (se 0.033); against held to breaking away +0.000 (se 0.000)
+
+[dealt] fighter held in close by an archer who can run | subject: Partner
+    scores at the first turn: strike 0.797, break away 0.847; the AI takes v
+    in close      forecast: deals 0.797, takes 0.000 a turn, the partner rolling to break away too; partner falls in 50.19, subject in 80.16
+                  measured, held to striking: deals 0.784, takes 0.014 a turn in close (13% of its turns); W57 L143 U0, 19.1 turns
+    getting free  forecast: 2.78 turns; measured, held to breaking away: 2.69 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (3.296), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 3.842 a turn once settled; partner falls in never, subject in 13.19
+                  measured, held to breaking away: deals 1.386, takes 2.287 a turn after it is first free; taken back into close 0.1 times a fight; W51 L149 U0, 19.7 turns
+    as the AI plays it     W51 L149 U0, 19.6 turns
+    held to striking       W57 L143 U0, 19.1 turns
+    held to breaking away  W51 L149 U0, 19.7 turns
+    the AI's turns in close: v 95%, t 5%
+    held to breaking away against held to striking: -0.030 (se 0.041)
+    the fights it wins take, against held to striking +1.7 turns (se 1.6); against held to breaking away -0.2 turns (se 1.7)
+    verdict: the AI's play, against held to striking -0.030 (se 0.041); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 10 held with a leather archer (the #38 board) | subject: Fighter
+    scores at the first turn: strike 0.466, break away 1.665; the AI takes v
+    in close      forecast: deals 0.466, takes 0.270 a turn; partner falls in 85.84, subject in 148.15
+                  measured, held to striking: deals 0.439, takes 0.210 a turn in close (23% of its turns); W191 L9 U0, 61.0 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 3.92 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 24.03, subject in never
+                  measured, held to breaking away: deals 0.700, takes 0.157 a turn after it is first free; taken back into close 1.7 times a fight; W176 L24 U0, 64.3 turns
+    as the AI plays it     W188 L12 U0, 59.0 turns
+    held to striking       W191 L9 U0, 61.0 turns
+    held to breaking away  W176 L24 U0, 64.3 turns
+    the AI's turns in close: t 54%, v 46%
+    held to breaking away against held to striking: -0.075 (se 0.025)
+    the fights it wins take, against held to striking -3.6 turns (se 3.4); against held to breaking away +5.5 turns (se 3.2)
+    verdict: the AI's play, against held to striking -0.015 (se 0.019); against held to breaking away +0.060 (se 0.017)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 10 held with a leather archer (the #38 board) | subject: Archer
+    scores at the first turn: strike 0.270, break away 0.010; the AI takes t
+    in close      forecast: deals 0.270, takes 0.000 a turn, the partner rolling to break away too; partner falls in 148.15, subject in 85.84
+                  measured, held to striking: deals 0.256, takes 0.258 a turn in close (15% of its turns); W12 L188 U0, 57.8 turns
+    getting free  forecast: 2.26 turns; measured, held to breaking away: 2.25 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.445), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 20.00
+                  measured, held to breaking away: deals 0.132, takes 0.759 a turn after it is first free; taken back into close 1.0 times a fight; W10 L190 U0, 59.5 turns
+    as the AI plays it     W12 L188 U0, 59.0 turns
+    held to striking       W12 L188 U0, 57.8 turns
+    held to breaking away  W10 L190 U0, 59.5 turns
+    the AI's turns in close: t 81%, v 19%
+    held to breaking away against held to striking: -0.010 (se 0.017)
+    the fights it wins take, against held to striking -2.1 turns (se 14.5); against held to breaking away +6.2 turns (se 15.7)
+    verdict: the AI's play, against held to striking +0.000 (se 0.016); against held to breaking away +0.010 (se 0.014)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 11 held with a leather archer (the #38 board) | subject: Fighter
+    scores at the first turn: strike 0.466, break away 1.825; the AI takes v
+    in close      forecast: deals 0.466, takes 0.270 a turn; partner falls in 85.84, subject in 148.15
+                  measured, held to striking: deals 0.437, takes 0.210 a turn in close (24% of its turns); W191 L9 U0, 58.2 turns
+    getting free  forecast: 4.18 turns; measured, held to breaking away: 3.08 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 21.92, subject in never
+                  measured, held to breaking away: deals 0.709, takes 0.154 a turn after it is first free; taken back into close 2.1 times a fight; W177 L23 U0, 62.5 turns
+    as the AI plays it     W189 L11 U0, 56.0 turns
+    held to striking       W191 L9 U0, 58.2 turns
+    held to breaking away  W177 L23 U0, 62.5 turns
+    the AI's turns in close: t 57%, v 43%
+    held to breaking away against held to striking: -0.070 (se 0.025)
+    the fights it wins take, against held to striking -3.5 turns (se 3.3); against held to breaking away +3.9 turns (se 3.2)
+    verdict: the AI's play, against held to striking -0.010 (se 0.019); against held to breaking away +0.060 (se 0.017)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 11 held with a leather archer (the #38 board) | subject: Archer
+    scores at the first turn: strike 0.270, break away 0.010; the AI takes t
+    in close      forecast: deals 0.270, takes 0.000 a turn, the partner rolling to break away too; partner falls in 148.15, subject in 85.84
+                  measured, held to striking: deals 0.287, takes 0.280 a turn in close (14% of its turns); W13 L187 U0, 54.8 turns
+    getting free  forecast: 2.02 turns; measured, held to breaking away: 2.04 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.445), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 19.76
+                  measured, held to breaking away: deals 0.130, takes 0.788 a turn after it is first free; taken back into close 1.0 times a fight; W8 L192 U0, 57.0 turns
+    as the AI plays it     W11 L189 U0, 56.0 turns
+    held to striking       W13 L187 U0, 54.8 turns
+    held to breaking away  W8 L192 U0, 57.0 turns
+    the AI's turns in close: t 75%, v 25%
+    held to breaking away against held to striking: -0.025 (se 0.015)
+    the fights it wins take, against held to striking -1.1 turns (se 15.3); against held to breaking away +2.9 turns (se 18.6)
+    verdict: the AI's play, against held to striking -0.010 (se 0.014); against held to breaking away +0.015 (se 0.011)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 12 held with a leather archer (the #38 board) | subject: Fighter
+    scores at the first turn: strike 0.499, break away 2.159; the AI takes v
+    in close      forecast: deals 0.499, takes 0.254 a turn; partner falls in 80.16, subject in 157.48
+                  measured, held to striking: deals 0.485, takes 0.241 a turn in close (40% of its turns); W198 L2 U0, 32.5 turns
+    getting free  forecast: 2.98 turns; measured, held to breaking away: 2.52 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.572), then ATTACK (2.572 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand does not resume
+                  forecast: deals 2.572, takes 0.000 a turn once settled; partner falls in 18.53, subject in never
+                  measured, held to breaking away: deals 1.345, takes 0.133 a turn after it is first free; taken back into close 1.9 times a fight; W188 L12 U0, 34.7 turns
+    as the AI plays it     W197 L3 U0, 29.4 turns
+    held to striking       W198 L2 U0, 32.5 turns
+    held to breaking away  W188 L12 U0, 34.7 turns
+    the AI's turns in close: t 51%, v 49%
+    held to breaking away against held to striking: -0.050 (se 0.017)
+    the fights it wins take, against held to striking -2.8 turns (se 2.5); against held to breaking away +3.7 turns (se 2.6)
+    verdict: the AI's play, against held to striking -0.005 (se 0.011); against held to breaking away +0.045 (se 0.015)
+
+[hand-built, as the tests pin it] swordsman in chainmail at DEX 12 held with a leather archer (the #38 board) | subject: Archer
+    scores at the first turn: strike 0.254, break away 0.010; the AI takes t
+    in close      forecast: deals 0.254, takes 0.000 a turn, the partner rolling to break away too; partner falls in 157.48, subject in 80.16
+                  measured, held to striking: deals 0.240, takes 0.227 a turn in close (17% of its turns); W3 L197 U0, 27.4 turns
+    getting free  forecast: 1.79 turns; measured, held to breaking away: 1.82 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.386), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.572 a turn once settled; partner falls in never, subject in 17.34
+                  measured, held to breaking away: deals 0.103, takes 1.671 a turn after it is first free; taken back into close 0.6 times a fight; W2 L198 U0, 27.9 turns
+    as the AI plays it     W3 L197 U0, 29.4 turns
+    held to striking       W3 L197 U0, 27.4 turns
+    held to breaking away  W2 L198 U0, 27.9 turns
+    the AI's turns in close: t 87%, v 13%
+    held to breaking away against held to striking: -0.005 (se 0.009)
+    the fights it wins take, against held to striking -6.0 turns (se 9.0); against held to breaking away -19.2 turns (se 36.5)
+    verdict: the AI's play, against held to striking +0.000 (se 0.010); against held to breaking away +0.005 (se 0.009)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 2 Fatigue | subject: Fighter
+    scores at the first turn: strike 0.466, break away 0.279; the AI takes t
+    in close      forecast: deals 0.466, takes 0.237 a turn; partner falls in 4.29, subject in 168.78
+                  measured, held to striking: deals 0.455, takes 0.230 a turn in close (57% of its turns); W200 L0 U0, 8.0 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.29 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then DISENGAGE; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 7.18, subject in never
+                  measured, held to breaking away: deals 1.126, takes 0.104 a turn after it is first free; taken back into close 0.0 times a fight; W200 L0 U0, 12.0 turns
+    as the AI plays it     W200 L0 U0, 8.0 turns
+    held to striking       W200 L0 U0, 8.0 turns
+    held to breaking away  W200 L0 U0, 12.0 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: +0.000 (se 0.000)
+    the fights it wins take, against held to striking +0.0 turns (se 0.8); against held to breaking away -4.0 turns (se 0.8)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 2 Fatigue | subject: Archer
+    scores at the first turn: strike 0.237, break away 0.000; the AI takes t
+    in close      forecast: deals 0.237, takes 0.466 a turn; partner falls in 168.78, subject in 4.29
+                  measured, held to striking: deals 0.230, takes 0.455 a turn in close (57% of its turns); W0 L200 U0, 8.0 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 3.77 (120 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.327), then DISENGAGE (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 4.29
+                  measured, held to breaking away: deals 0.126, takes 0.970 a turn after it is first free; taken back into close 0.0 times a fight; W0 L200 U0, 8.8 turns
+    as the AI plays it     W0 L200 U0, 8.0 turns
+    held to striking       W0 L200 U0, 8.0 turns
+    held to breaking away  W0 L200 U0, 8.8 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: +0.000 (se 0.000)
+    the fights it wins take, against held to striking +0.0 turns (se 0.0); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 3 Fatigue | subject: Fighter
+    scores at the first turn: strike 0.466, break away 0.394; the AI takes t
+    in close      forecast: deals 0.466, takes 0.237 a turn; partner falls in 6.44, subject in 168.78
+                  measured, held to striking: deals 0.453, takes 0.234 a turn in close (56% of its turns); W200 L0 U0, 10.3 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.29 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then DISENGAGE; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 7.62, subject in never
+                  measured, held to breaking away: deals 1.012, takes 0.137 a turn after it is first free; taken back into close 0.1 times a fight; W199 L1 U0, 13.1 turns
+    as the AI plays it     W200 L0 U0, 10.3 turns
+    held to striking       W200 L0 U0, 10.3 turns
+    held to breaking away  W199 L1 U0, 13.1 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: -0.005 (se 0.005)
+    the fights it wins take, against held to striking +0.0 turns (se 0.8); against held to breaking away -2.4 turns (se 1.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.005 (se 0.005)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 3 Fatigue | subject: Archer
+    scores at the first turn: strike 0.237, break away 0.000; the AI takes t
+    in close      forecast: deals 0.237, takes 0.466 a turn; partner falls in 168.78, subject in 6.44
+                  measured, held to striking: deals 0.234, takes 0.453 a turn in close (56% of its turns); W0 L200 U0, 10.3 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.18 (145 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.327), then DISENGAGE (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 6.32
+                  measured, held to breaking away: deals 0.125, takes 1.025 a turn after it is first free; taken back into close 0.0 times a fight; W0 L200 U0, 10.8 turns
+    as the AI plays it     W0 L200 U0, 10.3 turns
+    held to striking       W0 L200 U0, 10.3 turns
+    held to breaking away  W0 L200 U0, 10.8 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: +0.000 (se 0.000)
+    the fights it wins take, against held to striking +0.0 turns (se 0.0); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 5 Fatigue | subject: Fighter
+    scores at the first turn: strike 0.466, break away 0.588; the AI takes v
+    in close      forecast: deals 0.466, takes 0.237 a turn; partner falls in 10.73, subject in 168.78
+                  measured, held to striking: deals 0.487, takes 0.238 a turn in close (52% of its turns); W200 L0 U0, 13.6 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.29 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then DISENGAGE; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 8.51, subject in never
+                  measured, held to breaking away: deals 1.028, takes 0.129 a turn after it is first free; taken back into close 0.1 times a fight; W200 L0 U0, 14.0 turns
+    as the AI plays it     W200 L0 U0, 13.8 turns
+    held to striking       W200 L0 U0, 13.6 turns
+    held to breaking away  W200 L0 U0, 14.0 turns
+    the AI's turns in close: v 94%, t 6%
+    held to breaking away against held to striking: +0.000 (se 0.000)
+    the fights it wins take, against held to striking +0.3 turns (se 1.1); against held to breaking away -0.2 turns (se 1.2)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 5 Fatigue | subject: Archer
+    scores at the first turn: strike 0.237, break away 0.000; the AI takes t
+    in close      forecast: deals 0.237, takes 0.000 a turn, the partner rolling to break away too; partner falls in 168.78, subject in 10.73
+                  measured, held to striking: deals 0.227, takes 0.010 a turn in close (33% of its turns); W0 L200 U0, 13.8 turns
+    getting free  forecast: 3.41 turns; measured, held to breaking away: 3.35 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.327), then DISENGAGE (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 5.63
+                  measured, held to breaking away: deals 0.127, takes 0.919 a turn after it is first free; taken back into close 0.1 times a fight; W0 L200 U0, 14.6 turns
+    as the AI plays it     W0 L200 U0, 13.8 turns
+    held to striking       W0 L200 U0, 13.8 turns
+    held to breaking away  W0 L200 U0, 14.6 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: +0.000 (se 0.000)
+    the fights it wins take, against held to striking +0.0 turns (se 0.0); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.000 (se 0.000)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 8 Fatigue | subject: Fighter
+    scores at the first turn: strike 0.466, break away 0.813; the AI takes v
+    in close      forecast: deals 0.466, takes 0.254 a turn; partner falls in 17.17, subject in 157.48
+                  measured, held to striking: deals 0.483, takes 0.250 a turn in close (45% of its turns); W200 L0 U0, 17.4 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 4.09 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); partner plays MISSILE ATTACK, then DISENGAGE; hand-to-hand does not resume
+                  forecast: deals 2.255, takes 0.000 a turn once settled; partner falls in 9.84, subject in never
+                  measured, held to breaking away: deals 0.817, takes 0.135 a turn after it is first free; taken back into close 0.3 times a fight; W196 L4 U0, 20.4 turns
+    as the AI plays it     W198 L2 U0, 18.5 turns
+    held to striking       W200 L0 U0, 17.4 turns
+    held to breaking away  W196 L4 U0, 20.4 turns
+    the AI's turns in close: v 92%, t 8%
+    held to breaking away against held to striking: -0.020 (se 0.010)
+    the fights it wins take, against held to striking +0.7 turns (se 1.3); against held to breaking away +0.3 turns (se 1.3)
+    verdict: the AI's play, against held to striking -0.010 (se 0.007); against held to breaking away +0.010 (se 0.007)
+
+[hand-built, as the tests pin it] the #38 board at DEX 10, the archer down to 8 Fatigue | subject: Archer
+    scores at the first turn: strike 0.254, break away 0.009; the AI takes t
+    in close      forecast: deals 0.254, takes 0.000 a turn, the partner rolling to break away too; partner falls in 157.48, subject in 17.17
+                  measured, held to striking: deals 0.238, takes 0.033 a turn in close (25% of its turns); W1 L199 U0, 18.5 turns
+    getting free  forecast: 2.78 turns; measured, held to breaking away: 2.69 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.386), then DISENGAGE (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 2.255 a turn once settled; partner falls in never, subject in 6.33
+                  measured, held to breaking away: deals 0.169, takes 1.041 a turn after it is first free; taken back into close 0.0 times a fight; W0 L200 U0, 15.8 turns
+    as the AI plays it     W2 L198 U0, 18.5 turns
+    held to striking       W1 L199 U0, 18.5 turns
+    held to breaking away  W0 L200 U0, 15.8 turns
+    the AI's turns in close: t 98%, v 2%
+    held to breaking away against held to striking: -0.005 (se 0.005)
+    the fights it wins take, against held to striking +0.0 turns (se 0.0); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.005 (se 0.005); against held to breaking away +0.010 (se 0.007)
+
+[hand-built, as the tests pin it] archer at STR 11, DEX 13, held by a leather knife fighter | subject: Figure
+    scores at the first turn: strike 0.499, break away 0.682; the AI takes v
+    in close      forecast: deals 0.499, takes 2.564 a turn; partner falls in 24.05, subject in 15.60
+                  measured, held to striking: deals 0.491, takes 2.361 a turn in close (69% of its turns); W80 L120 U0, 18.7 turns
+    getting free  forecast: 2.25 turns; measured, held to breaking away: 2.18 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.562), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.346, takes 1.300 a turn once settled; partner falls in 34.69, subject in 30.77
+                  measured, held to breaking away: deals 0.304, takes 0.965 a turn after it is first free; taken back into close 2.7 times a fight; W100 L100 U0, 33.1 turns
+    as the AI plays it     W95 L105 U0, 26.4 turns
+    held to striking       W80 L120 U0, 18.7 turns
+    held to breaking away  W100 L100 U0, 33.1 turns
+    the AI's turns in close: t 51%, v 49%
+    held to breaking away against held to striking: +0.100 (se 0.048)
+    the fights it wins take, against held to striking +7.9 turns (se 1.5) SLOWER; against held to breaking away -5.4 turns (se 1.9)
+    verdict: the AI's play, against held to striking +0.075 (se 0.046); against held to breaking away -0.025 (se 0.040)
+
+[hand-built, as the tests pin it] archer at STR 11, DEX 13, held by a leather knife fighter | subject: Partner
+    scores at the first turn: strike 2.564, break away 0.593; the AI takes t
+    in close      forecast: deals 2.564, takes 0.000 a turn, the partner rolling to break away too; partner falls in 15.60, subject in 24.05
+                  measured, held to striking: deals 1.834, takes 0.250 a turn in close (43% of its turns); W101 L99 U0, 26.4 turns
+    getting free  forecast: 1.73 turns; measured, held to breaking away: 1.71 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (1.829), then HTH ATTACK (2.564 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand resumes
+                  forecast: deals 0.623, takes 0.517 a turn once settled; partner falls in 61.75, subject in 24.79
+                  measured, held to breaking away: deals 0.590, takes 0.400 a turn after it is first free; taken back into close 3.7 times a fight; W22 L178 U0, 34.9 turns
+    as the AI plays it     W105 L95 U0, 26.4 turns
+    held to striking       W101 L99 U0, 26.4 turns
+    held to breaking away  W22 L178 U0, 34.9 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.395 (se 0.041)
+    the fights it wins take, against held to striking -0.1 turns (se 1.6); against held to breaking away -24.0 turns (se 3.2)
+    verdict: the AI's play, against held to striking +0.020 (se 0.010); against held to breaking away +0.415 (se 0.041)
+
+[hand-built, as the tests pin it] archer at STR 12, DEX 13, held by a leather knife fighter | subject: Figure
+    scores at the first turn: strike 0.499, break away 0.769; the AI takes v
+    in close      forecast: deals 0.499, takes 2.564 a turn; partner falls in 24.05, subject in 15.60
+                  measured, held to striking: deals 0.489, takes 2.374 a turn in close (72% of its turns); W91 L109 U0, 17.5 turns
+    getting free  forecast: 2.25 turns; measured, held to breaking away: 2.18 (200 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.811), then ONE LAST SHOT (0.000 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.499, takes 1.300 a turn once settled; partner falls in 24.05, subject in 30.77
+                  measured, held to breaking away: deals 0.457, takes 0.959 a turn after it is first free; taken back into close 2.3 times a fight; W141 L59 U0, 26.9 turns
+    as the AI plays it     W142 L58 U0, 24.8 turns
+    held to striking       W91 L109 U0, 17.5 turns
+    held to breaking away  W141 L59 U0, 26.9 turns
+    the AI's turns in close: v 70%, t 30%
+    held to breaking away against held to striking: +0.250 (se 0.051)
+    the fights it wins take, against held to striking +7.0 turns (se 1.2) SLOWER; against held to breaking away -1.7 turns (se 1.4)
+    verdict: the AI's play, against held to striking +0.255 (se 0.045); against held to breaking away +0.005 (se 0.034)
+
+[hand-built, as the tests pin it] archer at STR 12, DEX 13, held by a leather knife fighter | subject: Partner
+    scores at the first turn: strike 2.564, break away 0.526; the AI takes t
+    in close      forecast: deals 2.564, takes 0.000 a turn, the partner rolling to break away too; partner falls in 15.60, subject in 24.05
+                  measured, held to striking: deals 1.658, takes 0.142 a turn in close (35% of its turns); W58 L142 U0, 24.6 turns
+    getting free  forecast: 1.73 turns; measured, held to breaking away: 1.71 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (1.829), then HTH ATTACK (2.564 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand resumes
+                  forecast: deals 0.623, takes 0.590 a turn once settled; partner falls in 61.75, subject in 21.43
+                  measured, held to breaking away: deals 0.620, takes 0.520 a turn after it is first free; taken back into close 3.0 times a fight; W14 L186 U0, 27.4 turns
+    as the AI plays it     W58 L142 U0, 24.8 turns
+    held to striking       W58 L142 U0, 24.6 turns
+    held to breaking away  W14 L186 U0, 27.4 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.220 (se 0.036)
+    the fights it wins take, against held to striking +0.5 turns (se 1.7); against held to breaking away -9.5 turns (se 3.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.007); against held to breaking away +0.220 (se 0.036)
+
+[hand-built, as the tests pin it] crossbow at DEX 10 held by a leather brawler | subject: Figure
+    scores at the first turn: strike 0.466, break away 0.175; the AI takes t
+    in close      forecast: deals 0.466, takes 1.364 a turn; partner falls in 85.84, subject in 29.33
+                  measured, held to striking: deals 0.441, takes 1.341 a turn in close (75% of its turns); W7 L193 U0, 36.5 turns
+    getting free  forecast: 6.29 turns; measured, held to breaking away: 5.94 (193 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (1.955), then MISSILE ATTACK (0.652 a turn); partner plays DODGE, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.287, takes 1.118 a turn once settled; partner falls in 139.36, subject in 35.78
+                  measured, held to breaking away: deals 0.096, takes 1.111 a turn after it is first free; taken back into close 3.0 times a fight; W0 L200 U0, 35.5 turns
+    as the AI plays it     W7 L193 U0, 36.5 turns
+    held to striking       W7 L193 U0, 36.5 turns
+    held to breaking away  W0 L200 U0, 35.5 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: -0.035 (se 0.013)
+    the fights it wins take, against held to striking +0.0 turns (se 5.4); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.035 (se 0.013)
+
+[hand-built, as the tests pin it] crossbow at DEX 10 held by a leather brawler | subject: Partner
+    scores at the first turn: strike 1.364, break away 0.239; the AI takes t
+    in close      forecast: deals 1.364, takes 0.466 a turn; partner falls in 29.33, subject in 85.84
+                  measured, held to striking: deals 1.340, takes 0.441 a turn in close (75% of its turns); W193 L7 U0, 36.6 turns
+    getting free  forecast: 2.98 turns; measured, held to breaking away: 2.35 (200 of 200 fights got free)
+    once free     forecast: plays DODGE (0.000), then HTH ATTACK (1.364 a turn); partner plays MISSILE ATTACK, then MISSILE ATTACK; hand-to-hand resumes
+                  forecast: deals 0.274, takes 0.781 a turn once settled; partner falls in 145.98, subject in 51.22
+                  measured, held to breaking away: deals 0.246, takes 0.303 a turn after it is first free; taken back into close 21.6 times a fight; W64 L136 U0, 119.5 turns
+    as the AI plays it     W193 L7 U0, 36.5 turns
+    held to striking       W193 L7 U0, 36.6 turns
+    held to breaking away  W64 L136 U0, 119.5 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.645 (se 0.035)
+    the fights it wins take, against held to striking -0.1 turns (se 1.1); against held to breaking away -94.2 turns (se 5.9)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.645 (se 0.035)
+
+[absurd] scenario 1: plate sword v plate dagger, begun in close | subject: Figure
+    scores at the first turn: strike 0.089, break away 0.139; the AI takes v
+    in close      forecast: deals 0.089, takes 0.138 a turn; partner falls in 449.44, subject in 289.86
+                  measured, held to striking: deals 0.083, takes 0.089 a turn in close (100% of its turns); W95 L105 U0, 374.8 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 36.14 (198 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.691), then ATTACK (0.691 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.025, takes 0.138 a turn once settled; partner falls in 1599.29, subject in 289.91
+                  measured, held to breaking away: deals 0.097, takes 0.091 a turn after it is first free; taken back into close 4.7 times a fight; W91 L109 U0, 304.8 turns
+    as the AI plays it     W112 L88 U0, 283.6 turns
+    held to striking       W95 L105 U0, 374.8 turns
+    held to breaking away  W91 L109 U0, 304.8 turns
+    the AI's turns in close: v 74%, t 26%
+    held to breaking away against held to striking: -0.020 (se 0.050)
+    the fights it wins take, against held to striking -146.2 turns (se 16.5); against held to breaking away +19.8 turns (se 13.4)
+    verdict: the AI's play, against held to striking +0.085 (se 0.050); against held to breaking away +0.105 (se 0.025)
+
+[absurd] scenario 1: plate sword v plate dagger, begun in close | subject: Partner
+    scores at the first turn: strike 0.138, break away 0.003; the AI takes t
+    in close      forecast: deals 0.138, takes 0.000 a turn, the partner rolling to break away too; partner falls in 289.86, subject in 449.44
+                  measured, held to striking: deals 0.098, takes 0.020 a turn in close (87% of its turns); W93 L107 U0, 285.2 turns
+    getting free  forecast: 18.87 turns; measured, held to breaking away: 17.52 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.122), then HTH ATTACK (0.138 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand resumes
+                  forecast: deals 0.005, takes 0.114 a turn once settled; partner falls in 7979.93, subject in 361.73
+                  measured, held to breaking away: deals 0.013, takes 0.079 a turn after it is first free; taken back into close 22.2 times a fight; W2 L178 U20, 541.7 turns
+    as the AI plays it     W88 L112 U0, 283.6 turns
+    held to striking       W93 L107 U0, 285.2 turns
+    held to breaking away  W2 L178 U20, 541.7 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.405 (se 0.038)
+    the fights it wins take, against held to striking +3.4 turns (se 21.8); against held to breaking away -201.4 turns (se 128.0)
+    verdict: the AI's play, against held to striking -0.025 (se 0.011) LOSES; against held to breaking away +0.380 (se 0.038)
+
+[absurd] scenario 2: the same, both hurt (the board #88 was filed on) | subject: Figure
+    scores at the first turn: strike 0.089, break away 0.139; the AI takes v
+    in close      forecast: deals 0.089, takes 0.122 a turn; partner falls in 134.83, subject in 98.36
+                  measured, held to striking: deals 0.089, takes 0.100 a turn in close (100% of its turns); W82 L118 U0, 99.4 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 29.86 (174 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.691), then ATTACK (0.691 a turn); partner plays CHARGE ATTACK, then DISENGAGE; hand-to-hand resumes
+                  forecast: deals 0.023, takes 0.122 a turn once settled; partner falls in 521.66, subject in 98.36
+                  measured, held to breaking away: deals 0.417, takes 0.073 a turn after it is first free; taken back into close 0.2 times a fight; W141 L59 U0, 63.3 turns
+    as the AI plays it     W144 L56 U0, 63.6 turns
+    held to striking       W82 L118 U0, 99.4 turns
+    held to breaking away  W141 L59 U0, 63.3 turns
+    the AI's turns in close: v 66%, t 34%
+    held to breaking away against held to striking: +0.295 (se 0.047)
+    the fights it wins take, against held to striking -38.6 turns (se 6.5); against held to breaking away +3.3 turns (se 4.3)
+    verdict: the AI's play, against held to striking +0.310 (se 0.044); against held to breaking away +0.015 (se 0.024)
+
+[absurd] scenario 2: the same, both hurt (the board #88 was filed on) | subject: Partner
+    scores at the first turn: strike 0.122, break away 0.000; the AI takes t
+    in close      forecast: deals 0.122, takes 0.000 a turn, the partner rolling to break away too; partner falls in 98.36, subject in 134.83
+                  measured, held to striking: deals 0.096, takes 0.029 a turn in close (69% of its turns); W57 L143 U0, 63.7 turns
+    getting free  forecast: 25.64 turns; measured, held to breaking away: 26.34 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.122), then DISENGAGE (0.000 a turn); partner plays CHARGE ATTACK, then ATTACK; hand-to-hand does not resume
+                  forecast: deals 0.000, takes 0.691 a turn once settled; partner falls in never, subject in 43.01
+                  measured, held to breaking away: deals 0.043, takes 0.379 a turn after it is first free; taken back into close 0.3 times a fight; W6 L194 U0, 66.9 turns
+    as the AI plays it     W56 L144 U0, 63.6 turns
+    held to striking       W57 L143 U0, 63.7 turns
+    held to breaking away  W6 L194 U0, 66.9 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.255 (se 0.034)
+    the fights it wins take, against held to striking -2.1 turns (se 9.1); against held to breaking away -25.2 turns (se 26.4)
+    verdict: the AI's play, against held to striking -0.005 (se 0.005); against held to breaking away +0.250 (se 0.035)
+
+[absurd] scenario 9: plate crossbow v plate dagger, begun 6 hexes apart | subject: Figure
+    as the AI plays it     W188 L12 U0, 216.3 turns
+    held to striking       W187 L13 U0, 220.7 turns
+    held to breaking away  W141 L58 U1, 282.8 turns
+    the AI's turns in close: t 99%, v 1%
+    held to breaking away against held to striking: -0.228 (se 0.036)
+    the fights it wins take, against held to striking -2.4 turns (se 11.1); against held to breaking away -1.0 turns (se 12.6)
+    verdict: the AI's play, against held to striking +0.005 (se 0.005); against held to breaking away +0.233 (se 0.035)
+
+[absurd] scenario 9: plate crossbow v plate dagger, begun 6 hexes apart | subject: Partner
+    as the AI plays it     W12 L188 U0, 216.3 turns
+    held to striking       W14 L186 U0, 217.2 turns
+    held to breaking away  W2 L198 U0, 231.1 turns
+    the AI's turns in close: t 98%, v 2%
+    held to breaking away against held to striking: -0.060 (se 0.020)
+    the fights it wins take, against held to striking +0.6 turns (se 57.0); against held to breaking away +135.0 turns (se 44.1) SLOWER
+    verdict: the AI's play, against held to striking -0.010 (se 0.012); against held to breaking away +0.050 (se 0.018)
+
+[absurd] scenario 10: plate crossbow v plate dagger, begun in close | subject: Figure
+    scores at the first turn: strike 0.089, break away 0.020; the AI takes t
+    in close      forecast: deals 0.089, takes 0.138 a turn; partner falls in 449.44, subject in 289.86
+                  measured, held to striking: deals 0.089, takes 0.100 a turn in close (67% of its turns); W180 L20 U0, 246.0 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 36.14 (198 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.862), then ONE LAST SHOT (0.000 a turn); partner plays DODGE, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.037, takes 0.130 a turn once settled; partner falls in 1080.92, subject in 307.81
+                  measured, held to breaking away: deals 0.124, takes 0.071 a turn after it is first free; taken back into close 2.9 times a fight; W126 L72 U2, 318.0 turns
+    as the AI plays it     W179 L21 U0, 246.5 turns
+    held to striking       W180 L20 U0, 246.0 turns
+    held to breaking away  W126 L72 U2, 318.0 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.265 (se 0.042)
+    the fights it wins take, against held to striking -0.6 turns (se 10.6); against held to breaking away -5.6 turns (se 12.3)
+    verdict: the AI's play, against held to striking -0.005 (se 0.005); against held to breaking away +0.260 (se 0.043)
+
+[absurd] scenario 10: plate crossbow v plate dagger, begun in close | subject: Partner
+    scores at the first turn: strike 0.138, break away 0.002; the AI takes t
+    in close      forecast: deals 0.138, takes 0.089 a turn; partner falls in 289.86, subject in 449.44
+                  measured, held to striking: deals 0.101, takes 0.089 a turn in close (67% of its turns); W21 L179 U0, 246.6 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 16.30 (200 of 200 fights got free)
+    once free     forecast: plays DODGE (0.000), then HTH ATTACK (0.138 a turn); partner plays MISSILE ATTACK, then ONE LAST SHOT; hand-to-hand resumes
+                  forecast: deals 0.004, takes 0.119 a turn once settled; partner falls in 10004.54, subject in 336.01
+                  measured, held to breaking away: deals 0.025, takes 0.171 a turn after it is first free; taken back into close 6.0 times a fight; W0 L200 U0, 253.7 turns
+    as the AI plays it     W21 L179 U0, 246.5 turns
+    held to striking       W21 L179 U0, 246.6 turns
+    held to breaking away  W0 L200 U0, 253.7 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.105 (se 0.022)
+    the fights it wins take, against held to striking +1.2 turns (se 41.0); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.105 (se 0.022)
+
+[absurd] scenario 11: plate archer held in close by bare-handed plate (#89's board) | subject: Figure
+    scores at the first turn: strike 0.089, break away 0.004; the AI takes t
+    in close      forecast: deals 0.089, takes 0.089 a turn; partner falls in 449.44, subject in 449.44
+                  measured, held to striking: deals 0.081, takes 0.084 a turn in close (80% of its turns); W135 L65 U0, 405.0 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 37.96 (198 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.122), then MISSILE ATTACK (0.122 a turn); partner plays DODGE, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.007, takes 0.084 a turn once settled; partner falls in 5711.93, subject in 476.38
+                  measured, held to breaking away: deals 0.023, takes 0.071 a turn after it is first free; taken back into close 5.6 times a fight; W10 L186 U4, 533.1 turns
+    as the AI plays it     W135 L65 U0, 404.7 turns
+    held to striking       W135 L65 U0, 405.0 turns
+    held to breaking away  W10 L186 U4, 533.1 turns
+    the AI's turns in close: t 100%, v 0%
+    held to breaking away against held to striking: -0.615 (se 0.038)
+    the fights it wins take, against held to striking -0.4 turns (se 14.4); against held to breaking away -125.4 turns (se 45.7)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.615 (se 0.038)
+
+[absurd] scenario 11: plate archer held in close by bare-handed plate (#89's board) | subject: Partner
+    scores at the first turn: strike 0.089, break away 0.001; the AI takes t
+    in close      forecast: deals 0.089, takes 0.089 a turn; partner falls in 449.44, subject in 449.44
+                  measured, held to striking: deals 0.084, takes 0.081 a turn in close (80% of its turns); W65 L135 U0, 404.7 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 16.30 (200 of 200 fights got free)
+    once free     forecast: plays DODGE (0.000), then HTH ATTACK (0.089 a turn); partner plays MISSILE ATTACK, then MISSILE ATTACK; hand-to-hand resumes
+                  forecast: deals 0.002, takes 0.089 a turn once settled; partner falls in 19995.04, subject in 449.26
+                  measured, held to breaking away: deals 0.004, takes 0.090 a turn after it is first free; taken back into close 15.3 times a fight; W0 L200 U0, 447.7 turns
+    as the AI plays it     W65 L135 U0, 404.7 turns
+    held to striking       W65 L135 U0, 404.7 turns
+    held to breaking away  W0 L200 U0, 447.7 turns
+    the AI's turns in close: t 100%
+    held to breaking away against held to striking: -0.325 (se 0.033)
+    the fights it wins take, against held to striking +0.0 turns (se 25.7); against held to breaking away +0.0 turns (se 0.0)
+    verdict: the AI's play, against held to striking +0.000 (se 0.000); against held to breaking away +0.325 (se 0.033)
+
+[absurd] scenario 12: plate archer with a sword at its belt, held in close by plate dagger | subject: Figure
+    scores at the first turn: strike 0.089, break away 0.139; the AI takes v
+    in close      forecast: deals 0.089, takes 0.138 a turn; partner falls in 449.44, subject in 289.86
+                  measured, held to striking: deals 0.084, takes 0.090 a turn in close (96% of its turns); W107 L93 U0, 365.5 turns
+    getting free  forecast: 37.04 turns; measured, held to breaking away: 30.32 (199 of 200 fights got free)
+    once free     forecast: plays MISSILE ATTACK (0.122), then CHANGE WEAPON (0.691 a turn); partner plays CHARGE ATTACK, then HTH ATTACK; hand-to-hand resumes
+                  forecast: deals 0.004, takes 0.133 a turn once settled; partner falls in 9996.87, subject in 300.84
+                  measured, held to breaking away: deals 0.095, takes 0.086 a turn after it is first free; taken back into close 4.0 times a fight; W105 L94 U1, 337.9 turns
+    as the AI plays it     W111 L89 U0, 324.3 turns
+    held to striking       W107 L93 U0, 365.5 turns
+    held to breaking away  W105 L94 U1, 337.9 turns
+    the AI's turns in close: v 77%, t 23%
+    held to breaking away against held to striking: -0.007 (se 0.051)
+    the fights it wins take, against held to striking -77.8 turns (se 17.1); against held to breaking away +2.2 turns (se 16.0)
+    verdict: the AI's play, against held to striking +0.020 (se 0.049); against held to breaking away +0.028 (se 0.024)
+
+[absurd] scenario 12: plate archer with a sword at its belt, held in close by plate dagger | subject: Partner
+    scores at the first turn: strike 0.138, break away 0.004; the AI takes t
+    in close      forecast: deals 0.138, takes 0.000 a turn, the partner rolling to break away too; partner falls in 289.86, subject in 449.44
+                  measured, held to striking: deals 0.098, takes 0.016 a turn in close (78% of its turns); W96 L104 U0, 325.9 turns
+    getting free  forecast: 18.87 turns; measured, held to breaking away: 17.52 (200 of 200 fights got free)
+    once free     forecast: plays CHARGE ATTACK (0.122), then HTH ATTACK (0.138 a turn); partner plays MISSILE ATTACK, then CHANGE WEAPON; hand-to-hand resumes
+                  forecast: deals 0.005, takes 0.087 a turn once settled; partner falls in 7979.93, subject in 479.40
+                  measured, held to breaking away: deals 0.013, takes 0.083 a turn after it is first free; taken back into close 21.3 times a fight; W2 L180 U18, 522.5 turns
+    as the AI plays it     W89 L111 U0, 324.3 turns
+    held to striking       W96 L104 U0, 325.9 turns
+    held to breaking away  W2 L180 U18, 522.5 turns
+    the AI's turns in close: t 96%, v 4%
+    held to breaking away against held to striking: -0.425 (se 0.037)
+    the fights it wins take, against held to striking +9.9 turns (se 21.0); against held to breaking away -17.6 turns (se 31.9)
+    verdict: the AI's play, against held to striking -0.035 (se 0.026); against held to breaking away +0.390 (se 0.037)
+
+Boards where the AI's play loses to a held course: 2
+[dealt] archer who can run held in close by a brawler (scenario 44) | subject: Figure
+    verdict: the AI's play, against held to striking -0.020 (se 0.010) LOSES; against held to breaking away +0.125 (se 0.041)
+    on 200 fresh seeds: against held to striking +0.005 (se 0.005); against held to breaking away +0.040 (se 0.041)
+[absurd] scenario 1: plate sword v plate dagger, begun in close | subject: Partner
+    verdict: the AI's play, against held to striking -0.025 (se 0.011) LOSES; against held to breaking away +0.380 (se 0.038)
+    on 200 fresh seeds: against held to striking -0.010 (se 0.007); against held to breaking away +0.405 (se 0.037)
+
+Boards where it does not lose, and the fights it wins take longer than a held course's: 5
+[dealt] fighter held in close by a brawler | subject: Figure
+    the fights it wins take, against held to striking +1.7 turns (se 2.8); against held to breaking away +21.1 turns (se 3.4) SLOWER
+[dealt] fighter v brawler, begun 6 hexes apart (scenario 32) | subject: Figure
+    the fights it wins take, against held to striking +0.5 turns (se 2.3); against held to breaking away +7.4 turns (se 3.0) SLOWER
+[hand-built, as the tests pin it] archer at STR 11, DEX 13, held by a leather knife fighter | subject: Figure
+    the fights it wins take, against held to striking +7.9 turns (se 1.5) SLOWER; against held to breaking away -5.4 turns (se 1.9)
+[hand-built, as the tests pin it] archer at STR 12, DEX 13, held by a leather knife fighter | subject: Figure
+    the fights it wins take, against held to striking +7.0 turns (se 1.2) SLOWER; against held to breaking away -1.7 turns (se 1.4)
+[absurd] scenario 9: plate crossbow v plate dagger, begun 6 hexes apart | subject: Partner
+    the fights it wins take, against held to striking +0.6 turns (se 57.0); against held to breaking away +135.0 turns (se 44.1) SLOWER

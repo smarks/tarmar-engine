@@ -1,0 +1,4 @@
+at 150: W223 L59 D0 U18 | ended on a run 0/282 (0%) | losers' Fatigue spent running 0% | mean turns 67.6
+at 1000: W234 L65 D0 U1 | ended on a run 0/299 (0%) | losers' Fatigue spent running 0% | mean turns 71.7
+figure {'v': 10837, 'b': 5609, 'n': 3065, 'c': 1062, 't': 674, 'k': 162, 'q': 82, 'j': 4}
+partner {'t': 11533, 'n': 4128, 'k': 2388, 'b': 2220, 'c': 1070, 'q': 119, 'j': 37}

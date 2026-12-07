@@ -728,7 +728,7 @@ class TurnRunner:
                     self.move_to_destination(combatant)
                 elif option in MOVEMENT_GAITS:
                     self.move_towards_target(combatant)
-            elif option in ("f", "h"):
+            elif option in movement.WALK_SLOW_OPTIONS:
                 # MISSILE ATTACK and CAST SPELL move at "Walk (slow)". The
                 # engaged cast (r) is "Shift/still" (action-options.md), so it
                 # takes no walk-slow step, in hand-to-hand or out of it: it

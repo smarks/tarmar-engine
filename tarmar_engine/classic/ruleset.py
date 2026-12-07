@@ -18,6 +18,8 @@ the seam components read one source each.
 
 from __future__ import annotations
 
+import math
+
 from hexarena.dice import Dice
 
 from ..dice import sum_distribution
@@ -237,7 +239,7 @@ class Ruleset:
         Returns:
             The expected damage of one hit; 0.0 when no roll hits at all.
         """
-        hit_chance = sum(hit_multipliers.values())
+        hit_chance = math.fsum(hit_multipliers.values())
         if not hit_chance:
             return 0.0
         stopped = self.blow_stops(target, weapon, zone=zone)

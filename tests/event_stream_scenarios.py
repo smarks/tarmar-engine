@@ -56,9 +56,188 @@ menus only the menus changed, but for two (teams-mages on seed 4,
 standoff-mages on seed 2) where an armed blow landed with the bonus. Six
 battles end in a different state: skirmish on seeds 1 and 2,
 standoff on seeds 1 and 2, and those two. Run with the STR term held at 0
-(``replay_scenarios.without_strength_damage``), every battle logs what the
-#90 recording held, event for event, and ends in the same state;
-``test_event_stream_regression`` checks it against that recording's hash.
+(``replay_scenarios.without_strength_damage``), every battle logged what the
+#90 recording held, event for event, and ended in the same state.
+
+Re-recorded again for tarmar-engine #88, which scores MOVE at nothing where
+the menu's own CHARGE ATTACK reaches the enemy the move would close on, and
+scales DISENGAGE by the melee threat DEFEND is scaled by for a figure with a
+blow of its own to give up for the step. All 22 battles changed, in 254
+decisions between them, each in the candidates named here and nowhere else:
+
+* MOVE and its yielded copy, 162 decisions in 19 battles: 0.000, "a CHARGE
+  ATTACK jogs to [the enemy] and strikes this turn, so moving gains nothing
+  over it", where they scored 0.500 (160 decisions) or 1.000 (2) for
+  closing on an enemy the figure's charge reached;
+* DISENGAGE, 92 decisions in 11 battles: its working gains the threat scale
+  DEFEND prints beside it. In 51 of them the threat is 2 or more a turn
+  (2.087 to 3.757), the scale is 1.000 and the score is what it was (0.100,
+  or 0.400 for a hurt figure); in the other 41 it is less (0.100 becomes
+  0.000 to 0.094, 0.400 becomes 0.000 to 0.374).
+
+No other candidate changed. No choice changed either: in the four battles
+the AI plays (71 of the 254 decisions) the option it chose is in every one
+a candidate that did not change, and in the 18 drawn from the menu the draw
+does not read the scores, so it lands on the option it landed on (six times
+a MOVE or DISENGAGE with a changed score). No other event and no final
+state changed.
+
+Those counts are against the recording for tarmar-rules#4, the STR term on.
+With the term held at 0 the same change is 257 decisions against the #90
+recording (MOVE in 162, DISENGAGE in 95, the threats without the bonus),
+again with no choice, no other event and no final state changed. #88
+recorded that on the engine before the bonus, and
+``test_event_stream_regression`` checks every battle, run with the term at
+0, against that recording's hash. So the chain to the #90 recording holds
+through both re-records: these two scores alone on one side, the STR term
+alone on the other.
+
+Re-recorded a second time for tarmar-engine #88, which scores MOVE at
+nothing for a figure with a bow, a sling or a crossbow in hand where the
+weapon strikes from where it stands and closing sets up no better blow. 54
+decisions changed in 11 battles (skirmish on seed 1, standoff on seeds 1
+and 2, and all eight of their mage battles), every one an archer free with
+its bow loaded, the Archer of skirmish or the Bowman of standoff, and each
+in the one candidate named here and its yielded copy:
+
+* MOVE: 0.000, "a MISSILE ATTACK shoots [the enemy] from here, and closing
+  sets up no better blow, so moving gains nothing over it", where it scored
+  0.500 for closing within a jog (33 decisions) or 1.000 from beyond one
+  (21).
+
+No other candidate changed, and no choice: in the three battles the AI
+plays (11 of the 54 decisions) the archer already took its shot, and the
+draws of the other eight do not read the scores and landed on no MOVE. No
+other event and no final state changed. No recorded decision is one the
+tie rule that came with the price decides, a MOVE scored at nothing coming
+after its equals. The same 54 decisions, and nothing else, change with the
+STR term held at 0.
+
+Re-recorded for tarmar-engine #115, which prices the MOVE of a figure with
+no weapon in hand by what the run carries it to: a weapon lying on the
+ground, or an enemy it may fight in close. Two battles changed, each in one
+figure whose weapon a fumble had taken and whose MOVE scored 0.500 for
+closing within a jog on a swordsman it may not take into hand-to-hand. It
+now reads "No weapon in hand: no run gets nearer to a weapon lying on the
+ground or to an enemy it may fight in close, so moving gains nothing",
+scores 0.000 and names no enemy:
+
+* skirmish on seed 1, turn 6: the Sword, its Broadsword dropped beside it.
+  One decision, in the MOVE and its yielded copy. It chose PICK UP WEAPON
+  and still does; no other event and no final state changed.
+* standoff on seed 1, turn 4: the Bowman, whose Small Bow broke on its
+  second fumble the turn before, three hexes from the Blade with nothing on
+  the ground. Every option on its menu then scored less than the MOVE's
+  half, so it ran two hexes at the Blade for a Fatigue, and ran again. With
+  every option at 0.000 the MOVE is still the first of them, but it names
+  nowhere to go and the Bowman stands. From that decision the battle is
+  another one: 171 events where 177 were recorded, and the Bowman ends it
+  with the 2 Fatigue it had spent running.
+
+The DODGE of a figure with no weapon in hand, which #115 also gave a jog
+to a weapon or into a foe, changes no recorded decision. With the STR term
+held at 0 the Sword is never disarmed, so skirmish on seed 1 is as it was
+and standoff on seed 1 changes in the same decision and the same way.
+
+Re-recorded once more for #115's last two rules for MOVE. Two battles
+changed, one for each rule:
+
+* A MOVE that scores nothing comes after its equals, whatever its reason
+  (it did so only where a charge or a shot did its work). standoff on seed
+  1: the Bowman above, in the five decisions from turn 4 on in which every
+  option scores 0.000, takes the DODGE where it took the MOVE and stood,
+  and each is followed by the DODGE's own line, "Bowman dodges (+4 TN vs
+  missiles this turn)". 176 events where 171 were recorded; no other
+  event's wording changed, and the final state differs in the Bowman's
+  last choice and its dodging, and in the sequence numbers after them.
+* A MOVE whose run would cost the figure its last Fatigue scores nothing.
+  skirmish-mages on seed 3: the Mage, down to 1 Fatigue ten hexes from the
+  Sword, in the four decisions of turns 4 to 7. Its MOVE and the yielded
+  copy go from 1.000 to 0.000, "it has 1 Fatigue left and the run costs 1,
+  which would fell it, so moving gains nothing". The battle is drawn from
+  the menu and the draws landed on no MOVE, so no choice, no other event
+  and no final state changed.
+
+The first rule leaves one MOVE alone: with no enemy standing ("No enemies
+remain to close on") the choice is idle and the MOVE keeps its place in the
+tie, so the recorded decisions that end a battle on it are as they were.
+Both battles change in the same
+decisions and the same way with the STR term held at 0.
+
+Re-recorded for tarmar-engine #65, fixed with #89: what a hit is forecast to
+deal counts the natural 20 for its whole share of the hits, one in 20 x
+P(hit) where it was counted as one in twenty, and counts the severe
+critical that 20 becomes when it is confirmed. All 22 battles changed, in
+323 of their 430 decisions, each in what a blow is forecast to deal and
+nowhere else:
+
+* CHARGE ATTACK (162 decisions in 19 battles), ATTACK (92 in 11), MISSILE
+  ATTACK (54 in 11) and ONE LAST SHOT (4 in 2), with their yielded copies:
+  the expected damage of a hit goes up, and the score it is multiplied
+  into, by 6% to 68% (a Broadsword's 2d6+1 less 3 armour stops at P(hit)
+  0.300 is 6.517 where it was 5.350, and scores 1.955 where it scored
+  1.605). P(hit), the target number and the winning faces are as they
+  were.
+* DEFEND (96 decisions in 11 battles) and DISENGAGE (81 in 10): the threat
+  each is scaled by is those same blows aimed at the figure, so the
+  incoming damage printed in its working goes up. In 30 decisions of each
+  the threat is under 2 a turn and the score goes up with it; in the rest
+  the scale is at its cap and the score is what it was.
+
+No other candidate changed, and no choice: in the four battles the AI plays
+(96 of the 323 decisions) it chose the option it chose before, and the
+draws of the other 18 do not read the scores. No other event and no final
+state changed. No recorded decision is made in hand-to-hand with a break
+away on its menu, so nothing #89 changed in that forecast (the partner's
+own roll, the free turns before it is taken back, a weapon taken up, the
+rate a figure that gets further is scored at) shows in these battles.
+
+With the STR term held at 0 the same change is 327 of 431 decisions (CHARGE
+ATTACK in 162, ATTACK in 94, MISSILE ATTACK in 55, ONE LAST SHOT in 4,
+DEFEND in 98 and DISENGAGE in 83, and one HTH ATTACK offered on an archer
+with its back to the wall), again with no choice, no other event and no
+final state changed.
+
+Re-recorded for tarmar-engine #89's price for DODGE, which counts each
+enemy with a shot at the figure by what its shots forecast, in full at 2 a
+turn and by its share under that, where it counted 0.300 for each whatever
+its shot could do. 82 decisions changed in 12 battles (skirmish and
+standoff on seeds 1 and 2, and all eight of their mage battles), each in
+the DODGE of a figure one archer has a shot at, the Archer of skirmish or
+the Bowman of standoff, and in its yielded copy:
+
+* DODGE: "1 missile threat(s): 0.300 base x [scale] threat scale ([shot]
+  expected incoming damage from [the archer] / 2, capped at 1.000)", where
+  it read "1 missile threat(s) x 0.300 each". The score is 0.274 in 29
+  decisions (the arrow forecasts 1.829), 0.247 in 29 (1.645), 0.219 in 3
+  (1.461), and 0.058 to 0.076 in the Spear's 16 (0.386 to 0.503). In the
+  other 5 the shot forecasts 2.013, over the 2 a turn that counts in full,
+  and the score is the 0.300 it was.
+
+No other candidate changed, and no choice: in the four battles the AI plays
+(10 of the 82 decisions) it chose the option it chose before, and the draws
+of the other eight do not read the scores. No other event and no final
+state changed. With the STR term held at 0 the same change is 81 decisions
+in the same 12 battles (the arrow forecasts less without the bonus, so the
+scores are 0.207, 0.187 and under).
+
+Re-recorded for the expected damage of a hit worked exactly
+(``combat_math._exact_expected_damage``; tarmar-engine #65). It was a sum of
+floats whose last bit depended on the interpreter: Python 3.12 changed how
+``sum`` adds them, so three d6 came to 10.500000000000002 on 3.11 and 10.5
+on 3.14, and a figure that is an exact tie at the third decimal printed one
+way on the one and the other way on the other. The recording, made on 3.14,
+did not replay on 3.11. Worked in whole numbers and fractions, a tie is
+settled by the one float nearest it, on every interpreter. One class of
+recorded figure is such a tie and moved: the Spear's 1d6+1 at P(hit) 0.400
+is 5.1125 a hit and prints 5.112 where it printed 5.113, in the Spear's
+CHARGE ATTACK and ATTACK, 22 decisions in 6 battles (skirmish on seeds 1
+and 2 and its four mage battles). The score it is multiplied into, 2.045,
+is what it was, and no choice, other event or final state changed. With the
+STR term held at 0 the tie is the bows' 1d6-1 at P(hit) 0.400, 3.112 where
+it printed 3.113, in the MISSILE ATTACK of 27 decisions in 10 battles, and
+``test_event_stream_regression`` holds every battle run with the term at 0
+to the hash of that recording.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

@@ -1,9 +1,12 @@
 """Attack arithmetic: arcs, ranges, defend/dodge, spell effects, expectations."""
 
+from fractions import Fraction
+from itertools import product
 from unittest import TestCase
 
-from tarmar_engine import combat_math
+from tarmar_engine import combat_math, policy
 from tarmar_engine import resolution as combat
+from tarmar_engine.dice import parse_dice_expression, sum_ways
 from tarmar_engine.state import BattleState, WeaponState
 
 from .test_state import make_combatant
@@ -265,12 +268,143 @@ class ExpectedDamageTest(TestCase):
         plated = make_combatant(2, armour_tier="Heavy", stops=5)
         # Hybrid rule: Heavy Striking vs Heavy armour applies stops // 2 = 2;
         # the hammer's 2d6+2 with STR 12's +1 (tarmar-rules#4) is 2d6+3, so
-        # one roll expects 8, and the 1-in-20 crit path adds (15 - 8) / 20 —
-        # the crit's dice doubled and its +3 counted once (#824; this pinned
-        # 16, then 7.35 before the STR bonus).
+        # one roll expects 8, a critical's two 15 and a severe one's three 22,
+        # the dice multiplied and the +3 counted once (#824). At a hit chance
+        # of a half, 9 of the 10 faces that hit are ordinary and the 20 is
+        # severe half the time: (9 x 8 + (15 + 22) / 2) / 10. (This pinned
+        # 16, then 7.35, then 8.35 while the 20 had one share in twenty of
+        # the hits and no severe critical, tarmar-engine #65.)
         self.assertAlmostEqual(
-            combat_math.expected_attack_damage(smasher, plated),
-            8.0 + 7.0 / 20,
+            combat_math.expected_attack_damage(smasher, plated, 0.5),
+            (9 * 8.0 + (15.0 + 22.0) / 2) / 10,
+        )
+
+    def test_a_hit_carries_the_natural_20s_whole_share(self):
+        """tarmar-engine #65: the expected damage of a hit, times the chance
+        to hit, is the expected damage of the attack as the rules resolve
+        it, face by face of the attack die and the confirm die: at a chance
+        only a natural 20 meets, at an even one and at a high one."""
+        expression, stops = "1d6", 5
+        for target_number in (30, 12, 3):
+            with self.subTest(target_number=target_number):
+                faces = range(1, combat.DIE_FACES + 1)
+                dealt = 0.0
+                for die in faces:
+                    for confirm in faces:
+                        result = combat.resolve_attack(
+                            die, target_number, 1, confirm_roll=confirm, fumble_roll=1
+                        )
+                        if result["hit"]:
+                            dealt += combat_math.expected_damage(
+                                expression,
+                                stops,
+                                repetitions=result["damage_multiplier"],
+                            )
+                hit_chance = combat.hit_probability(target_number, 1)
+                self.assertAlmostEqual(
+                    hit_chance
+                    * combat_math.expected_landed_damage(expression, stops, hit_chance),
+                    dealt / combat.DIE_FACES**2,
+                )
+
+    def test_a_blow_that_lands_only_on_a_20_is_all_critical(self):
+        """The old share gave such a blow one hit in twenty as a critical,
+        and against armour an ordinary hit does not get through that was
+        nearly nothing: 1d6 into 5 stops forecast 0.272 a hit where every
+        hit is a critical's 2.278 or a severe one's 5.523."""
+        only_on_a_twenty = 1 / combat.DIE_FACES
+        critical = combat_math.expected_damage("1d6", 5, repetitions=2)
+        severe = combat_math.expected_damage("1d6", 5, repetitions=3)
+        self.assertAlmostEqual(
+            combat_math.expected_landed_damage("1d6", 5, only_on_a_twenty),
+            (1 - only_on_a_twenty) * critical + only_on_a_twenty * severe,
+        )
+
+
+class ExactOnEveryInterpreterTest(TestCase):
+    """The expected damage of a hit is worked in whole numbers and
+    fractions, and is rounded to a float once (tarmar-engine #65).
+
+    As a sum of floats its last bit depended on how the interpreter adds
+    them, which Python 3.12 changed, so a forecast that is an exact tie at
+    the third decimal printed one figure on 3.11 and another on 3.14, and a
+    recorded battle replayed on one and not the other. These tests hold on
+    both."""
+
+    def test_the_ways_the_dice_fall_are_counted_whole(self):
+        self.assertEqual(sum_ways(0, 6), {0: 1})
+        self.assertEqual(sum_ways(1, 6), dict.fromkeys(range(1, 7), 1))
+        two = sum_ways(2, 6)
+        self.assertEqual((two[2], two[7], two[12]), (1, 6, 1))
+        self.assertEqual(sum(sum_ways(4, 6).values()), 6**4)
+
+    def test_expected_damage_is_the_exact_fraction_to_the_nearest_float(self):
+        """Against every roll of the dice counted one by one."""
+        for expression, stops, repetitions in (
+            ("1d6", 0, 1),
+            ("1d6", 0, 3),
+            ("1d6-2", 5, 2),
+            ("2d6+1", 5, 2),
+            ("2d4-1", 3, 1),
+            ("3d6+2", 20, 3),
+        ):
+            with self.subTest(dice=expression, stops=stops, rolls=repetitions):
+                count, sides, modifier = parse_dice_expression(expression)
+                rolls = list(product(range(1, sides + 1), repeat=count * repetitions))
+                landed = sum(max(0, sum(roll) + modifier - stops) for roll in rolls)
+                self.assertEqual(
+                    combat_math.expected_damage(expression, stops, repetitions),
+                    float(Fraction(landed, len(rolls))),
+                )
+
+    def test_three_d6_are_ten_and_a_half(self):
+        """They summed to 10.500000000000002 on Python 3.11."""
+        self.assertEqual(combat_math.expected_damage("1d6", 0, repetitions=3), 10.5)
+
+    def test_a_tie_at_the_third_decimal_is_the_float_nearest_it(self):
+        """At P(hit) 0.400 a hit of 1d6 less no stops is worth 4.1125
+        exactly, of 1d6+1 5.1125 and of 1d6-1 3.1125. Each is the one float
+        nearest that, and prints the one figure, whatever the interpreter:
+        the recorded battles had 4.112 beside 5.113 and 3.113."""
+        for expression, exact, printed in (
+            ("1d6", Fraction(41125, 10000), 4.112),
+            ("1d6+1", Fraction(51125, 10000), 5.112),
+            ("1d6-1", Fraction(31125, 10000), 3.112),
+        ):
+            with self.subTest(dice=expression):
+                hit = combat_math.expected_landed_damage(expression, 0, 0.4)
+                self.assertEqual(hit, float(exact))
+                self.assertEqual(policy.round_score(hit), printed)
+
+    def test_a_chance_that_is_no_count_of_faces_is_refused(self):
+        """It was snapped to the nearest fraction with a denominator of 20
+        or less, so 0.123 was worked as one face in eight and said nothing.
+        A value under one face, or over all twenty, is refused too."""
+        for hit_chance in (0.123, 0.4 + 1e-6, 0.0, 0.049, 1.05, -0.1):
+            with self.subTest(hit_chance=hit_chance):
+                with self.assertRaisesRegex(ValueError, repr(hit_chance)):
+                    combat_math.expected_landed_damage("1d6", 0, hit_chance)
+        attacker, defender = make_combatant(1), make_combatant(2)
+        with self.assertRaisesRegex(ValueError, "0.123"):
+            combat_math.expected_attack_damage(attacker, defender, 0.123)
+
+    def test_every_count_of_faces_is_accepted(self):
+        for faces in range(1, combat.DIE_FACES + 1):
+            with self.subTest(faces=faces):
+                self.assertGreater(
+                    combat_math.expected_landed_damage(
+                        "1d6", 0, faces / combat.DIE_FACES
+                    ),
+                    0.0,
+                )
+
+    def test_the_chance_is_read_as_faces_of_the_d20(self):
+        """Eight faces in twenty, however the float for it was reached."""
+        eight_faces = 8 / combat.DIE_FACES
+        self.assertNotEqual(0.7 - 0.3, eight_faces)
+        self.assertEqual(
+            combat_math.expected_landed_damage("1d6", 0, 0.7 - 0.3),
+            combat_math.expected_landed_damage("1d6", 0, eight_faces),
         )
 
 

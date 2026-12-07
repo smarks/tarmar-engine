@@ -110,6 +110,11 @@ MOVE_BASE_SCORE = 1.0
 DODGE_BASE_SCORE = 0.3
 DEFEND_BASE_SCORE = 0.3
 DISENGAGE_BASE_SCORE = 0.1
+# The expected damage a turn at which guarding against it, or stepping out of
+# it, counts in full; under it the option counts by the share of it there
+# is. DEFEND and DISENGAGE read the blows of the enemies beside a figure,
+# DODGE the shots of each enemy that may loose at it.
+FULL_THREAT = 2.0
 STAND_UP_SCORE = 5.0
 HURT_THRESHOLD = 0.5  # fraction of the hurt gauge below which caution kicks in
 BUFF_SCORE = 1.2  # flat value of a defensive continuing spell
@@ -155,6 +160,12 @@ BREAK_AWAY_BETTER_WEAPON_FACTOR = 2.0
 # figure's strike there: enough to be chosen over it, and no claim that the
 # roll is worth more than that.
 BREAK_AWAY_STALL_EDGE = 0.05
+# The die each figure rolls for its place in a turn's movement order
+# (turn-sequence.md: "1d6 + adjDEX modifier").
+INITIATIVE_DIE_SIDES = 6
+# The options that put a weapon in hand: READY WEAPON, CHANGE WEAPON and
+# PICK UP WEAPON, in that order.
+REARM_OPTIONS: tuple[str, str, str] = ("e", "m", "q")
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
@@ -304,7 +315,6 @@ def _d20_forecast(
     numbers: combat_math.AttackNumbers,
     damage_expression: str,
     armour_stops: int,
-    expected_damage: float,
 ) -> Forecast:
     """The forecast of a d20 attack made with ``numbers``.
 
@@ -313,12 +323,16 @@ def _d20_forecast(
             :func:`.combat_math.attack_numbers` gives them.
         damage_expression: The dice a hit rolls.
         armour_stops: The stops a hit's damage loses.
-        expected_damage: The expected damage of one hit after them.
 
     Returns:
-        The forecast, the winning faces counted from the exact P(hit).
+        The forecast, the winning faces counted from the exact P(hit) and
+        the expected damage of a hit from the same chance
+        (:func:`.combat_math.expected_landed_damage`).
     """
     probability = combat.hit_probability(numbers.target_number, numbers.bonus)
+    expected_damage = combat_math.expected_landed_damage(
+        damage_expression, armour_stops, probability
+    )
     return Forecast(
         hit_chance=round_score(probability),
         damage_expression=damage_expression,
@@ -377,6 +391,14 @@ class Candidate:
     #: Is the cast a True cast (tarmar-engine #77)? The engine copies it to
     #: ``CombatantState.chosen_true_cast`` when the choice is recorded.
     true_cast: bool = False
+    #: Does the option come after its equals when the AI chooses
+    #: (:func:`_first_of_the_best`)? A MOVE that scores nothing with an enemy
+    #: standing does: another option on the menu does its work (a charge or
+    #: a shot strikes from here, tarmar-engine #88), it has nowhere to go,
+    #: or its run would fell the figure (tarmar-engine #115). It says how
+    #: the AI breaks a tie and nothing a menu shows, so it is no part of the
+    #: payload.
+    yields_ties: bool = False
 
     def to_payload(self) -> dict:
         payload = {
@@ -431,6 +453,28 @@ class Decision:
     #: actor's Channel, or a spell the Channel rules give no kind of magic
     #: (tarmar-engine #29). Empty with no Channel rules injected.
     withheld: list[str] = field(default_factory=list)
+
+
+def _first_of_the_best(candidates: list[Candidate]) -> Candidate:
+    """The option the AI takes from scored candidates: the best score, the
+    first listed of equals.
+
+    One exception, the same wherever the AI chooses or chooses again: a
+    MOVE that scores nothing with an enemy standing
+    (:attr:`Candidate.yields_ties`) comes after every other option that
+    scores what it does. MOVE is first on the menu,
+    so left to the order it won every tie at 0.000: a figure with nothing
+    better to do ran at its enemy for a Fatigue (tarmar-engine #88), and one
+    with nowhere to go was logged as choosing a MOVE it then stood through
+    (tarmar-engine #115). No other tie is touched.
+
+    Raises:
+        ValueError: with no candidates.
+    """
+    return max(
+        candidates,
+        key=lambda candidate: (candidate.score, not candidate.yields_ties),
+    )
 
 
 def three_d6_at_most(target: int) -> float:
@@ -643,10 +687,7 @@ def _attack_forecast(
         defender.stops, actor.weapon.weapon_class, defender.armour_tier
     )
     forecast = _d20_forecast(
-        numbers,
-        combat_math.blow_damage_expression(actor, actor.weapon),
-        stops,
-        combat_math.expected_attack_damage(actor, defender),
+        numbers, combat_math.blow_damage_expression(actor, actor.weapon), stops
     )
     range_note = f" (range {numbers.range_penalty:+d})" if ranged else ""
     reach = combat_math.hexes_text(numbers.distance)
@@ -703,6 +744,345 @@ def _charge(
         f"Charge {target.name}: {rationale}",
         target_id=target.combatant_id,
         forecast=forecast,
+    )
+
+
+def _charge_target(
+    state: BattleState, actor: CombatantState, nearest: CombatantState
+) -> tuple[CombatantState | None, int]:
+    """The enemy the AI's CHARGE ATTACK (b) strikes, and how far from
+    ``nearest``, the nearest enemy, a jog at it would end.
+
+    The charge's reach is where the engine's own approach ends, so a figure
+    blocked short of the nearest enemy is not sent at it turn after turn to
+    fall short; it charges the nearest enemy it can reach (tarmar-engine
+    #37), and ``None`` is returned with every enemy out of reach.
+    """
+    distance = combat_math.figure_distance(actor, nearest)
+    if distance <= movement.CHARGE_REACH:
+        return nearest, distance
+    arrival = distance
+    for index, (other, _now, approach) in enumerate(_approaches(state, actor, "b")):
+        if index == 0:
+            arrival = approach.distance
+        if movement.charge_reaches(approach):
+            return other, arrival
+    return None, arrival
+
+
+def _why_closing_gains_a_shooter_nothing(
+    actor: CombatantState,
+    target: CombatantState,
+    spare: WeaponState | None,
+) -> str | None:
+    """Why a MOVE at ``target`` gains a figure with a fired missile weapon in
+    hand nothing, or ``None`` when it gains something or the figure holds no
+    such weapon (tarmar-engine #88).
+
+    MOVE's flat score stands for the blow a move sets up. A bow, a sling or
+    a crossbow strikes from where its holder stands, and a move at the enemy
+    ends beside it, where the weapon is good for one last shot. So the move
+    sets up no blow of the weapon in hand, loaded or still being loaded: the
+    engine loads the weapon in hand at the start of each turn whatever its
+    holder does, and a turn spent running is a Fatigue spent on nothing. An
+    archer eight hexes from a swordsman in plate ran to stand beside it and
+    then guarded until it fell.
+
+    Two figures keep the move. One whose shot at ``target`` forecasts
+    nothing from here has nothing to stand for; the engine bounds a shot by
+    no range and no line of sight, only by its range penalty, so this is its
+    one "out of range". And one that carries a hand weapon whose swing at
+    ``target`` forecasts more than the shots the weapon in hand keeps up a
+    turn (:func:`_missile_damage`) closes to change to it: CHANGE WEAPON is
+    offered once it is engaged.
+
+    Args:
+        actor: The figure whose MOVE is priced.
+        target: The enemy the MOVE would close on.
+        spare: The hand weapon CHANGE WEAPON would take up
+            (:func:`best_weapon`), or ``None`` with none carried.
+
+    Returns:
+        The words the MOVE's rationale gives for scoring nothing, or ``None``.
+    """
+    weapon = actor.weapon
+    if not weapons.is_fired_missile(weapon):
+        return None
+    shot = _attack_forecast(actor, target, ranged=True)[0].score
+    if shot <= 0:
+        return None
+    if spare is not None:
+        _volley, shots_kept_up = _missile_damage(weapon, actor.dexterity, shot)
+        swing = _attack_forecast(
+            _holding(actor, spare), target, ranged=False, next_turn=True
+        )[0].score
+        if swing > shots_kept_up:
+            return None
+    if weapons.can_shoot(actor):
+        return (
+            f"a MISSILE ATTACK shoots {target.name} from here, and closing sets "
+            "up no better blow, so moving gains nothing over it"
+        )
+    turns = weapon.reload_turns_left
+    return (
+        f"the {weapon.name} shoots {target.name} from here once it is loaded, "
+        f"in {turns} turn{'' if turns == 1 else 's'}, and closing sets up no "
+        "better blow, so moving gains nothing"
+    )
+
+
+def _run_would_fell(actor: CombatantState) -> str | None:
+    """Why the run of a MOVE (a) would fell ``actor``, as the MOVE's
+    rationale says it, or ``None`` when it would not (tarmar-engine #115).
+
+    A turn's run costs Fatigue (:data:`movement.GAIT_FATIGUE_COSTS`), paid
+    as the figure moves, and a pool at nothing fells it
+    (:meth:`.reactions.TarmarReactions.unconscious`). A MOVE priced without
+    that cost sent a figure on its last Fatigue running at its enemy, and
+    it fell where it ran to.
+    """
+    cost = movement.GAIT_FATIGUE_COSTS[movement.option_gait("a")]
+    if not TarmarReactions().unconscious(replace(actor, fatigue=actor.fatigue - cost)):
+        return None
+    return (
+        f"it has {actor.fatigue} Fatigue left and the run costs {cost}, which "
+        "would fell it, so moving gains nothing"
+    )
+
+
+@dataclass(frozen=True)
+class _Jog:
+    """Where a move takes a figure with no weapon in hand: to a weapon lying
+    on the ground, or at an enemy it may fight in close (:func:`_disarmed_jog`).
+
+    Attributes:
+        destination: The hex it moves to, for a weapon; ``None`` when it
+            closes on an enemy.
+        target_id: The enemy it closes on; ``None`` when it makes for a
+            weapon.
+        weapon_at: The hex the weapon lies in; ``None`` when it closes on
+            an enemy.
+        left: How far short of it the move ends: hexes from the weapon,
+            counted no nearer than it can be picked up from, or from the
+            enemy.
+        goal_words: How far it goes and what for, as a rationale says it
+            after the gait: "2 hexes toward the Dagger lying 3 hexes off",
+            "toward Partner to fight in close (both bare-handed)". The hex
+            itself is the candidate's ``destination``.
+    """
+
+    destination: hexes.Hex | None
+    target_id: int | None
+    weapon_at: hexes.Hex | None
+    left: int
+    goal_words: str
+
+    def gets_as_near_as(self, other: _Jog) -> bool:
+        """Does this move make for what ``other`` makes for, and end as near
+        to it?"""
+        return (
+            self.target_id == other.target_id
+            and self.weapon_at == other.weapon_at
+            and self.left <= other.left
+        )
+
+
+def _arriving_beside(
+    state: BattleState, actor: CombatantState, target: CombatantState
+) -> CombatantState | None:
+    """A copy of ``actor`` standing where the engine's own walk at ``target``
+    brings it up beside it, or ``None`` when that walk ends short of it.
+
+    The hex is read off :func:`movement.approach_route`, the route every
+    move at a target walks, given the whole distance to cover: the side the
+    figure comes up on decides which entry condition holds there
+    (``combat_math.hth_entry_reason``: the rear, a back to the wall), so the
+    AI asks about the hex the engine will put it in and not one of its own
+    guessing. ``actor`` is not touched.
+    """
+    approach = movement.approach_route(
+        state, actor, target, combat_math.figure_distance(actor, target)
+    )
+    if not approach.route or approach.distance > movement.CHARGE_REACH:
+        return None
+    (q, r), facing = approach.route[-1]
+    return replace(actor, q=q, r=r, facing=facing)
+
+
+def _disarmed_jog(
+    state: BattleState, actor: CombatantState, option_key: str
+) -> _Jog | None:
+    """Where the move of ``option_key`` (DODGE's "Jog or less", MOVE's run)
+    takes a figure with no weapon in hand, or ``None`` when it brings the
+    figure no nearer to anything it can fight with (tarmar-engine #115).
+
+    A figure that may not run has no MOVE (action-options.md: "a | MOVE |
+    Run/Sprint"), and bare hands make no CHARGE ATTACK. Its DODGE and DROP
+    still move at "Jog or less", but the AI's DODGE jogged only at a missile
+    threat, so two figures whose weapons had broken stood two and three
+    hexes apart and dodged nothing for the rest of the fight.
+
+    A weapon lying on the ground comes first: the nearest one a clear jog
+    gets nearer to, as far as the hex it can be picked up from ("q | PICK UP
+    WEAPON | Still | Drop yours, grab from hex/adjacent"). With none, the
+    nearest enemy it may fight in close once beside it, by the entry
+    condition that holds in the hex its walk comes up beside it in
+    (:func:`combat_math.hth_entry_reason` of :func:`_arriving_beside`). An
+    armed enemy that no condition admits is left to come to it.
+
+    Args:
+        state: The board.
+        actor: The figure, bare-handed.
+        option_key: The option the move is made with, DODGE or MOVE.
+    """
+    here = actor.position
+    lying = sorted(
+        state.ground_weapons,
+        key=lambda weapon: hexes.distance(weapon.position, here),
+    )
+    if lying and hexes.distance(lying[0].position, here) <= weapons.PICK_UP_REACH:
+        # PICK UP WEAPON is on the menu, and takes it up from here.
+        return None
+    reachable = movement.legal_destinations(state, actor, option_key) if lying else ()
+    for weapon in lying:
+        off = hexes.distance(weapon.position, here)
+        # The first hex the weapon can be picked up from, else the hex nearest
+        # it; of equals the shortest jog, then the lowest hex.
+        cell = min(
+            reachable,
+            key=lambda cell, at=weapon.position: (
+                max(hexes.distance(cell, at), weapons.PICK_UP_REACH),
+                hexes.distance(cell, here),
+                cell,
+            ),
+            default=None,
+        )
+        if cell is not None and hexes.distance(cell, weapon.position) < off:
+            path = movement.path_to(state, actor, option_key, cell)
+            # The hex is one of the option's legal destinations, so the walk
+            # to it exists; a rationale that counted no hexes would hide it
+            # if that ever stopped being so.
+            assert path is not None, (
+                f"{actor.name} has no {actions.option_name(option_key)} path "
+                f"to {cell}, a hex the option may end in"
+            )
+            return _Jog(
+                destination=cell,
+                target_id=None,
+                weapon_at=weapon.position,
+                left=max(hexes.distance(cell, weapon.position), weapons.PICK_UP_REACH),
+                goal_words=(
+                    f"{combat_math.hexes_text(len(path))} toward the "
+                    f"{weapon.weapon.name} lying {combat_math.hexes_text(off)} off"
+                ),
+            )
+    for enemy, now, approach in _approaches(state, actor, option_key):
+        if approach.distance >= now:
+            continue
+        beside = _arriving_beside(state, actor, enemy)
+        if beside is None:
+            continue
+        reason = combat_math.hth_entry_reason(state, beside, enemy)
+        if reason is not None:
+            return _Jog(
+                destination=None,
+                target_id=enemy.combatant_id,
+                weapon_at=None,
+                left=approach.distance,
+                goal_words=f"toward {enemy.name} to fight in close ({reason})",
+            )
+    return None
+
+
+def _disarmed_move(
+    state: BattleState,
+    actor: CombatantState,
+    letter: str,
+    dodge_jog: _Jog | None,
+    dodge_closes_on: int | None,
+) -> Candidate:
+    """MOVE (a) for a figure with no weapon in hand, priced by what the run
+    carries it to (tarmar-engine #115).
+
+    MOVE's flat score stands for the blow a move sets up, and it closed on
+    the nearest enemy whatever the figure could do there. An archer whose
+    bow had broken ran at a swordsman in plate, stepped away from its sword
+    and ran back, a Fatigue a run, until it fell.
+
+    The run now goes where the figure's jog goes (:func:`_disarmed_jog`): to
+    a weapon lying on the ground, or with none at an enemy it may fight in
+    close. A weapon is worth a run's Fatigue to have a turn sooner: the run
+    keeps the flat score unless the jog of the figure's DODGE gets as near
+    to it. A fight with bare hands is not: where that jog is closing on the
+    enemy at all, as it does on an archer it is dodging, the run gains
+    nothing over it, and where it is not (the jog is dodging another
+    enemy's shot) the run keeps the flat score only if the strike in close
+    can hurt. A run that gains nothing over the jog comes after its equals,
+    and with nothing to run to it scores nothing.
+
+    Args:
+        state: The board.
+        actor: The figure, bare-handed.
+        letter: The MOVE's key.
+        dodge_jog: Where the figure's DODGE jogs for a weapon or an enemy
+            this turn, or ``None`` when it does not (a missile threat names
+            its jog, or there is nothing to jog to).
+        dodge_closes_on: The enemy the DODGE's jog gets nearer to, the
+            missile threat it dodges or the one ``dodge_jog`` names, or
+            ``None``.
+    """
+    name = actions.option_name(letter)
+    run = _disarmed_jog(state, actor, letter)
+    if run is None:
+        return Candidate(
+            letter,
+            name,
+            0.0,
+            "No weapon in hand: no run gets nearer to a weapon lying on the "
+            "ground or to an enemy it may fight in close, so moving gains "
+            f"nothing = {score_text(0.0)}",
+            yields_ties=True,
+        )
+    score = round_score(MOVE_BASE_SCORE)
+    band = f"no jog gets as near, so the full {score_text(MOVE_BASE_SCORE)}"
+    if run.target_id is None:
+        if dodge_jog is not None and dodge_jog.gets_as_near_as(run):
+            score = 0.0
+            band = (
+                "a DODGE jogs as near for no Fatigue, so moving gains nothing over it"
+            )
+    elif dodge_closes_on == run.target_id:
+        score = 0.0
+        band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
+    else:
+        enemy = state.by_id(run.target_id)
+        # The run was offered at an enemy its walk comes up beside, so the
+        # walk does; a figure it did not reach strikes nothing.
+        beside = _arriving_beside(state, actor, enemy)
+        strike = (
+            0.0
+            if beside is None
+            else _hth_strike_forecast(state, beside, enemy, next_turn=True)[0].score
+        )
+        band = f"no jog closes on it, so the full {score_text(MOVE_BASE_SCORE)}"
+        if strike <= 0:
+            score = 0.0
+            band = (
+                f"its strike in close does nothing through {enemy.name}'s "
+                "armour, so moving gains nothing"
+            )
+    fells = _run_would_fell(actor)
+    if score > 0 and fells is not None:
+        score = 0.0
+        band = fells
+    return Candidate(
+        letter,
+        name,
+        score,
+        f"No weapon in hand: run {run.goal_words}: {band} = {score_text(score)}",
+        target_id=run.target_id,
+        destination=run.destination,
+        yields_ties=score <= 0,
     )
 
 
@@ -1624,6 +2004,22 @@ def best_weapon(
     )
 
 
+def _rearm_choices(
+    state: BattleState, actor: CombatantState
+) -> dict[str, WeaponState | None]:
+    """What each rearming option would take up, by its letter: READY WEAPON
+    (e) the best weapon carried, CHANGE WEAPON (m) the best hand weapon
+    carried, PICK UP WEAPON (q) the best in reach on the ground
+    (:func:`best_weapon`), the same pick the engine makes when it plays the
+    option. ``None`` leaves the option off the menu (tarmar-engine #69)."""
+    ready, change, pick_up = REARM_OPTIONS
+    return {
+        ready: best_weapon(actor, weapons.carried_weapons(actor)),
+        change: best_weapon(actor, weapons.carried_hand_weapons(actor)),
+        pick_up: best_weapon(actor, weapons_in_reach(state, actor)),
+    }
+
+
 def weapons_in_reach(state: BattleState, actor: CombatantState) -> list[WeaponState]:
     """Weapons lying in the actor's hex or next to it
     (:func:`.weapons.ground_weapons_in_reach`)."""
@@ -1802,6 +2198,10 @@ class _Play:
     rate: float
     #: Does the option move the figure onto a foe?
     closes: bool
+    #: Does the option step the figure back from its foes once they have
+    #: moved (:data:`.movement.WALK_SLOW_OPTIONS`)? A foe that closes on it
+    #: then strikes only if it moved before the figure chose.
+    kites: bool
     #: Is the option the hand-to-hand strike, which puts the pair back in
     #: close?
     strikes_in_close: bool
@@ -1863,11 +2263,14 @@ def _menu_play(
         rate = 0.0
     elif option == "f":
         damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
+    elif option in REARM_OPTIONS and foes:
+        rate = _rearmed_rate(board, figure, option, foes[0])
     return _Play(
         option=chosen.name,
         damage=damage,
         rate=rate,
         closes=aimed and option in movement.MOVEMENT_GAITS,
+        kites=option in movement.WALK_SLOW_OPTIONS,
         strikes_in_close=aimed and option == "t",
         strike_offered=next(
             (
@@ -1878,6 +2281,26 @@ def _menu_play(
             None,
         ),
     )
+
+
+def _rearmed_rate(
+    board: BattleState, figure: CombatantState, option: str, foe: CombatantState
+) -> float:
+    """The damage a turn ``figure`` keeps up at ``foe`` once a rearming
+    ``option`` has put its weapon in hand: the blow of the weapon the option
+    takes up (:func:`best_weapon` of what it may take), a missile weapon's
+    at the rate it keeps it up (:func:`_missile_damage`). The turn it rearms
+    it deals nothing, and the forecast once took that for every turn after,
+    so a bow changed for a sword was never credited the sword."""
+    taken_up = _rearm_choices(board, figure).get(option)
+    if taken_up is None:
+        return 0.0
+    blow = _attack_forecast(
+        _holding(figure, taken_up), foe, ranged=taken_up.is_missile, next_turn=True
+    )[0].score
+    if taken_up.is_missile:
+        _volley, blow = _missile_damage(taken_up, figure.dexterity, blow)
+    return blow
 
 
 def _holding(actor: CombatantState, weapon: WeaponState) -> CombatantState:
@@ -1950,6 +2373,33 @@ def _has_a_better_weapon_to_free(
         if blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * strike_in_close:
             return True
     return False
+
+
+def _either_chance(first: float, second: float) -> float:
+    """The chance that one or both of two independent rolls succeed."""
+    return round_score(1 - (1 - first) * (1 - second))
+
+
+def _moves_before_chance(first: CombatantState, second: CombatantState) -> float:
+    """The chance ``first`` comes before ``second`` in a turn's movement
+    order, as the engine draws it up (turn-sequence.md): each rolls 1d6 and
+    adds its DEX step less its injury band, the higher total first, a tie to
+    the higher DEX and then to the lower id."""
+    faces = range(1, INITIATIVE_DIE_SIDES + 1)
+    modifiers = [
+        figure.dex_bonus - action_roll_penalties(figure)[0]
+        for figure in (first, second)
+    ]
+    tie_to_first = (first.dexterity, -first.combatant_id) > (
+        second.dexterity,
+        -second.combatant_id,
+    )
+    ahead = 0
+    for face in faces:
+        for other_face in faces:
+            total, other_total = face + modifiers[0], other_face + modifiers[1]
+            ahead += total > other_total or (total == other_total and tie_to_first)
+    return round_score(ahead / INITIATIVE_DIE_SIDES**2)
 
 
 def _board_once_parted(
@@ -2051,7 +2501,7 @@ class _FightForecast:
     @property
     def blows_taken_in_close(self) -> float:
         """Every partner's blow in close at the figure, a turn."""
-        return round_score(sum(self.partner_blows_in_close))
+        return round_score(math.fsum(self.partner_blows_in_close))
 
     @property
     def turns_to_fell_partner(self) -> float:
@@ -2136,8 +2586,10 @@ class _FightForecast:
     @property
     def share(self) -> float:
         """The damage dealt on the course forecast over the damage dealt
-        striking in close, and no more than all of it."""
-        if self.damage_dealt >= self.damage_dealt_in_close:
+        striking in close: under 1 for a course that deals less before its
+        fight ends, and over 1 for one that deals more (:attr:`gets_further`).
+        1 where striking in close deals nothing to set it against."""
+        if self.damage_dealt_in_close == 0:
             return 1.0
         return round_score(self.damage_dealt / self.damage_dealt_in_close)
 
@@ -2152,13 +2604,39 @@ class _FightForecast:
         )
 
     @property
+    def gets_further(self) -> bool:
+        """Does the course deal more of the partner's Fatigue than striking
+        in close would? Only a figure that would fall first in close can."""
+        return self.share > 1
+
+    @property
     def rated_score(self) -> float:
-        """The fight's :attr:`rate` times its :attr:`share`: what the course
-        is worth a turn, as the strike's score is, unless a subclass holds it
-        to something else; 0 for a course that deals nothing."""
+        """What the course is worth a turn, as the strike's score is, unless
+        a subclass holds it to something else; 0 for a course that deals
+        nothing.
+
+        The fight's :attr:`rate` times its :attr:`share`: of two courses
+        that fell the partner the sooner scores more, and one that deals
+        less than striking in close would is scaled down by as much.
+
+        A course that gets further (:attr:`gets_further`) is worth no less a
+        turn than the strike it is set against, before the share scales it
+        up: a figure that would be cut down in close, and outlasts or wins
+        the fight on the course, is better off on it however long that
+        takes. The rate alone had an archer a knife fighter was cutting down
+        stay in close, where it won 97 fights in 200 against 143 getting
+        free to shoot (tarmar-engine #89)."""
         if self.damage_dealt == 0:
             return 0.0
-        return product_of(self.rate, self.share)
+        return product_of(self.scored_rate, self.share)
+
+    @property
+    def scored_rate(self) -> float:
+        """The rate the share scales (:attr:`rated_score`): the fight's own,
+        or the strike's if that is more and the course gets further."""
+        if self.gets_further:
+            return max(self.rate, self.strike_in_close)
+        return self.rate
 
     def _rate_text(self, course: str, striking: str) -> str:
         """The forecast's damage over its turns against ``striking``'s
@@ -2173,6 +2651,17 @@ class _FightForecast:
             f"{score_text(self.fight_turns)} turns = {score_text(self.rate)} a "
             f"turn. {striking} deals {self._in_close_text()}"
         )
+        if self.gets_further:
+            counted = (
+                f"its strike's {score_text(self.strike_in_close)} a turn"
+                if self.scored_rate > self.rate
+                else "the rate"
+            )
+            return (
+                f"{text}, less, so {counted} counts for as much more as "
+                f"{course} deals: {score_text(self.scored_rate)} x "
+                f"{score_text(self.share)} = {score_text(self.rated_score)}"
+            )
         if self.share == 1:
             return (
                 f"{text}, no more, so the rate stands: {score_text(self.rated_score)}"
@@ -2237,6 +2726,12 @@ class _BreakAwayForecast(_FightForecast):
     later_escape_dexterity: int
     escape_chance: float
     later_escape_chance: float
+    #: The chance each turn, this turn's and later turns', that the partner
+    #: breaks away itself: P(4d6 ≤ DEX) of a lone partner whose own menu
+    #: would rather roll than strike (:func:`_rolls_to_break_away`), 0 of
+    #: one that strikes. A partner that rolls strikes no blow while it does.
+    partner_escape_chance: float
+    later_partner_escape_chance: float
     #: What the figure's own menu plays the turn after it gets free, and on
     #: the turns after that.
     first_play: _Play
@@ -2244,22 +2739,41 @@ class _BreakAwayForecast(_FightForecast):
     #: What each partner's menu plays on those turns.
     partner_first_plays: tuple[_Play, ...]
     partner_later_plays: tuple[_Play, ...]
-    #: Does hand-to-hand resume once the figure has had one play at its
-    #: partner? If so: that play's damage, the free turns it takes (two when
-    #: the figure's first is a move that deals none), and each partner's
-    #: blow as hand-to-hand resumes.
+    #: Does hand-to-hand resume, a partner taking the figure back into it?
+    #: If so: the turns the figure expects to be free first, the damage it
+    #: expects to deal in them, and the damage each partner expects to deal
+    #: it in them (:func:`_free_before_resuming`).
     resumes: bool
     play_before_resuming: float
-    free_turns_before_resuming: int
+    free_turns_before_resuming: float
     partner_resuming_blows: tuple[float, ...]
+    #: The chance, a turn, that the figure's first partner moves before it
+    #: (:func:`_moves_before_chance`), which sets how long it stays free.
+    partner_moves_first_chance: float
     #: Has the figure a weapon worth getting out of hand-to-hand for
     #: (:func:`_has_a_better_weapon_to_free`)?
     better_weapon_to_free: bool
 
     @property
+    def partner_rolls(self) -> bool:
+        """Does the partner roll to break away too, striking no blow?"""
+        return self.later_partner_escape_chance > 0
+
+    @property
     def turns_to_get_free(self) -> float:
-        """Expected turns rolling until free, from this turn."""
-        return _expected_turns_to_succeed(self.escape_chance, self.later_escape_chance)
+        """Expected turns until the pair part, from this turn: the figure
+        rolling, and the partner too if it would rather be out."""
+        return _expected_turns_to_succeed(
+            _either_chance(self.escape_chance, self.partner_escape_chance),
+            _either_chance(self.later_escape_chance, self.later_partner_escape_chance),
+        )
+
+    @property
+    def blows_taken_rolling(self) -> float:
+        """The damage the figure takes a turn while it rolls to get free
+        this first time: its partners' blows in close, or nothing from a
+        partner that is rolling too."""
+        return 0.0 if self.partner_rolls else self.blows_taken_in_close
 
     @property
     def turns_to_get_free_again(self) -> float:
@@ -2306,9 +2820,9 @@ class _BreakAwayForecast(_FightForecast):
         if self.resumes:
             rolling = self.blows_taken_in_close * self.turns_to_get_free_again
             return round_score(
-                (rolling + sum(self.partner_resuming_blows)) / self.cycle_turns
+                (rolling + math.fsum(self.partner_resuming_blows)) / self.cycle_turns
             )
-        return round_score(sum(play.rate for play in self.partner_later_plays))
+        return round_score(math.fsum(play.rate for play in self.partner_later_plays))
 
     @property
     def stretches(self) -> tuple[_Stretch, ...]:
@@ -2324,18 +2838,18 @@ class _BreakAwayForecast(_FightForecast):
         if self.resumes:
             free_turns = self.free_turns_before_resuming
             return (
-                _Stretch(rolling, 0.0, self.blows_taken_in_close),
+                _Stretch(rolling, 0.0, self.blows_taken_rolling),
                 _Stretch(
                     free_turns,
                     round_score(self.play_before_resuming / free_turns),
-                    round_score(sum(self.partner_resuming_blows) / free_turns),
+                    round_score(math.fsum(self.partner_resuming_blows) / free_turns),
                 ),
                 steady,
             )
-        first_taken = sum(play.damage for play in self.partner_first_plays)
-        later_taken = sum(play.damage for play in self.partner_later_plays)
+        first_taken = math.fsum(play.damage for play in self.partner_first_plays)
+        later_taken = math.fsum(play.damage for play in self.partner_later_plays)
         return (
-            _Stretch(rolling, 0.0, self.blows_taken_in_close),
+            _Stretch(rolling, 0.0, self.blows_taken_rolling),
             _Stretch(1.0, self.first_play.damage, round_score(first_taken)),
             _Stretch(1.0, self.later_play.damage, round_score(later_taken)),
             steady,
@@ -2428,22 +2942,20 @@ class _BreakAwayForecast(_FightForecast):
             f"({score_text(self.first_play.damage)})"
         )
         if self.resumes:
-            if self.free_turns_before_resuming > 1:
-                own += (
-                    f", then {self.later_play.option} "
-                    f"({score_text(self.play_before_resuming)})"
-                )
-            closing = " and ".join(
-                f"{name} striking {score_text(blow)}"
-                for name, blow in zip(
-                    self.partners, self.partner_resuming_blows, strict=True
-                )
-            )
+            if self.first_play.kites:
+                own += " and steps back each turn"
+            else:
+                own += f", then {self.later_play.option}"
             free_turns = self.free_turns_before_resuming
             return (
-                f"{own}, and hand-to-hand resumes, {closing}: {free_turns} free "
-                f"{'turn' if free_turns == 1 else 'turns'} in every "
-                f"{free_turns} + {_turns_text(self.turns_to_get_free_again)} = "
+                f"{own}, until {' and '.join(self.partners)} takes it back into "
+                f"hand-to-hand, which moves before it "
+                f"{score_text(self.partner_moves_first_chance)} of the time: "
+                f"{score_text(free_turns)} free turns, "
+                f"{score_text(self.play_before_resuming)} dealt and "
+                f"{score_text(math.fsum(self.partner_resuming_blows))} taken in them, "
+                f"in every {score_text(free_turns)} + "
+                f"{_turns_text(self.turns_to_get_free_again)} = "
                 f"{_turns_text(self.cycle_turns)}, so "
                 f"{score_text(self.steady_dealt)} dealt and "
                 f"{score_text(self.steady_taken)} taken a turn"
@@ -2496,7 +3008,15 @@ class _BreakAwayForecast(_FightForecast):
         text = f"{opening}: {roll}"
         if math.isinf(self.turns_to_get_free):
             return f"{text} = {score_text(self.forecast_score)}"
-        text += f", struck {blows} a turn in close until then. "
+        if self.partner_rolls:
+            text += (
+                f"; {self.partner} rolls to break away too, P(escape) "
+                f"{score_text(self.later_partner_escape_chance)}, and strikes no "
+                f"blow while it does, so the pair part in an expected "
+                f"{score_text(self.turns_to_get_free)} turns. "
+            )
+        else:
+            text += f", struck {blows} a turn in close until then. "
         own_fall = _falls_text(
             self.figure, self.figure_fatigue, self.turns_until_felled
         )
@@ -2533,6 +3053,79 @@ class _BreakAwayForecast(_FightForecast):
         return text + self._rate_text("breaking away", "Striking in close")
 
 
+def _rolls_to_break_away(
+    state: BattleState, figure: CombatantState, magic: MagicRules | None
+) -> bool:
+    """Would ``figure``, in hand-to-hand, rather roll to break away than
+    strike: does its own break away, priced with its partners taken to
+    strike, score more than its strike in close? A beast keeps its own menu
+    there, and a figure in a hold has a different roll to make."""
+    if figure.is_beast or hexes.figure_locked_by_grapple(
+        figure.grappled_by, figure.grappling
+    ):
+        return False
+    partners = movement.left_behind(state, figure, "v")
+    if not partners:
+        return False
+    strike = _hth_strike_forecast(state, figure, partners[0])[0].score
+    forecast = _forecast_break_away(
+        state,
+        figure,
+        partners,
+        magic,
+        step=movement.step_away(state, figure, "v"),
+        partners_roll=False,
+    )
+    return forecast.score > strike
+
+
+def _free_before_resuming(
+    first_play: _Play,
+    beside_play: _Play,
+    partner_first_play: _Play,
+    partner_strike: float,
+    partner_moves_first: float,
+) -> tuple[float, float, float]:
+    """A figure's time free before a partner that may take it back into
+    hand-to-hand does: the turns it expects, the damage it expects to deal
+    in them, and the damage that partner expects to deal it.
+
+    The partner strikes in close when it stands beside the figure as it
+    chooses, so who moves first decides how long the figure is free
+    (:func:`_moves_before_chance`):
+
+    * A figure whose play steps it back (:attr:`_Play.kites`) is caught only
+      on a turn the partner moves before it. Until then it makes that play
+      each turn and the partner's move finds nobody; on the turn it is
+      caught it makes its play beside the partner (an archer's one last
+      shot) and takes the partner's closing blow. A partner that never
+      moves first never catches it.
+    * Any other figure closes. If it moves first the partner strikes it in
+      close that turn, its one free turn. If the partner moves first it
+      plays out the turn apart, and the figure has a second free turn
+      beside it. A figure whose first play is a move that deals nothing has
+      its two turns either way.
+
+    Args:
+        first_play: The figure's play apart from the partner.
+        beside_play: Its play beside the partner, out of hand-to-hand.
+        partner_first_play: The partner's play apart from the figure.
+        partner_strike: The partner's blow as hand-to-hand resumes.
+        partner_moves_first: The chance, a turn, the partner moves first.
+    """
+    if first_play.kites:
+        if partner_moves_first == 0:
+            return math.inf, 0.0, 0.0
+        free_turns = round_score(1 / partner_moves_first)
+        dealt = product_of(free_turns - 1, first_play.rate) + beside_play.damage
+        return free_turns, round_score(dealt), partner_first_play.damage
+    taken = partner_strike + product_of(partner_moves_first, partner_first_play.damage)
+    if first_play.damage == 0:
+        return 2.0, beside_play.damage, round_score(taken)
+    dealt = first_play.damage + product_of(partner_moves_first, beside_play.damage)
+    return round_score(1 + partner_moves_first), round_score(dealt), round_score(taken)
+
+
 def _forecast_break_away(
     state: BattleState,
     actor: CombatantState,
@@ -2540,6 +3133,7 @@ def _forecast_break_away(
     magic: MagicRules | None,
     *,
     step: hexes.Hex | None,
+    partners_roll: bool = True,
 ) -> _BreakAwayForecast:
     """Forecast the fight ``actor`` opens by breaking away from ``partners``.
 
@@ -2558,6 +3152,13 @@ def _forecast_break_away(
     one play at it (its first free turn's, or the one beside its partner
     when its first is a move that deals nothing). The figure's play counts
     at whichever partner it is aimed at, against the first partner's Fatigue.
+
+    How long the figure is free before hand-to-hand resumes is read from who
+    moves first (:func:`_free_before_resuming`). And a lone partner that
+    would itself rather roll than strike (:func:`_rolls_to_break_away`) is
+    taken to roll: the pair part when either roll succeeds, and it strikes
+    no blow meanwhile. ``partners_roll`` False leaves that out, which is how
+    a partner's own preference is asked without asking the figure's again.
     """
     partner = partners[0]
     escape_dexterity, later_escape_dexterity = _roll_dexterities(actor)
@@ -2586,6 +3187,36 @@ def _forecast_break_away(
     resumes = beside_play.strikes_in_close or any(
         play.strike_offered is not None for play in partner_beside_plays
     )
+    partner_moves_first = _moves_before_chance(partner, actor)
+    free_turns, play_before_resuming = 0.0, 0.0
+    partner_resuming_blows: tuple[float, ...] = ()
+    if resumes:
+        times = [
+            _free_before_resuming(
+                first_play,
+                beside_play,
+                apart,
+                beside.damage
+                if beside.strike_offered is None
+                else beside.strike_offered,
+                _moves_before_chance(other, actor),
+            )
+            for other, apart, beside in zip(
+                partners, partner_first_plays, partner_beside_plays, strict=True
+            )
+        ]
+        free_turns, play_before_resuming, _taken = times[0]
+        partner_resuming_blows = tuple(taken for _turns, _dealt, taken in times)
+        # A figure no partner ever catches is not taken back into close.
+        resumes = not math.isinf(free_turns)
+    partner_escape_chances = (0.0, 0.0)
+    if partners_roll and len(partners) == 1:
+        if _rolls_to_break_away(state, partner, magic):
+            now, later = _roll_dexterities(partner)
+            partner_escape_chances = (
+                round_score(four_d6_at_most(now)),
+                round_score(four_d6_at_most(later)),
+            )
     forecast = _BreakAwayForecast(
         figure=actor.name,
         partner=partner.name,
@@ -2595,6 +3226,8 @@ def _forecast_break_away(
         later_escape_dexterity=later_escape_dexterity,
         escape_chance=round_score(four_d6_at_most(escape_dexterity)),
         later_escape_chance=round_score(four_d6_at_most(later_escape_dexterity)),
+        partner_escape_chance=partner_escape_chances[0],
+        later_partner_escape_chance=partner_escape_chances[1],
         strike_in_close=strike_in_close,
         partners=tuple(other.name for other in partners),
         partner_blows_in_close=tuple(
@@ -2607,16 +3240,10 @@ def _forecast_break_away(
             partner_beside_plays if anyone_closes or resumes else partner_first_plays
         ),
         resumes=resumes,
-        play_before_resuming=first_play.damage or beside_play.damage,
-        free_turns_before_resuming=1 if first_play.damage > 0 else 2,
-        partner_resuming_blows=(
-            tuple(
-                play.damage if play.strike_offered is None else play.strike_offered
-                for play in partner_beside_plays
-            )
-            if resumes
-            else ()
-        ),
+        play_before_resuming=play_before_resuming,
+        free_turns_before_resuming=free_turns,
+        partner_resuming_blows=partner_resuming_blows if resumes else (),
+        partner_moves_first_chance=partner_moves_first,
         better_weapon_to_free=False,
     )
     # The bound reads the missile weapon in hand at the rate this forecast's
@@ -2898,12 +3525,7 @@ def _hth_strike_forecast(
         actor.weapon.weapon_class if dagger else "Striking",
         defender.armour_tier,
     )
-    forecast = _d20_forecast(
-        numbers,
-        damage_expression,
-        stops,
-        combat_math.expected_landed_damage(damage_expression, stops),
-    )
+    forecast = _d20_forecast(numbers, damage_expression, stops)
     reason = combat_math.hth_entry_reason(state, actor, defender)
     held = f"the {actor.weapon.name}" if dagger else "bare hands"
     return forecast, (
@@ -2918,7 +3540,7 @@ class _AttackFacts:
     aimed at (tarmar-engine #90).
 
     The one reading of them. :func:`_score_options` builds the figure's own
-    menu from these, and :func:`_melee_blow_at` and :func:`_shoots_at` read
+    menu from these, and :func:`_melee_blow_at` and :func:`_shots_at` read
     an enemy's off the same, so what DEFEND and DODGE guard against is what
     the enemy's menu offers it and nothing else. Built by
     :func:`_attack_facts`.
@@ -3062,25 +3684,28 @@ def _melee_blow_at(
     return max(blows, key=lambda blow: blow.score, default=None)
 
 
-def _shoots_at(
+def _shots_at(
     state: BattleState, shooter: CombatantState, target: CombatantState
-) -> bool:
-    """Has ``shooter``'s menu a shot it may aim at ``target`` this turn
-    (tarmar-engine #90)?
+) -> float | None:
+    """The damage the shots ``shooter``'s menu may aim at ``target`` this
+    turn forecast, or ``None`` when its menu holds no shot at it
+    (tarmar-engine #90).
 
     Read off :class:`_AttackFacts` as :func:`_melee_blow_at` is: a MISSILE
     ATTACK (f), which may be aimed at any enemy, or a ONE LAST SHOT (l) at
     one of :meth:`_AttackFacts.last_shot_targets`. A weapon not loaded, a
     last shot spent, an engaged archer with none, and a figure prone, in
-    hand-to-hand or in a hold have neither.
+    hand-to-hand or in a hold have neither. The damage is the shot's own
+    forecast, as the shooter's menu prints it (:func:`_attack_forecast`),
+    and for a MISSILE ATTACK every shot of the turn's loosing
+    (:func:`_missile_damage`).
 
     Only a missile weapon in hand counts. A hand weapon its holder may throw
     (a dagger, a spear) puts MISSILE ATTACK on the menu too, and is left
-    out: DODGE is a flat score for each enemy counted, at any range, so
+    out, as it was while DODGE was a flat score for each enemy counted:
     three spearmen who will never throw outscored every MOVE and CHARGE and
-    a fight of teams in plate stood still. Thrown hand weapons stay
-    uncounted, as they were, until DODGE is priced by each shot's forecast
-    (tarmar-engine #100).
+    a fight of teams in plate stood still. Counting a throw by its forecast
+    is tarmar-engine #100.
 
     Args:
         state: The board as it stands.
@@ -3088,12 +3713,19 @@ def _shoots_at(
         target: An enemy of the shooter's.
     """
     if not shooter.weapon.is_missile:
-        return False
+        return None
     facts = _attack_facts(state, shooter)
     letters = facts.attack_letters()
-    return "f" in letters or (
+    looses = "f" in letters
+    if not looses and not (
         "l" in letters and _is_among(target, facts.last_shot_targets())
-    )
+    ):
+        return None
+    shot = _attack_forecast(shooter, target, ranged=True)[0].score
+    if looses:
+        volley, _kept_up = _missile_damage(shooter.weapon, shooter.dexterity, shot)
+        return volley
+    return shot
 
 
 def choose_option(
@@ -3466,8 +4098,8 @@ def _mark_escalations(
     ``escalate`` and scored :data:`PLAYER_ONLY_SCORE`, for a player; the AI
     does not escalate (house reading ``ai_neither_counters_nor_escalates``),
     so when it had chosen one it takes the best of the rest by the rule it
-    chose with (the highest score, the first listed on a tie). Any other
-    choice ends the contest when the engine records it.
+    chose with (:func:`_first_of_the_best`). Any other choice ends the contest
+    when the engine records it.
     """
     contest = actor.contest
     if contest is None:
@@ -3490,7 +4122,7 @@ def _mark_escalations(
     if not decision.chosen.escalate:
         return
     others = [candidate for candidate in decision.candidates if not candidate.escalate]
-    decision.chosen = max(others, key=lambda candidate: candidate.score)
+    decision.chosen = _first_of_the_best(others)
 
 
 def _counter_candidates(
@@ -3710,7 +4342,7 @@ def _within_channel(
     per spell and kind of magic. The withheld casts leave the player's menu
     and the AI's choice
     alike. When the AI had chosen one, it takes the best of what remains by
-    the rule it chose with (the highest score, the first listed on a tie).
+    the rule it chose with (:func:`_first_of_the_best`).
 
     Only a kind of magic that counts the cost
     (:attr:`.magic.ChannelDerivation.counts_cost`) withholds a cast for its
@@ -3777,11 +4409,7 @@ def _within_channel(
         return Decision(chosen=decision.chosen, candidates=kept, withheld=reasons)
     if not kept:
         kept = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
-    return Decision(
-        chosen=max(kept, key=lambda candidate: candidate.score),
-        candidates=kept,
-        withheld=reasons,
-    )
+    return Decision(chosen=_first_of_the_best(kept), candidates=kept, withheld=reasons)
 
 
 def _push_candidates(
@@ -4227,17 +4855,9 @@ def _score_options(
     in_hth = attacks.in_hth
     partners = movement.left_behind(state, actor, "v") if in_hth else []
     can_grapple = engaged and bool(grapple_targets)
-    in_reach = weapons_in_reach(state, actor)
     # What DRAW DAGGER (u) would ready (tarmar-engine #86).
     dagger = weapons.dagger_to_draw(actor)
-    # What each rearming option would take up, the same pick the engine makes
-    # when it plays the option; None leaves the option off the menu
-    # (tarmar-engine #69).
-    rearm_choices = {
-        "e": best_weapon(actor, weapons.carried_weapons(actor)),
-        "m": best_weapon(actor, weapons.carried_hand_weapons(actor)),
-        "q": best_weapon(actor, in_reach),
-    }
+    rearm_choices = _rearm_choices(state, actor)
     # n DISENGAGE, "Move 1 hex any direction instead of attack", is offered
     # while any hex beside the figure is clear, as the engine places a step
     # (movement.legal_destinations); with none it would stand still, so it
@@ -4268,11 +4888,69 @@ def _score_options(
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
-    needs_weapon = not actor.is_beast and (
-        actor.weapon.item_id == "" or (engaged and actor.weapon.is_missile)
+    bare_handed = not actor.is_beast and actor.weapon.item_id == ""
+    needs_weapon = bare_handed or (
+        not actor.is_beast and engaged and actor.weapon.is_missile
     )
 
     hurt = _hurt_fraction(actor) < HURT_THRESHOLD
+    # Whom the AI's CHARGE ATTACK (b) strikes, read once for the charge and
+    # for the MOVE (a) it leaves nothing to gain by.
+    charged, charge_arrival = (
+        _charge_target(state, actor, enemy)
+        if "b" in letters and enemy is not None
+        else (None, 0)
+    )
+    # What DEFEND (k) and DISENGAGE (n) are both priced by: the blows the
+    # adjacent enemies' own menus would aim at the figure, read once.
+    incoming = (
+        _incoming_melee_threat(state, actor) if {"k", "n"} & set(letters) else 0.0
+    )
+    threat_scale = min(1.0, incoming / FULL_THREAT)
+    threat_words = (
+        f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
+        f"expected incoming damage / {FULL_THREAT:g}, capped at 1.000)"
+    )
+    # DODGE (c): the enemies with a missile weapon in hand whose own menus
+    # hold a shot at the actor this turn, not every one of them: an unloaded
+    # crossbow and an engaged archer whose last shot is spent loose nothing
+    # (tarmar-engine #90). Each with what its shots forecast.
+    missile_threats: list[tuple[CombatantState, float]] = []
+    if "c" in letters:
+        for other in state.enemies_of(actor):
+            shots = _shots_at(state, other, actor)
+            if shots is not None:
+                missile_threats.append((other, shots))
+    # DODGE moves "Jog or less" (movement.md, #819): the AI closes on the
+    # nearest missile threat while dodging it, where a clear jog gets nearer
+    # (#37).
+    dodged = min(
+        (other for other, _shots in missile_threats),
+        key=lambda other: (
+            combat_math.figure_distance(actor, other),
+            other.combatant_id,
+        ),
+        default=None,
+    )
+    dodge_nears_it = dodged is not None and movement.default_approach(
+        state, actor, "c", dodged
+    ).distance < combat_math.figure_distance(actor, dodged)
+    # With no missile threat to close on, the DODGE of a figure with no weapon
+    # in hand jogs to a weapon or into a foe (tarmar-engine #115); read once
+    # for the DODGE and for the MOVE (a) it may leave nothing to gain by.
+    dodge_jog = (
+        _disarmed_jog(state, actor, "c")
+        if bare_handed and "c" in letters and not missile_threats
+        else None
+    )
+    # The enemy the DODGE's jog closes on, by either rule.
+    dodge_closes_on = (
+        dodged.combatant_id
+        if dodged is not None and dodge_nears_it
+        else None
+        if dodge_jog is None
+        else dodge_jog.target_id
+    )
     candidates: list[Candidate] = []
     for letter in letters:
         name = actions.option_name(letter)
@@ -4285,11 +4963,20 @@ def _score_options(
                     f"Prone: must stand up, flat = {score_text(STAND_UP_SCORE)}",
                 )
             )
+        elif letter == "a" and bare_handed and enemy is not None:
+            candidates.append(
+                _disarmed_move(state, actor, letter, dodge_jog, dodge_closes_on)
+            )
         elif letter == "a":
             if enemy is None:
+                # With no enemy standing the choice is idle, and this MOVE
+                # keeps its place in the tie: there is nothing to dodge.
                 candidates.append(
                     Candidate(
-                        letter, name, 0.0, "No enemies remain to close on = 0.000"
+                        letter,
+                        name,
+                        0.0,
+                        "No enemies remain to close on = 0.000",
                     )
                 )
             else:
@@ -4319,6 +5006,34 @@ def _score_options(
                         f"no clear path within {combat_math.hex_span_text(run)} run "
                         "gets nearer to any enemy, so moving gains nothing"
                     )
+                elif charged is target:
+                    # The flat scores below stand for the blow a move sets
+                    # up. The CHARGE ATTACK on this menu makes that blow this
+                    # turn, at a jog that costs no Fatigue, where MOVE runs
+                    # for one and strikes nothing; left at its flat score
+                    # MOVE outranked every swing that forecast less, and a
+                    # figure in plate ran at its enemy turn after turn
+                    # without a blow (tarmar-engine #88).
+                    score = 0.0
+                    band = (
+                        f"a CHARGE ATTACK jogs to {target.name} and strikes this "
+                        "turn, so moving gains nothing over it"
+                    )
+                elif (
+                    stands := _why_closing_gains_a_shooter_nothing(
+                        actor, target, rearm_choices["m"]
+                    )
+                ) is not None:
+                    # A missile weapon strikes from where its holder stands
+                    # (tarmar-engine #88).
+                    score = 0.0
+                    band = stands
+                elif (fells := _run_would_fell(actor)) is not None:
+                    # The flat scores below would send a figure on its last
+                    # Fatigue running, to fall where it ran to
+                    # (tarmar-engine #115).
+                    score = 0.0
+                    band = fells
                 elif distance <= jog:
                     score = round_score(MOVE_BASE_SCORE / 2)
                     band = (
@@ -4339,33 +5054,21 @@ def _score_options(
                         f"Close the {distance} hexes to {target.name}"
                         f"{passed_over}: {band} = {score_text(score)}",
                         target_id=target.combatant_id,
+                        # A MOVE that scores nothing comes after its equals.
+                        yields_ties=score <= 0,
                     )
                 )
         elif letter == "b" and enemy is not None:
             distance = combat_math.figure_distance(actor, enemy)
             jog = movement.option_allowance(actor, letter)
-            # The charge's reach is where the engine's own approach ends, so a
-            # figure blocked short of its target is not sent at it turn after
-            # turn to fall short; it charges the nearest enemy it can reach
-            # (#37).
-            target = enemy if distance <= movement.CHARGE_REACH else None
-            arrival = distance
-            if target is None:
-                for index, (other, _now, approach) in enumerate(
-                    _approaches(state, actor, letter)
-                ):
-                    if index == 0:
-                        arrival = approach.distance
-                    if movement.charge_reaches(approach):
-                        target = other
-                        break
+            target = charged
             if target is None:
                 target = enemy
                 score = 0.0
                 rationale = (
                     f"{enemy.name} is {combat_math.hexes_text(distance)} away and "
                     f"{combat_math.hex_span_text(jog)} jog along a clear path ends "
-                    f"{combat_math.hexes_text(arrival)} from it, out of charge "
+                    f"{combat_math.hexes_text(charge_arrival)} from it, out of charge "
                     f"reach, as is every other enemy = {score_text(score)}"
                 )
                 score, rationale = _beast_caution(actor, hurt, score, rationale)
@@ -4390,48 +5093,64 @@ def _score_options(
                         )
                     )
         elif letter == "c":
-            # The enemies with a missile weapon in hand whose own menus
-            # hold a shot at the actor this turn, not every one of them: an
-            # unloaded crossbow and an engaged archer whose last shot is
-            # spent loose nothing (tarmar-engine #90).
-            missile_threats = [
-                other
-                for other in state.enemies_of(actor)
-                if _shoots_at(state, other, actor)
+            # What the dodge guards against is the shots that may be loosed
+            # at the figure, so it is priced by them, as DEFEND is by the
+            # blows beside it: each threat counts in full at FULL_THREAT a
+            # turn and by its share under it. Flat, 0.300 for each enemy
+            # with a shot whatever the shot could do, it outranked a shot
+            # of the figure's own that forecast less, and two archers in
+            # plate dodged each other's arrows, stepped apart and never
+            # loosed (tarmar-engine #89, #100).
+            threat_scales = [
+                min(1.0, shots / FULL_THREAT) for _other, shots in missile_threats
             ]
-            score = product_of(DODGE_BASE_SCORE, len(missile_threats))
-            # DODGE moves "Jog or less" (movement.md, #819): the AI closes on
-            # the nearest missile threat while dodging it.
-            closing_on = min(
-                missile_threats,
-                key=lambda other: (
-                    combat_math.figure_distance(actor, other),
-                    other.combatant_id,
-                ),
-                default=None,
+            score = product_of(DODGE_BASE_SCORE, round_score(math.fsum(threat_scales)))
+            working = (
+                f"{len(missile_threats)} missile threat(s) x "
+                f"{score_text(DODGE_BASE_SCORE)} each"
             )
+            if missile_threats:
+                scaled = " + ".join(
+                    f"{score_text(scale)} threat scale ({score_text(shots)} "
+                    f"expected incoming damage from {other.name} / "
+                    f"{FULL_THREAT:g}, capped at 1.000)"
+                    for (other, shots), scale in zip(
+                        missile_threats, threat_scales, strict=True
+                    )
+                )
+                if len(missile_threats) > 1:
+                    scaled = f"({scaled})"
+                working = (
+                    f"{len(missile_threats)} missile threat(s): "
+                    f"{score_text(DODGE_BASE_SCORE)} base x {scaled}"
+                )
             # The move it says it makes is the one the engine will make: a
             # threat no clear jog gets nearer to is dodged standing (#37).
             movement_note = ""
-            if closing_on is not None:
-                nearer = movement.default_approach(
-                    state, actor, letter, closing_on
-                ).distance < combat_math.figure_distance(actor, closing_on)
+            if dodged is not None:
                 movement_note = (
-                    f", jogging toward {closing_on.name}"
-                    if nearer
-                    else f", standing, since no clear jog gets nearer to "
-                    f"{closing_on.name}"
+                    f", jogging toward {dodged.name}"
+                    if dodge_nears_it
+                    else f", standing, since no clear jog gets nearer to {dodged.name}"
                 )
+            dodge_target = None if dodged is None else dodged.combatant_id
+            destination = None
+            if dodge_jog is not None:
+                # The jog of a figure with no weapon in hand, to a weapon or
+                # into a foe (tarmar-engine #115). The score is the dodge's
+                # own.
+                dodge_target = dodge_jog.target_id
+                destination = dodge_jog.destination
+                movement_note = f", jogging {dodge_jog.goal_words}"
             candidates.append(
                 Candidate(
                     letter,
                     name,
                     score,
-                    f"+4 TN vs missiles; {len(missile_threats)} missile "
-                    f"threat(s) x {score_text(DODGE_BASE_SCORE)} each "
+                    f"+4 TN vs missiles; {working} "
                     f"= {score_text(score)}{movement_note}",
-                    target_id=None if closing_on is None else closing_on.combatant_id,
+                    target_id=dodge_target,
+                    destination=destination,
                 )
             )
         elif letter == "f" and enemy is not None:
@@ -4484,14 +5203,10 @@ def _score_options(
             # mutual turtling is a stalemate machine. Against opponents who
             # can barely dent you, defending is worth almost nothing and the
             # AI keeps swinging instead.
-            incoming = _incoming_melee_threat(state, actor)
-            threat_scale = min(1.0, incoming / 2.0)
             score = product_of(DEFEND_BASE_SCORE, threat_scale)
             rationale = (
                 f"+4 TN vs melee; {score_text(DEFEND_BASE_SCORE)} base "
-                f"x {score_text(threat_scale)} threat scale "
-                f"({score_text(incoming)} expected incoming damage / 2, "
-                f"capped at 1.000) = {score_text(score)}"
+                f"x {threat_words} = {score_text(score)}"
             )
             if actor.is_beast and hurt and incoming > 0:
                 # The one exception to the no-turtling stance above: a
@@ -4521,7 +5236,25 @@ def _score_options(
             )
         elif letter == "n":
             urgency = 4 if hurt else 1
-            score = product_of(DISENGAGE_BASE_SCORE, urgency)
+            factors = [DISENGAGE_BASE_SCORE, urgency]
+            working = (
+                f"{score_text(DISENGAGE_BASE_SCORE)} base x {urgency} "
+                f"({'hurt' if hurt else 'unhurt'})"
+            )
+            if MELEE_BLOW_OPTIONS & frozenset(letters):
+                # A figure with a blow to make where it stands gives that
+                # blow up for the step, and what the step buys it is being
+                # out of the enemies' blows: scaled by the same threat as
+                # DEFEND, and worth nothing against enemies who can barely
+                # dent it. Flat, it outranked every swing that forecast
+                # less, and a figure stepped away from a knife its plate
+                # turns instead of swinging (tarmar-engine #88). A figure
+                # with no blow there (a bow in hand, bare hands and no way
+                # into close) gives up nothing, and the step frees it to
+                # shoot or rearm whatever the threat: the flat score stands.
+                factors.append(threat_scale)
+                working += f" x {threat_words}"
+            score = product_of(*factors)
             # The step the engine expects to take with no hex named (#62),
             # printed in the forecast. The engine works it out when the
             # figure acts, so the candidate names no hex (#20).
@@ -4531,9 +5264,8 @@ def _score_options(
                     letter,
                     name,
                     score,
-                    f"Step away{where} instead of attacking: "
-                    f"{score_text(DISENGAGE_BASE_SCORE)} base x {urgency} "
-                    f"({'hurt' if hurt else 'unhurt'}) = {score_text(score)}",
+                    f"Step away{where} instead of attacking: {working} "
+                    f"= {score_text(score)}",
                 )
             )
         elif letter == "r" and in_hth:
@@ -4724,5 +5456,4 @@ def _score_options(
             )
     if not candidates:
         candidates = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
-    chosen = max(candidates, key=lambda candidate: candidate.score)
-    return Decision(chosen=chosen, candidates=candidates)
+    return Decision(chosen=_first_of_the_best(candidates), candidates=candidates)

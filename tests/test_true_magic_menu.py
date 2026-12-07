@@ -435,7 +435,11 @@ class TrueCastMenuTest(TestCase):
         self.assertTrue(best.true_cast)
         self.assertGreater(forecast_of(best).score, decision.chosen.score)
         self.assertFalse(decision.chosen.true_cast)
-        self.assertEqual(decision.chosen.letter, "a")
+        # It dodges where it stands. It took the MOVE while a bare-handed
+        # figure's MOVE kept a flat score for closing on any enemy; with no
+        # weapon to run to and no enemy it may fight in close, that MOVE now
+        # scores nothing and comes after its equals (tarmar-engine #115).
+        self.assertEqual(decision.chosen.letter, "c")
 
 
 class WithheldByKindTest(TestCase):

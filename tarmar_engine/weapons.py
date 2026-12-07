@@ -170,6 +170,11 @@ def carried_hand_weapons(combatant: CombatantState) -> list[WeaponState]:
     return [spare for spare in carried_weapons(combatant) if not spare.is_missile]
 
 
+#: How far off a weapon on the ground may be picked up from: its own hex or
+#: one next to it (action-options.md: "grab from hex/adjacent").
+PICK_UP_REACH = 1
+
+
 def ground_weapons_in_reach(
     state: BattleState, combatant: CombatantState
 ) -> list[GroundWeapon]:
@@ -189,7 +194,7 @@ def ground_weapons_in_reach(
     return [
         lying
         for lying in state.ground_weapons
-        if hexes.distance(lying.position, combatant.position) <= 1
+        if hexes.distance(lying.position, combatant.position) <= PICK_UP_REACH
     ]
 
 
