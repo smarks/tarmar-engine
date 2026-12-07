@@ -4,8 +4,10 @@ close and rolling to break away.
 
 Three kinds, as ``probes/common_sense/scenarios.py`` names them. A "dealt"
 board seats kits tarmar-studio's generator deals, and those carry the most
-weight. A "hand-built" board is one a character can have: the boards the
-hand-to-hand tests pin, built with the tests' own helpers. An "absurd" board
+weight. A "hand-built" board is one the hand-to-hand tests pin, built with
+the tests' own helpers and seated as they seat it: every figure has the
+tests' Run of 12, the swordsman in chainmail among them, whom a game would
+seat with none. An "absurd" board
 has a figure in Plate Armor at a STR that cannot bear it, #89's own board
 among them, and is held only to ending legitimately and making sense.
 
@@ -38,7 +40,7 @@ from tests.test_hth_table_and_destinations import (
 )
 
 DEALT = "dealt"
-HAND_BUILT = "hand-built"
+HAND_BUILT = "hand-built, as the tests pin it"
 ABSURD = "absurd"
 #: The knife fighter and the brawler the hand-to-hand tests hold an archer
 #: and a crossbowman with: leather, quicker than the figure they hold.

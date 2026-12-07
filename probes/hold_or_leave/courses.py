@@ -117,8 +117,10 @@ def play(state: BattleState, subject_id: int, course: str, seed: int) -> Played:
                 for candidate in decision.candidates
                 if candidate.letter == course
             ]
-            if held:
-                decision.chosen = held[0]
+            # A course that fell back to the AI's own choice would measure
+            # the AI, not the course.
+            assert held, f"{actor.name}'s menu in close holds no {course}"
+            decision.chosen = held[0]
         letter = actions.base_option(decision.chosen.letter)
         played.choices_in_close[letter] = played.choices_in_close.get(letter, 0) + 1
         return decision

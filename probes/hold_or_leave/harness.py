@@ -112,7 +112,10 @@ def forecast_of(board_index: int, subject_id: int) -> dict | None:
         "strike_score": scores.get(STRIKE),
         "break_away_score": scores.get(BREAK_AWAY),
         "strike_in_close": forecast.strike_in_close,
-        "taken_in_close": forecast.blows_taken_in_close,
+        # What the forecast has the subject take while it is held: nothing
+        # from a partner it takes to be rolling to break away itself.
+        "taken_in_close": forecast.blows_taken_rolling,
+        "partner_rolls": forecast.partner_rolls,
         "turns_to_fell_partner_in_close": forecast.turns_to_fell_partner_in_close,
         "turns_until_felled_in_close": forecast.turns_until_felled_in_close,
         "turns_to_get_free": forecast.turns_to_get_free,
@@ -206,12 +209,15 @@ def calibration(forecast: dict, results: dict[str, dict]) -> list[str]:
     after_turns, after_dealt, after_taken = left["after_first_escape"]
     mean_escape = sum(escapes) / len(escapes) if escapes else math.inf
     fights = len(results[BREAK_AWAY]["outcomes"])
+    rolling = (
+        ", the partner rolling to break away too" if forecast["partner_rolls"] else ""
+    )
     return [
         f"    scores at the first turn: strike {forecast['strike_score']:.3f}, "
         f"break away {forecast['break_away_score']:.3f}; the AI takes "
         f"{forecast['chosen']}",
         f"    in close      forecast: deals {forecast['strike_in_close']:.3f}, "
-        f"takes {forecast['taken_in_close']:.3f} a turn; partner falls in "
+        f"takes {forecast['taken_in_close']:.3f} a turn{rolling}; partner falls in "
         f"{number(forecast['turns_to_fell_partner_in_close'])}, subject in "
         f"{number(forecast['turns_until_felled_in_close'])}",
         f"                  measured, held to striking: deals "
