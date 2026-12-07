@@ -33,6 +33,32 @@ def load(path: str) -> dict[tuple, list[list]]:
         return {tuple(row["case"]): row["fights"] for row in json.load(source)["rows"]}
 
 
+def gets_through(path: str) -> dict[tuple, bool]:
+    """A grid run's cases: can either figure get through the other's armour
+    on an ordinary hit (``fights.someone_gets_through``)?"""
+    with open(path) as source:
+        return {
+            tuple(row["case"]): row["gets_through"] for row in json.load(source)["rows"]
+        }
+
+
+def unfinished_split(rows: dict[tuple, list[list]], through: dict[tuple, bool]) -> str:
+    """The fights unfinished at the long limit, split by whether a blow can
+    get through armour in them: the ones that should have ended, and the
+    stand-offs tarmar-engine #112 allows."""
+    should_have_ended = stand_offs = 0
+    for case, fights in rows.items():
+        unfinished = tally(fights, TURN_LIMIT).unfinished
+        if through[case]:
+            should_have_ended += unfinished
+        else:
+            stand_offs += unfinished
+    return (
+        f"unfinished at {TURN_LIMIT}: {should_have_ended} where a blow can get "
+        f"through armour, {stand_offs} where neither figure's can"
+    )
+
+
 def total(rows: dict[tuple, list[list]], limit: int) -> Tally:
     """Every fight of ``rows`` counted at ``limit``."""
     return tally([fight for fights in rows.values() for fight in fights], limit)
@@ -129,6 +155,8 @@ def write_rows(
 if __name__ == "__main__":
     baseline, candidate = load(sys.argv[1]), load(sys.argv[2])
     compare("all rows", baseline, candidate)
+    print(f"  baseline:  {unfinished_split(baseline, gets_through(sys.argv[1]))}")
+    print(f"  candidate: {unfinished_split(candidate, gets_through(sys.argv[2]))}")
     groups = {
         "plate on both": lambda case: case[2] == case[3] == PLATE_STOPS,
         "the Figure an archer": lambda case: case[0] in ARCHERS,

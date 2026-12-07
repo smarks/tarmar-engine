@@ -8,30 +8,31 @@ them) still count that MOVE, so this bounds what pricing the run would do
 rather than measuring it.
 
 usage (from the root of the checkout to measure, ``PYTHONPATH=.``):
-    what_if.py OUT.json [PROCESSES]
+    what_if.py OUT.json [PROCESSES] [--armour-only]
 """
 
 from __future__ import annotations
 
-import json
-import sys
-from functools import partial
-from multiprocessing import Pool
-
-from fights import ROW_FIELDS, TURN_LIMIT
-from scenarios import SCENARIOS, SEEDS, evaluate, report
+from scenarios import SCENARIOS, run
+from seating import AMMUNITION, WEAPON_CLASSES
 
 from tarmar_engine import actions, policy
 from tarmar_engine.state import BattleState, CombatantState
 
 MOVE = "a"
+
+
+def shoots(weapon_name: str | None) -> bool:
+    """Is a sheet's weapon a bow or a crossbow?"""
+    return weapon_name is not None and WEAPON_CLASSES[weapon_name] in AMMUNITION
+
+
 #: The scenarios with a bow or a crossbow in a figure's hand.
-MISSILE_SCENARIOS = tuple(
+MISSILE_SCENARIOS = [
     index
     for index, scenario in enumerate(SCENARIOS)
-    if {scenario.figure.get("weapon"), scenario.partner.get("weapon")}
-    & {"bow", "crossbow"}
-)
+    if shoots(scenario.figure.weapon) or shoots(scenario.partner.weapon)
+]
 
 
 def no_run_with_a_missile_weapon(
@@ -52,22 +53,4 @@ def no_run_with_a_missile_weapon(
 
 
 if __name__ == "__main__":
-    processes = int(sys.argv[2]) if len(sys.argv) > 2 else 8
-    with Pool(processes) as pool:
-        results = pool.map(
-            partial(evaluate, choose_option=no_run_with_a_missile_weapon),
-            MISSILE_SCENARIOS,
-            chunksize=1,
-        )
-    with open(sys.argv[1], "w") as out:
-        json.dump(
-            {
-                "turn_limit": TURN_LIMIT,
-                "seeds": SEEDS,
-                "fields": list(ROW_FIELDS),
-                "scenarios": results,
-            },
-            out,
-        )
-    for result in results:
-        print(report(result))
+    run(no_run_with_a_missile_weapon, MISSILE_SCENARIOS)

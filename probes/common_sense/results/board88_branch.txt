@@ -1,4 +1,0 @@
-at 150: W282 L14 D0 U4 | ended on a run 1/296 (0%) | losers' Fatigue spent running 1% | mean turns 31.1
-at 1000: W284 L16 D0 U0 | ended on a run 1/300 (0%) | losers' Fatigue spent running 1% | mean turns 31.6
-figure {'j': 4236, 'b': 2290, 't': 1587, 'v': 1225, 'q': 102, 'n': 29, 'a': 25}
-partner {'n': 3360, 't': 2917, 'k': 1675, 'b': 1481, 'q': 42, 'a': 19}

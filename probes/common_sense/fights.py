@@ -7,7 +7,8 @@ tests' own helpers), for example::
 
     cd <checkout> && PYTHONPATH=. uv run python <this folder>/grid.py OUT.json
 
-A fight is two figures, the Figure (id 1) and the Partner (id 2). It is
+A fight is two figures, the Figure (id 1) and the Partner (id 2), each
+seated from a character sheet as tarmar-studio seats one (``seating.py``). It is
 played to :data:`TURN_LIMIT` turns once; a shorter limit is read off the
 turn it ended on, because the dice are seeded and a fight cut short at 150
 turns is the first 150 turns of the same fight.
@@ -19,9 +20,11 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from tarmar_engine import actions, engine, policy
-from tarmar_engine.state import BattleState, CombatantState, WeaponState
-from tests.test_battle_rules_pass import DAGGER, SMALL_BOW
+from seating import Sheet, seat
+
+from tarmar_engine import actions, combat_math, engine, policy, resolution
+from tarmar_engine.dice import parse_dice_expression
+from tarmar_engine.state import UNARMED_WEAPON_CLASS, BattleState, CombatantState
 from tests.test_engine import SeededStubRoller
 from tests.test_hth_table_and_destinations import in_hand_to_hand
 from tests.test_state import make_combatant
@@ -42,82 +45,75 @@ PARTNER_ID = 2
 #: What chooses a figure's option: ``policy.choose_option``'s own shape.
 Chooser = Callable[[BattleState, CombatantState], policy.Decision]
 
-BROADSWORD = WeaponState(
-    item_id="broadsword",
-    name="Broadsword",
-    weapon_class="Striking",
-    damage="2d6",
-    str_req=12,
-)
-SABER = WeaponState(
-    item_id="saber",
-    name="Saber",
-    weapon_class="Striking",
-    damage="2d6-2",
-    str_req=10,
-)
-GREAT_SWORD = WeaponState(
-    item_id="great_sword",
-    name="Great Sword",
-    weapon_class="Heavy Striking",
-    damage="3d6+1",
-    str_req=16,
-)
-LIGHT_CROSSBOW = WeaponState(
-    item_id="light_crossbow",
-    name="Light Crossbow",
-    weapon_class="Missile — Crossbows",
-    damage="2d6",
-    is_missile=True,
-    reload_turns=3,
-)
-BARE_HANDS = WeaponState()
-WEAPONS: dict[str, WeaponState] = {
-    "sword": BROADSWORD,
-    "saber": SABER,
-    "great sword": GREAT_SWORD,
-    "dagger": DAGGER,
-    "bow": SMALL_BOW,
-    "crossbow": LIGHT_CROSSBOW,
-    "bare": BARE_HANDS,
-}
-#: Armour by its stops, as the grid names it: the tier the engine reads.
-ARMOUR_TIERS: dict[int, str] = {0: "None", 2: "Light", 3: "Medium", 5: "Heavy"}
-
-
-def weapon(name: str) -> WeaponState:
-    """A fresh copy of a named weapon, so no two figures share one."""
-    return WeaponState(**vars(WEAPONS[name]))
-
-
-def armour(stops: int) -> dict:
-    """The :func:`make_combatant` fields for armour of ``stops`` stops."""
-    return {"armour_tier": ARMOUR_TIERS[stops], "stops": stops}
-
 
 def pair(
-    figure: dict,
-    partner: dict,
+    figure: Sheet,
+    partner: Sheet,
     *,
     distance: int = 1,
     in_close: bool = False,
-    arena_radius: int = 8,
+    arena_radius: int = 12,
+    weigh_load: bool = True,
 ) -> BattleState:
-    """The Figure and the Partner on one row, facing each other.
+    """The Figure and the Partner on one row, facing each other, each seated
+    as tarmar-studio seats a character (:func:`seating.seat`).
 
     Args:
-        figure: :func:`make_combatant` fields for the Figure.
-        partner: The same for the Partner.
+        figure: The Figure's sheet.
+        partner: The Partner's.
         distance: Hexes between them.
         in_close: Do they begin in hand-to-hand? Needs ``distance`` 1.
         arena_radius: The board's radius.
+        weigh_load: Weigh what each carries (:func:`seating.seat`)?
     """
-    first = make_combatant(FIGURE_ID, name="Figure", q=0, r=0, facing=0, **figure)
+    first = make_combatant(
+        FIGURE_ID,
+        name="Figure",
+        q=0,
+        r=0,
+        facing=0,
+        **seat(figure, weigh_load=weigh_load),
+    )
     second = make_combatant(
-        PARTNER_ID, name="Partner", q=distance, r=0, facing=3, **partner
+        PARTNER_ID,
+        name="Partner",
+        q=distance,
+        r=0,
+        facing=3,
+        **seat(partner, weigh_load=weigh_load),
     )
     state = BattleState(arena_radius=arena_radius, combatants=[first, second])
     return in_hand_to_hand(state) if in_close else state
+
+
+def gets_through(attacker: CombatantState, defender: CombatantState) -> bool:
+    """Can an ordinary hit of ``attacker``'s, with anything it holds or
+    carries or with its bare hands, do ``defender`` any damage: is the most a
+    blow rolls, its STR or finesse bonus in it, more than the armour stops
+    of that blow? A critical is no ordinary hit."""
+    blows = [
+        (combat_math.blow_damage_expression(attacker, held), held.weapon_class)
+        for held in (attacker.weapon, *attacker.spare_weapons)
+        if held.item_id
+    ]
+    blows.append((combat_math.bare_handed_expression(attacker), UNARMED_WEAPON_CLASS))
+    for expression, weapon_class in blows:
+        count, sides, modifier = parse_dice_expression(expression)
+        stops = resolution.applied_armour_stops(
+            defender.stops, weapon_class, defender.armour_tier
+        )
+        if count * sides + modifier > stops:
+            return True
+    return False
+
+
+def someone_gets_through(state: BattleState) -> bool:
+    """Can either figure of a fight get through the other's armour on an
+    ordinary hit (:func:`gets_through`)? Where neither can, the fight is the
+    stand-off of tarmar-engine #112, which may run past any turn limit; where
+    one can, it must end."""
+    figure, partner = state.by_id(FIGURE_ID), state.by_id(PARTNER_ID)
+    return gets_through(figure, partner) or gets_through(partner, figure)
 
 
 @dataclass
