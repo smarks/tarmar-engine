@@ -129,16 +129,20 @@ class D20ForecastTakesThePenaltiesTest(TestCase):
 class StrikeExpectedDamageTest(TestCase):
     def test_a_strike_in_close_counts_a_natural_20s_extra_damage_roll(self):
         # The engine rolls a strike's damage dice twice on a natural 20, as
-        # it does a swing's; the strike's forecast now counts it as a
-        # swing's does (combat_math.expected_landed_damage).
+        # it does a swing's; the strike's forecast counts it as a swing's
+        # does (combat_math.expected_landed_damage), at the strike's own
+        # chance to hit (tarmar-engine #65).
         state = duel_state()
         state.by_id(1).weapon = DAGGER
         state.by_id(2).prone = True
         forecast = option(state, "t").forecast
         assert forecast is not None
+        assert forecast.target_number is not None and forecast.bonus is not None
         stops = forecast.armour_stops
+        hit_chance = combat.hit_probability(forecast.target_number, forecast.bonus)
+        self.assertEqual(forecast.hit_chance, policy.round_score(hit_chance))
         with_criticals = combat_math.expected_landed_damage(
-            forecast.damage_expression, stops
+            forecast.damage_expression, stops, hit_chance
         )
         self.assertEqual(forecast.expected_damage, policy.round_score(with_criticals))
         self.assertGreater(
@@ -152,12 +156,16 @@ class StrikeExpectedDamageTest(TestCase):
         stops = combat.applied_armour_stops(
             defender.stops, actor.weapon.weapon_class, defender.armour_tier
         )
-        self.assertEqual(
-            combat_math.expected_attack_damage(actor, defender),
-            combat_math.expected_landed_damage(
-                combat_math.blow_damage_expression(actor, actor.weapon), stops
-            ),
-        )
+        for hit_chance in (0.05, 0.5, 0.95):
+            with self.subTest(hit_chance=hit_chance):
+                self.assertEqual(
+                    combat_math.expected_attack_damage(actor, defender, hit_chance),
+                    combat_math.expected_landed_damage(
+                        combat_math.blow_damage_expression(actor, actor.weapon),
+                        stops,
+                        hit_chance,
+                    ),
+                )
 
 
 class ThreatTakesTheEnemysPenaltiesTest(TestCase):
@@ -169,9 +177,10 @@ class ThreatTakesTheEnemysPenaltiesTest(TestCase):
         # The enemy's swing as the engine rolls it.
         swing = option(state, "j", actor_id=2)
         rolled = engine_rolls(state, swing, [[2]], actor_id=2)["attack"]
-        incoming = combat.hit_probability(
-            rolled["target_number"], rolled["modifier"]
-        ) * combat_math.expected_attack_damage(enemy, actor)
+        hit_chance = combat.hit_probability(rolled["target_number"], rolled["modifier"])
+        incoming = hit_chance * combat_math.expected_attack_damage(
+            enemy, actor, hit_chance
+        )
         self.assertIn(
             f"({policy.score_text(incoming)} expected incoming damage / 2",
             defend.rationale,

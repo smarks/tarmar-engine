@@ -31,12 +31,15 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: tarmar-engine #115's MOVE for a figure with no weapon in hand
 #: (f62d06729669133862cf31e38ee86306a47677c74ed896c8c50eb1482181bcf6); then
 #: #115's MOVE that scores nothing coming after its equals, and its MOVE on
-#: a figure's last Fatigue. The last three were measured against the
+#: a figure's last Fatigue
+#: (cbf50c6113a862d4584c1283e8db0965f317c395209f7fe7bf09809973189019); then
+#: tarmar-engine #65's expected damage of a hit, the natural 20 counted for
+#: its whole share of the hits. The last four were measured against the
 #: recording before them with the term held at 0. (The #90 recording itself
 #: hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "cbf50c6113a862d4584c1283e8db0965f317c395209f7fe7bf09809973189019"
+    "b6d7ea38e24cb2c46e83250a9302a723faa74480ce8c8d29022c5392b691b518"
 )
 
 
@@ -77,7 +80,7 @@ class EventStreamRegressionTest(TestCase):
     ):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
-        # before the bonus holds once #88's and #115's scores are in it
+        # before the bonus holds once #88's, #115's and #65's scores are in it
         # (the constant says how that is known), event for event, and ends
         # as it did.
         with without_strength_damage():

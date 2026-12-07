@@ -265,12 +265,56 @@ class ExpectedDamageTest(TestCase):
         plated = make_combatant(2, armour_tier="Heavy", stops=5)
         # Hybrid rule: Heavy Striking vs Heavy armour applies stops // 2 = 2;
         # the hammer's 2d6+2 with STR 12's +1 (tarmar-rules#4) is 2d6+3, so
-        # one roll expects 8, and the 1-in-20 crit path adds (15 - 8) / 20 —
-        # the crit's dice doubled and its +3 counted once (#824; this pinned
-        # 16, then 7.35 before the STR bonus).
+        # one roll expects 8, a critical's two 15 and a severe one's three 22,
+        # the dice multiplied and the +3 counted once (#824). At a hit chance
+        # of a half, 9 of the 10 faces that hit are ordinary and the 20 is
+        # severe half the time: (9 x 8 + (15 + 22) / 2) / 10. (This pinned
+        # 16, then 7.35, then 8.35 while the 20 had one share in twenty of
+        # the hits and no severe critical, tarmar-engine #65.)
         self.assertAlmostEqual(
-            combat_math.expected_attack_damage(smasher, plated),
-            8.0 + 7.0 / 20,
+            combat_math.expected_attack_damage(smasher, plated, 0.5),
+            (9 * 8.0 + (15.0 + 22.0) / 2) / 10,
+        )
+
+    def test_a_hit_carries_the_natural_20s_whole_share(self):
+        """tarmar-engine #65: the expected damage of a hit, times the chance
+        to hit, is the expected damage of the attack as the rules resolve
+        it, face by face of the attack die and the confirm die: at a chance
+        only a natural 20 meets, at an even one and at a high one."""
+        expression, stops = "1d6", 5
+        for target_number in (30, 12, 3):
+            with self.subTest(target_number=target_number):
+                faces = range(1, combat.DIE_FACES + 1)
+                dealt = 0.0
+                for die in faces:
+                    for confirm in faces:
+                        result = combat.resolve_attack(
+                            die, target_number, 1, confirm_roll=confirm, fumble_roll=1
+                        )
+                        if result["hit"]:
+                            dealt += combat_math.expected_damage(
+                                expression,
+                                stops,
+                                repetitions=result["damage_multiplier"],
+                            )
+                hit_chance = combat.hit_probability(target_number, 1)
+                self.assertAlmostEqual(
+                    hit_chance
+                    * combat_math.expected_landed_damage(expression, stops, hit_chance),
+                    dealt / combat.DIE_FACES**2,
+                )
+
+    def test_a_blow_that_lands_only_on_a_20_is_all_critical(self):
+        """The old share gave such a blow one hit in twenty as a critical,
+        and against armour an ordinary hit does not get through that was
+        nearly nothing: 1d6 into 5 stops forecast 0.272 a hit where every
+        hit is a critical's 2.278 or a severe one's 5.523."""
+        only_on_a_twenty = 1 / combat.DIE_FACES
+        critical = combat_math.expected_damage("1d6", 5, repetitions=2)
+        severe = combat_math.expected_damage("1d6", 5, repetitions=3)
+        self.assertAlmostEqual(
+            combat_math.expected_landed_damage("1d6", 5, only_on_a_twenty),
+            (1 - only_on_a_twenty) * critical + only_on_a_twenty * severe,
         )
 
 

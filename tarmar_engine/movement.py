@@ -83,6 +83,11 @@ GAIT_FATIGUE_COSTS: dict[str, int] = {
     gait: charge.cost for gait, charge in GAIT_FATIGUE.items()
 }
 
+#: The options that move at "Walk (slow)" (movement.md: "Cast Spell,
+#: Missile"): the engine steps their figure back from the nearest enemy in
+#: Final Movement, after every other figure's move.
+WALK_SLOW_OPTIONS: frozenset[str] = frozenset({"f", "h"})
+
 #: Options whose move may end at a placed hex, and the gait that bounds it:
 #: the target-derived movers less the CHARGE, plus DROP ("Jog or less").
 PLACED_GAITS: dict[str, str] = {

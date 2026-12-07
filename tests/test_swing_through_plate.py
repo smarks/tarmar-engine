@@ -8,8 +8,12 @@ a jog" on an enemy its CHARGE ATTACK reached and struck. The knife fighter
 chose the same two, and MOVE runs, which costs a Fatigue a turn, so the pair
 stepped apart and ran together until one of them had run its Fatigue out.
 With the policy on both sides the swordsman lost 243 fights in 300, to a
-dagger that forecasts 0.014 a turn through its plate. (The figures here and
-below are v0.9.28's, the STR damage bonus of tarmar-rules#4 in them.)
+dagger that forecasts 0.014 a turn through its plate. (Those figures are
+v0.9.28's, the STR damage bonus of tarmar-rules#4 in them and a natural 20
+given one share in twenty of a blow's hits. With the 20's whole share,
+tarmar-engine #65, the same swing forecasts 0.691 and outranks both flat
+scores by itself, so the tests that need a swing under them take a
+swordsman at DEX 10 against Fine Plate, whose swing forecasts 0.468.)
 
 Each flat score stood for something the board did not hold. MOVE's stands
 for the blow a move sets up, and where the menu's own CHARGE ATTACK makes
@@ -45,6 +49,10 @@ HURT_FATIGUE = 12
 #: fighter in plate quick enough to close with it.
 SWORDSMAN = {**PLATE, "dexterity": 13}
 KNIFE_FIGHTER = {**PLATE, "weapon": DAGGER, "movement_modifier": 1}
+#: A pair whose swordsman's swing forecasts under the half MOVE scored: DEX
+#: 10 against the 6 stops of Fine Plate (0.468, the module docstring).
+WEAK_SWORDSMAN = {**PLATE, "dexterity": 10}
+KNIFE_FIGHTER_IN_FINE_PLATE = {**KNIFE_FIGHTER, "stops": 6}
 #: The words a score scaled by the melee threat carries.
 THREAT_WORDS = "threat scale"
 #: The seeds the issue's matchup is played on, and the turns each may take.
@@ -92,10 +100,14 @@ class MoveLeavesTheBlowToTheChargeTest(TestCase):
         still ends beside: the charge strikes, so the move scores nothing,
         and the hurt swordsman charges on a swing that forecasts less than
         the half MOVE scored."""
-        jog = movement.option_allowance(make_combatant(**SWORDSMAN), CHARGE)
+        jog = movement.option_allowance(make_combatant(**WEAK_SWORDSMAN), CHARGE)
         for distance in (2, jog, jog + 1):
             with self.subTest(distance=distance):
-                state = apart(distance, hurt(SWORDSMAN), hurt(KNIFE_FIGHTER))
+                state = apart(
+                    distance,
+                    hurt(WEAK_SWORDSMAN),
+                    hurt(KNIFE_FIGHTER_IN_FINE_PLATE),
+                )
                 move = option(state, MOVE)
                 charge = option(state, CHARGE)
                 self.assertEqual(move.score, 0.0)
@@ -241,7 +253,8 @@ class TheIssuesMatchupTest(TestCase):
 
     def play(self, seed: int) -> tuple[CombatantState, CombatantState, list[str]]:
         """One seeded fight: the two figures as it ends, and every option
-        the swordsman chose out of hand-to-hand."""
+        the swordsman chose out of hand-to-hand with its sword in hand (one
+        that has dropped it has no swing to make)."""
         state = held_pair(hurt(SWORDSMAN), hurt(KNIFE_FIGHTER))
         swordsman, knife_fighter = state.by_id(1), state.by_id(2)
         roller = SeededStubRoller(seed)
@@ -249,7 +262,11 @@ class TheIssuesMatchupTest(TestCase):
 
         def choose(board: BattleState, actor: CombatantState) -> policy.Decision:
             decision = policy.choose_option(board, actor)
-            if actor.combatant_id == 1 and not movement.in_hand_to_hand(board, actor):
+            if (
+                actor.combatant_id == 1
+                and actor.weapon.item_id
+                and not movement.in_hand_to_hand(board, actor)
+            ):
                 free_choices.append(actions.base_option(decision.chosen.letter))
             return decision
 
@@ -260,9 +277,11 @@ class TheIssuesMatchupTest(TestCase):
         return swordsman, knife_fighter, free_choices
 
     def test_the_swordsman_swings_once_free_and_wins(self):
-        """Before the fix the swordsman won 4 of these 20 fights and, free,
-        chose MOVE 223 times, DISENGAGE 176 times and no swing at all. It
-        now wins 19, and all but a handful of its choices are swings."""
+        """Before the fix, and with the natural 20 at its old share, the
+        swordsman won 4 of these 20 fights and, free, chose MOVE 223 times,
+        DISENGAGE 176 times and no swing at all. It now wins 19, and with
+        its sword in hand every choice it makes out of hand-to-hand is a
+        swing."""
         wins = 0
         choices: list[str] = []
         for seed in FIGHT_SEEDS:
@@ -271,4 +290,5 @@ class TheIssuesMatchupTest(TestCase):
             choices += free_choices
         swings = sum(choice in SWINGS for choice in choices)
         self.assertGreaterEqual(wins, 18)
-        self.assertGreater(swings, 0.9 * len(choices))
+        self.assertTrue(choices)
+        self.assertEqual(swings, len(choices))

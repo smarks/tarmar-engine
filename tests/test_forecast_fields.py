@@ -139,7 +139,9 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         self.assertEqual(forecast.damage_expression, "2d6+1")
         self.assertEqual(
             forecast.expected_damage,
-            policy.round_score(combat_math.expected_attack_damage(actor, defender)),
+            policy.round_score(
+                combat_math.expected_attack_damage(actor, defender, probability)
+            ),
         )
         self.assertEqual(strike.score, forecast.score)
 
@@ -150,7 +152,13 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         state.by_id(2).stops = 4
         strike = first(menu(state), "j")
         forecast = self.assert_d20_forecast_printed(strike)
-        unrounded = combat_math.expected_attack_damage(state.by_id(1), state.by_id(2))
+        actor, defender = state.by_id(1), state.by_id(2)
+        numbers = combat_math.attack_numbers(actor, defender, ranged=False)
+        unrounded = combat_math.expected_attack_damage(
+            actor,
+            defender,
+            combat.hit_probability(numbers.target_number, numbers.bonus),
+        )
         self.assertNotEqual(unrounded, policy.round_score(unrounded))
         self.assertEqual(forecast.expected_damage, policy.round_score(unrounded))
         self.assertEqual(forecast.armour_stops, 4)

@@ -401,35 +401,60 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
     )
 
 
-def expected_landed_damage(expression: str, stops_applied: int) -> float:
-    """Expected post-armour damage of one landed d20 attack, crits included.
+def expected_landed_damage(
+    expression: str, stops_applied: int, hit_chance: float
+) -> float:
+    """Expected post-armour damage of one landed d20 attack, criticals
+    included, exactly as the engine resolves one.
 
-    E[one damage roll] plus the natural-20 path's extra roll (a nat 20 is
-    1-in-20 of all *hits'* faces and rolls the dice
-    :data:`tarmar_rules.CRIT_DAMAGE_ROLLS` times). Severe-critical
-    tripling is left out — the confirm branch is small and the policy only
-    needs a ranking. Every d20 attack the engine resolves takes that path,
-    a weapon's swing or shot and a strike in close alike (tarmar-engine #56).
+    A natural 20 always hits, so it is one face in twenty of the attacks and
+    1 / (20 x P(hit)) of the hits: every hit of an attack that lands only on
+    a 20. On it the dice are rolled :data:`tarmar_rules.CRIT_DAMAGE_ROLLS`
+    times, and a confirm roll made at the attack's own Target Number and
+    bonus, so with the attack's own chance, makes the critical severe and
+    the dice :data:`tarmar_rules.SEVERE_CRIT_DAMAGE_ROLLS` (attack-rolls.md).
+    Every d20 attack the engine resolves takes that path, a weapon's swing
+    or shot and a strike in close alike (tarmar-engine #56).
+
+    The natural 20 was once given one share in twenty of the hits, P(hit)
+    times too little, and its severe critical left out (tarmar-engine #65).
+    Against armour an ordinary hit scarcely gets through, where the 20 is
+    most of what a blow deals, that forecast a quarter or less of the damage
+    the fights measured.
 
     Args:
         expression: The dice one hit rolls, e.g. ``"2d6-1"``.
         stops_applied: The armour stops that come off the hit's damage.
+        hit_chance: The attack's chance to hit
+            (:func:`.resolution.hit_probability`), which a natural 20 keeps
+            above 0.
+
+    Returns:
+        The expected damage of a hit, given that the attack hit.
     """
     single = expected_damage(expression, stops_applied)
-    crit = expected_damage(
+    critical = expected_damage(
         expression, stops_applied, repetitions=combat.CRIT_DAMAGE_ROLLS
     )
-    return single + (crit - single) / combat.DIE_FACES
+    severe = expected_damage(
+        expression, stops_applied, repetitions=combat.SEVERE_CRIT_DAMAGE_ROLLS
+    )
+    natural_twenty = 1 / combat.DIE_FACES
+    on_a_twenty = (1 - hit_chance) * critical + hit_chance * severe
+    ordinary = hit_chance - natural_twenty
+    return (ordinary * single + natural_twenty * on_a_twenty) / hit_chance
 
 
-def expected_attack_damage(attacker: CombatantState, defender: CombatantState) -> float:
+def expected_attack_damage(
+    attacker: CombatantState, defender: CombatantState, hit_chance: float
+) -> float:
     """Expected post-armour damage of one landed swing or shot with the
     attacker's weapon, its STR or finesse bonus included
-    (:func:`blow_damage_expression`), crits too
-    (:func:`expected_landed_damage`)."""
+    (:func:`blow_damage_expression`), criticals too
+    (:func:`expected_landed_damage`, which ``hit_chance`` is for)."""
     stops = combat.applied_armour_stops(
         defender.stops, attacker.weapon.weapon_class, defender.armour_tier
     )
     return expected_landed_damage(
-        blow_damage_expression(attacker, attacker.weapon), stops
+        blow_damage_expression(attacker, attacker.weapon), stops, hit_chance
     )

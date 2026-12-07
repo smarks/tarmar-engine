@@ -162,9 +162,42 @@ The first rule leaves one MOVE alone: with no enemy standing ("No enemies
 remain to close on") the choice is idle and the MOVE keeps its place in the
 tie, so the recorded decisions that end a battle on it are as they were.
 Both battles change in the same
-decisions and the same way with the STR term held at 0, and
-``test_event_stream_regression`` holds every battle run with the term at 0
-to the hash of that recording.
+decisions and the same way with the STR term held at 0.
+
+Re-recorded for tarmar-engine #65, fixed with #89: what a hit is forecast to
+deal counts the natural 20 for its whole share of the hits, one in 20 x
+P(hit) where it was counted as one in twenty, and counts the severe
+critical that 20 becomes when it is confirmed. All 22 battles changed, in
+323 of their 430 decisions, each in what a blow is forecast to deal and
+nowhere else:
+
+* CHARGE ATTACK (162 decisions in 19 battles), ATTACK (92 in 11), MISSILE
+  ATTACK (54 in 11) and ONE LAST SHOT (4 in 2), with their yielded copies:
+  the expected damage of a hit goes up, and the score it is multiplied
+  into, by 6% to 68% (a Broadsword's 2d6+1 less 3 armour stops at P(hit)
+  0.300 is 6.517 where it was 5.350, and scores 1.955 where it scored
+  1.605). P(hit), the target number and the winning faces are as they
+  were.
+* DEFEND (96 decisions in 11 battles) and DISENGAGE (81 in 10): the threat
+  each is scaled by is those same blows aimed at the figure, so the
+  incoming damage printed in its working goes up. In 30 decisions of each
+  the threat is under 2 a turn and the score goes up with it; in the rest
+  the scale is at its cap and the score is what it was.
+
+No other candidate changed, and no choice: in the four battles the AI plays
+(96 of the 323 decisions) it chose the option it chose before, and the
+draws of the other 18 do not read the scores. No other event and no final
+state changed. No recorded decision is made in hand-to-hand with a break
+away on its menu, so nothing #89 changed in that forecast (the partner's
+own roll, the free turns before it is taken back, a weapon taken up, the
+rate a figure that gets further is scored at) shows in these battles.
+
+With the STR term held at 0 the same change is 327 of 431 decisions (CHARGE
+ATTACK in 162, ATTACK in 94, MISSILE ATTACK in 55, ONE LAST SHOT in 4,
+DEFEND in 98 and DISENGAGE in 83, and one HTH ATTACK offered on an archer
+with its back to the wall), again with no choice, no other event and no
+final state changed, and ``test_event_stream_regression`` holds every
+battle run with the term at 0 to the hash of that recording.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 

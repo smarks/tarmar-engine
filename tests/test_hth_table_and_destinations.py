@@ -518,28 +518,31 @@ class HthBreakAwayTest(TestCase):
 
     def test_the_working_is_printed(self):
         # DEX 10: P(4d6 ≤ 10) = 206/1296, printed 0.159. The archer's 40
-        # Fatigue fall to the Broadsword's 1.905 a turn (2d6 and STR 12's +1,
-        # tarmar-rules#4; 1.605 before) after the 6.289 turns rolling
-        # (6.289 + 40 / 1.905 = 27.286), where the bare-handed strike's 0.316,
-        # which takes no STR bonus, takes 126.582. The archer's Small Bow
-        # gains the same +1 (1d6), and its own menu now looses ONE LAST SHOT
-        # (0.288) where it defended. Free, that menu looses at once, where
-        # it ran back at the swordsman until MOVE was priced for a missile
-        # weapon (tarmar-engine #88).
+        # Fatigue fall to the Broadsword's 2.255 a turn (2d6 and STR 12's +1,
+        # tarmar-rules#4) after the 6.289 turns rolling (6.289 + 40 / 2.255 =
+        # 24.027), where the bare-handed strike's 0.466, which takes no STR
+        # bonus, takes 85.837. The archer's Small Bow gains the same +1
+        # (1d6), and its own menu now looses ONE LAST SHOT (0.445) where it
+        # defended. Free, that menu looses at once, where it ran back at the
+        # swordsman until MOVE was priced for a missile weapon
+        # (tarmar-engine #88). Each blow is worth more than it was forecast
+        # (1.905, 0.316, 0.136 and 0.288) since a hit is counted with the
+        # natural 20's whole share of it, one hit in 20 x P(hit), and with
+        # the severe critical that 20 confirms into (tarmar-engine #65).
         state = fighter_and_archer(fighter_dexterity=10)
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(
             decision.chosen.rationale,
             "Break away to the west: 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
-            "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.136 a "
+            "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.270 a "
             "turn in close until then. Once free, Fighter's own menu plays "
-            "CHARGE ATTACK (1.905), then ATTACK (1.905 a turn); Archer plays "
-            "MISSILE ATTACK (0.288), then ONE LAST SHOT (0.288, then 0.000 a "
+            "CHARGE ATTACK (2.255), then ATTACK (2.255 a turn); Archer plays "
+            "MISSILE ATTACK (0.445), then ONE LAST SHOT (0.445, then 0.000 a "
             "turn). So "
-            "Archer (40 Fatigue) falls in 27.286 turns and Fighter (40 Fatigue) "
-            "never falls: 40 damage over 27.286 turns = 1.466 a turn. Striking "
-            "in close deals 40 in 126.582 turns, no more, so the rate stands: "
-            "1.466",
+            "Archer (40 Fatigue) falls in 24.027 turns and Fighter (40 Fatigue) "
+            "never falls: 40 damage over 24.027 turns = 1.665 a turn. Striking "
+            "in close deals 40 in 85.837 turns, no more, so the rate stands: "
+            "1.665",
         )
 
     def test_the_swordsman_with_its_sword_never_strikes_bare_handed(self):
@@ -584,61 +587,66 @@ class HthBreakAwayTest(TestCase):
     def test_a_partner_close_to_falling_is_struck_not_escaped(self):
         """The weaker the partner, the sooner striking in close fells it, and
         the less the turns rolling to get free are worth. The forecast draws
-        the line between an archer with 2 Fatigue and one with 3 (at 3,
-        9.494 turns striking against 7.864 breaking away), and the AI
-        strikes the one and breaks away from the other.
+        the line between an archer with 3 Fatigue and one with 4 (at 4,
+        8.584 turns striking against 8.063 breaking away), and the AI
+        strikes the one and breaks away from the other. The line stood
+        between 2 and 3 while the swordsman's fists were forecast at 0.316 a
+        turn; with the natural 20 counted for its whole share of the hits
+        they are worth 0.466, which the fights always measured, and the
+        Broadsword gains less by it (tarmar-engine #65).
 
         Whole fights on both courses bear out the near side: over 100 seeds
         a DEX 10 swordsman holding to t fells an archer with 2 Fatigue in
-        8.70 turns, and holding to v in 13.17. Past the line they no longer
-        tell the courses apart. Since a freed archer looses rather than run
-        back to the swordsman (tarmar-engine #88), its own menu leaves
-        hand-to-hand whichever the swordsman holds to, and the fights take
-        the same time either way: with 3, 4, 5 and 8 Fatigue, 11.31, 13.93,
-        14.85 and 18.62 turns holding to t against 13.37, 13.86, 14.17 and
-        18.92 holding to v, the swordsman felling the archer in 98 fights in
-        100 or more on each. (Before, the archer stayed in close and holding
-        to v was the faster from 4 Fatigue up.) So at 8 the AI's break away
-        rests on the forecast, and the fights are held to costing it under a
-        turn."""
-        struck, struck_fights = mean_turns_to_fell_the_archer(2, "t")
-        escaped, escaped_fights = mean_turns_to_fell_the_archer(2, "v")
+        7.58 turns and holding to v in 12.04, and one with 3 in 9.85 and
+        13.29. Past the line they do not tell the courses apart: with 4, 5
+        and 8 Fatigue, 12.47, 14.16 and 17.89 turns holding to t against
+        13.11, 14.25 and 18.34 holding to v, the swordsman felling the
+        archer in 98 fights in 100 or more on each. The forecast has
+        breaking away much the faster there (9.837 turns at 8 Fatigue),
+        because it has the freed swordsman land a blow every turn on an
+        archer that in the fights steps back as it looses. So from 4 up the
+        AI's break away rests on a forecast the fights do not bear out, and
+        they are held to its costing under a turn."""
+        struck, struck_fights = mean_turns_to_fell_the_archer(3, "t")
+        escaped, escaped_fights = mean_turns_to_fell_the_archer(3, "v")
         self.assertLess(struck, escaped)
         self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
         struck, struck_fights = mean_turns_to_fell_the_archer(8, "t")
         escaped, escaped_fights = mean_turns_to_fell_the_archer(8, "v")
         self.assertLess(abs(escaped - struck), 1.0)
         self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
-        for fatigue, chosen in ((2, "t"), (8, "v")):
+        for fatigue, chosen in ((3, "t"), (4, "v"), (8, "v")):
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
                 state.by_id(2).fatigue = fatigue
                 decision = policy.choose_option(state, state.by_id(1))
                 self.assertEqual(decision.chosen.letter, chosen)
 
-    def test_the_archer_rolls_free_of_the_swordsman_to_shoot(self):
+    def test_the_archer_strikes_while_the_swordsman_rolls_free(self):
         """Breaking away frees the Broadsword, and the swordsman closes
         again at once, so the forecast credits the archer two shots, the one
         it looses the turn it is free and its one last shot, and next to
-        nothing after: 0.576 against the 17.215 its strikes would deal in
-        the 127 turns the fight in close would last.
+        nothing after: 0.89 against the 23.176 its strikes would deal in
+        the 86 turns the fight in close would last.
 
-        It stayed and struck while its own menu, free, ran back at the
-        swordsman before it took that last shot. That MOVE is priced by the
-        shot the bow has from where it stands (tarmar-engine #88), so the
-        menu now looses the turn it is free, and the bound on a fight in
-        close reads the bow at that shot's 0.288 a turn, over twice the
-        strike's 0.136: a weapon worth rolling for, and it rolls, on the
-        bound alone. Whole fights do not tell the two courses apart: over
-        200 seeds the archer wins 22 as the AI plays it, 22 held to its
-        strike and 18 held to rolling (1, 1 and 0 while it ran back).
+        It rolled all the same, on the bound alone, while its bow's 0.288 a
+        turn was forecast at over twice its strike's 0.136 (tarmar-engine
+        #88). With the natural 20 counted for its whole share of the hits
+        (tarmar-engine #65) its fists through chainmail are worth 0.270 a
+        turn and the bow 0.445, under twice as much: no weapon worth rolling
+        for, and it strikes. The swordsman rolls whatever the archer does,
+        and strikes no blow while it rolls, so the forecast has the pair
+        part in two turns. Whole fights do not tell the archer's two
+        courses apart: over 200 seeds it wins 11 as the AI plays it, 13 held
+        to its strike and 8 held to rolling.
 
-        With a sword slung it closes to change to it, as it did, and
-        rolls."""
+        With a sword slung it closes to change to it, as it did, and rolls:
+        on the forecast now, which credits it the sword it takes up."""
         state = fighter_and_archer()
         archer = state.by_id(2)
+        self.assertEqual(policy.choose_option(state, state.by_id(1)).chosen.letter, "v")
         decision = policy.choose_option(state, archer)
-        self.assertEqual(decision.chosen.letter, "v")
+        self.assertEqual(decision.chosen.letter, "t")
         forecast = break_away_forecast(state, 2)
         self.assertEqual(
             (forecast.first_play.option, forecast.later_play.option),
@@ -647,38 +655,53 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(forecast.shots_kept_up, forecast.first_play.rate)
         self.assertEqual(forecast.later_play.rate, 0.0)
         self.assertEqual(forecast.partner_later_plays[0].option, "ATTACK")
+        self.assertTrue(forecast.partner_rolls)
+        self.assertEqual(forecast.blows_taken_rolling, 0.0)
+        self.assertEqual(forecast.turns_to_get_free, 2.02)
         self.assertGreater(forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS)
-        self.assertTrue(forecast.better_weapon_to_free)
-        self.assertTrue(forecast.stalls_in_close)
-        self.assertIn("0.576 / 126.582 = 0.005", scores_rationale(decision, "v"))
-        self.assertEqual(forecast.score, forecast.stall_score)
-        self.assertEqual(
-            scores(decision)["v"],
-            policy.round_score(scores(decision)["t"] + policy.BREAK_AWAY_STALL_EDGE),
+        self.assertLess(
+            forecast.shots_kept_up,
+            policy.BREAK_AWAY_BETTER_WEAPON_FACTOR * forecast.strike_in_close,
         )
+        self.assertFalse(forecast.better_weapon_to_free)
+        self.assertFalse(forecast.stalls_in_close)
+        self.assertIn("0.89 / 85.837 = 0.010", scores_rationale(decision, "v"))
+        self.assertEqual(forecast.score, forecast.forecast_score)
         archer.spare_weapons = [make_combatant().weapon]
         slung = break_away_forecast(state, 2)
         self.assertEqual(
             (slung.first_play.option, slung.later_play.option),
             ("MOVE", "CHANGE WEAPON"),
         )
+        self.assertEqual(slung.later_play.rate, 1.955)
         self.assertTrue(slung.stalls_in_close)
+        self.assertGreater(slung.forecast_score, slung.stall_score)
         self.assertEqual(policy.choose_option(state, archer).chosen.letter, "v")
 
-    def test_an_archer_is_credited_only_the_shot_its_menu_looses(self):
+    def test_an_archer_is_credited_the_shots_it_looses_stepping_back(self):
         """tarmar-engine #64 review: an archer held by a faster knife fighter
-        was priced at a bow's shot every turn. Free, its own menu looses
-        once, and the knife fighter takes it back into hand-to-hand. One
-        shot for each stretch of rolling is far less than its strike, so it
-        stays.
+        was priced at a bow's shot every turn, and then at one shot for each
+        stretch of rolling, far less than its strike, so it stayed. Whole
+        fights said otherwise (tarmar-engine #89): over 200 seeds the STR 12
+        archer won 97 as the AI played it, striking, and 143 held to
+        breaking away.
 
-        The archer is STR 11, +0 on the shared ladder (tarmar-rules#4), so
-        its Small Bow rolls 1d6-1. Its menu, free, ran back at the knife
-        fighter before it shot, until MOVE was priced by the shot the bow
-        has from where it stands (tarmar-engine #88); whole fights were then
-        lost eight times in nine when it left. Now it looses the turn it is
-        free, as the STR 12 archer below always did, and over 200 seeds it
-        wins 83 fights staying and 79 leaving."""
+        Free, its own menu looses and steps back, each turn, and the knife
+        fighter takes it back into hand-to-hand only on a turn it moves
+        before the archer: 10 initiative rolls in 36, so 3.6 free turns to a
+        stretch where one was counted. The dagger also deals it five times
+        what its fists return, so in close it falls first, with under two
+        thirds of the knife fighter's Fatigue dealt; getting free it stands
+        twice as long and deals more. The forecast counts both now, and the
+        archer breaks away: its rate once free is no less than its strike's,
+        and scaled up by how much further it gets.
+
+        The archer at STR 11, +0 on the shared ladder (tarmar-rules#4),
+        rolls 1d6-1 with its Small Bow and keeps up less than its fists do,
+        0.346 a turn against 0.499. It gets further all the same, so its
+        strike's rate is the one scaled up, and it leaves too. Over 200
+        seeds the STR 12 archer now wins 142 fights (91 held to its strike,
+        141 held to breaking away) and the STR 11 archer 95 (80 and 100)."""
         knife_fighter = {
             "weapon": DAGGER,
             "armour_tier": "Light",
@@ -686,38 +709,54 @@ class HthBreakAwayTest(TestCase):
             "fatigue": 12,
             "movement_modifier": 1,
         }
-        state = held_pair(
-            {"weapon": SMALL_BOW, "dexterity": 13, "strength": 11}, knife_fighter
-        )
-        decision = policy.choose_option(state, state.by_id(1))
-        self.assertEqual(decision.chosen.letter, "t")
-        forecast = break_away_forecast(state)
-        self.assertEqual(forecast.first_play.option, "MISSILE ATTACK")
-        self.assertGreater(forecast.first_play.damage, 0.0)
-        self.assertEqual(
-            (forecast.later_play.option, forecast.later_play.rate),
-            ("ONE LAST SHOT", 0.0),
-        )
-        self.assertTrue(forecast.resumes)
-        self.assertEqual(forecast.free_turns_before_resuming, 1)
-        self.assertEqual(forecast.play_before_resuming, forecast.first_play.damage)
-        self.assertEqual(
-            forecast.steady_dealt,
-            policy.round_score(forecast.first_play.damage / forecast.cycle_turns),
-        )
-        self.assertLess(forecast.steady_dealt, forecast.strike_in_close / 2)
-        # At STR 12 the bow's 1d6 is worth more, and the archer still
-        # strikes.
-        strong = held_pair({"weapon": SMALL_BOW, "dexterity": 13}, knife_fighter)
-        self.assertEqual(
-            policy.choose_option(strong, strong.by_id(1)).chosen.letter, "t"
-        )
+        for strength, kept_up, share, score in (
+            (12, 0.499, 1.541, 0.769),
+            (11, 0.346, 1.367, 0.682),
+        ):
+            with self.subTest(strength=strength):
+                state = held_pair(
+                    {"weapon": SMALL_BOW, "dexterity": 13, "strength": strength},
+                    knife_fighter,
+                )
+                decision = policy.choose_option(state, state.by_id(1))
+                self.assertEqual(decision.chosen.letter, "v")
+                forecast = break_away_forecast(state)
+                self.assertEqual(forecast.first_play.option, "MISSILE ATTACK")
+                self.assertTrue(forecast.first_play.kites)
+                self.assertEqual(
+                    (forecast.later_play.option, forecast.later_play.rate),
+                    ("ONE LAST SHOT", 0.0),
+                )
+                self.assertTrue(forecast.resumes)
+                # The knife fighter moves first on 10 of the 36 pairs of
+                # initiative dice, and catches the archer one turn in 3.6.
+                self.assertEqual(forecast.partner_moves_first_chance, 0.278)
+                self.assertEqual(forecast.free_turns_before_resuming, 3.597)
+                self.assertEqual(
+                    forecast.play_before_resuming,
+                    policy.round_score(
+                        policy.product_of(2.597, forecast.first_play.rate)
+                        + forecast.later_play.damage
+                    ),
+                )
+                self.assertEqual(forecast.steady_dealt, kept_up)
+                self.assertEqual(forecast.strike_in_close, 0.499)
+                # In close it falls first, in 15.601 turns; free, in 30.771.
+                self.assertEqual(forecast.fight_turns_in_close, 15.601)
+                self.assertEqual(forecast.damage_dealt_in_close, 7.785)
+                self.assertEqual(forecast.turns_until_felled, 30.771)
+                self.assertTrue(forecast.gets_further)
+                self.assertEqual(forecast.share, share)
+                self.assertEqual(forecast.scored_rate, 0.499)
+                self.assertEqual(scores(decision), {"t": 0.499, "v": score})
 
-    def test_a_crossbow_gets_one_shot_for_each_stretch_of_rolling(self):
+    def test_a_crossbow_gets_its_shots_until_its_partner_moves_first(self):
         """A loaded crossbow is worth loosing the turn its holder is free,
-        but a faster bare-handed partner takes it back into hand-to-hand, so
-        that is one shot for every stretch of rolling, and the holder
-        strikes instead."""
+        and its holder steps back as it looses. A faster bare-handed partner
+        takes it back into hand-to-hand only on a turn it moves before the
+        crossbowman, 0.722 of them: 1.385 free turns for each stretch of
+        rolling, where the forecast once gave it one. That is still less a
+        turn than its strike, so the holder strikes instead."""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
@@ -729,12 +768,19 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(decision.chosen.letter, "t")
         forecast = break_away_forecast(state)
         self.assertEqual(forecast.first_play.option, "MISSILE ATTACK")
+        self.assertTrue(forecast.first_play.kites)
         self.assertTrue(forecast.resumes)
-        self.assertEqual(forecast.free_turns_before_resuming, 1)
-        self.assertEqual(forecast.play_before_resuming, forecast.first_play.damage)
+        self.assertEqual(
+            forecast.partner_moves_first_chance,
+            policy._moves_before_chance(state.by_id(2), state.by_id(1)),
+        )
+        self.assertEqual(
+            forecast.free_turns_before_resuming,
+            policy.round_score(1 / forecast.partner_moves_first_chance),
+        )
         self.assertEqual(
             forecast.steady_dealt,
-            policy.round_score(forecast.first_play.damage / forecast.cycle_turns),
+            policy.round_score(forecast.play_before_resuming / forecast.cycle_turns),
         )
         self.assertLess(forecast.steady_dealt, forecast.strike_in_close)
 
@@ -757,8 +803,9 @@ class HthBreakAwayTest(TestCase):
         """tarmar-engine #64 review: an unarmoured DEX 10 swordsman held by a
         bare-handed partner. A faster partner has an entry condition ("has a
         lower movement modifier than you") and may strike in close again the
-        moment the swordsman is free, so breaking away buys one swing for
-        every stretch of rolling, and the swordsman strikes. A partner no
+        swordsman is free and it moves before it, so breaking away buys
+        1.583 free turns of swings for every stretch of rolling, a little
+        less a turn than its strike, and the swordsman strikes. A partner no
         faster has none, stays out, and is broken away from."""
         brawler = {
             "weapon": WeaponState(),
@@ -785,23 +832,30 @@ class HthBreakAwayTest(TestCase):
         )
         self.assertIn(
             # The Broadsword's 2d6 with STR 12's +1 (tarmar-rules#4).
-            "Once free, Figure's own menu plays CHARGE ATTACK (1.905), and "
-            "hand-to-hand resumes, Partner striking 1.100: 1 free turn in every "
-            "1 + 6.289 = 7.289, so 0.261 dealt and 1.100 taken a turn",
+            "Once free, Figure's own menu plays CHARGE ATTACK (2.255), then "
+            "CHARGE ATTACK, until Partner takes it back into hand-to-hand, "
+            "which moves before it 0.583 of the time: 1.583 free turns, 3.570 "
+            "dealt and 1.271 taken in them, in every 1.583 + 6.289 = 7.872, so "
+            "0.454 dealt and 1.177 taken a turn",
             resuming.rationale("Break away"),
         )
 
     def test_a_fight_in_close_that_would_drag_on_is_left(self):
         """A DEX 10 swordsman in plate held by a faster bare-handed partner
         whose fists scarcely touch plate. The partner may take it back into
-        hand-to-hand, so the forecast gives the sword one swing for each
-        stretch of rolling, less than the swordsman's strike in close. But
-        that strike takes 127 turns to fell the partner, and an armed figure
+        hand-to-hand, and does on a turn it moves before the swordsman, so
+        the forecast gives the sword 1.722 free turns for each stretch of
+        rolling: 0.485 a turn, a little more than its strike in close. That
+        strike takes 86 turns to fell the partner, and an armed figure
         punching for dozens of turns is the defect tarmar-engine #64 names
         (held to it, the swordsman won 290 fights of 300 and took 91 turns
         over each). Past BREAK_AWAY_STALL_TURNS it breaks away, just above
         its strike, and in whole seeded fights no armed figure strikes
-        bare-handed for as many turns running as the bound."""
+        bare-handed for as many turns running as the bound.
+
+        (The forecast once gave the sword one swing a stretch, 0.261 a
+        turn, under a strike forecast at 0.316 and a fight in close of 127
+        turns: tarmar-engine #65 and #89 moved all three.)"""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
@@ -813,8 +867,15 @@ class HthBreakAwayTest(TestCase):
         forecast = break_away_forecast(state)
         self.assertEqual(forecast.partner_later_plays[0].option, "DEFEND")
         self.assertTrue(forecast.resumes)
-        self.assertLess(forecast.forecast_score, forecast.strike_in_close)
-        self.assertGreater(forecast.fight_turns_in_close, 120)
+        self.assertFalse(forecast.first_play.kites)
+        self.assertEqual(
+            forecast.free_turns_before_resuming,
+            policy.round_score(1 + forecast.partner_moves_first_chance),
+        )
+        self.assertLess(forecast.forecast_score, forecast.stall_score)
+        self.assertGreater(
+            forecast.fight_turns_in_close, 2 * policy.BREAK_AWAY_STALL_TURNS
+        )
         self.assertTrue(forecast.stalls_in_close)
         self.assertEqual(decision.chosen.letter, "v")
         self.assertEqual(
@@ -824,10 +885,10 @@ class HthBreakAwayTest(TestCase):
         # The swing's rate is the Broadsword's 2d6 with STR 12's +1
         # (tarmar-rules#4); the bare-handed strike takes no bonus.
         self.assertIn(
-            "so the rate stands: 0.261. But the fight in close would last "
-            "126.582 turns, past 40, and Figure has a weapon worth twice its "
+            "so the rate stands: 0.485. But the fight in close would last "
+            "85.837 turns, past 40, and Figure has a weapon worth twice its "
             "strike or more a turn, so breaking away is put just above its "
-            "strike: 0.316 + 0.050 = 0.366",
+            "strike: 0.466 + 0.050 = 0.516",
             decision.chosen.rationale,
         )
         longest_run, most_turns = armed_strike_runs(
@@ -837,10 +898,11 @@ class HthBreakAwayTest(TestCase):
         self.assertLess(most_turns, 150)
 
     def test_the_bound_is_the_turns_the_fight_in_close_would_last(self):
-        """The same swordsman strikes for 0.316 a turn: a partner with 12
-        Fatigue falls in 38 turns, inside the bound, and the forecast's own
-        figure stands, so it strikes; one with 13 takes 41, past it, and the
-        swordsman breaks away."""
+        """The same swordsman strikes for 0.466 a turn: a partner with 18
+        Fatigue falls in 39 turns, inside the bound, and the forecast's own
+        figure stands, so it strikes; one with 19 takes 41, past it, and the
+        swordsman breaks away. (12 and 13 Fatigue at the 0.316 a turn its
+        fists were forecast before tarmar-engine #65.)"""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
@@ -848,7 +910,7 @@ class HthBreakAwayTest(TestCase):
             "movement_modifier": 1,
         }
         self.assertEqual(policy.BREAK_AWAY_STALL_TURNS, 40)
-        for fatigue, stalls, chosen in ((12, False, "t"), (13, True, "v")):
+        for fatigue, stalls, chosen in ((18, False, "t"), (19, True, "v")):
             with self.subTest(partner_fatigue=fatigue):
                 state = held_pair(
                     {**PLATE, "dexterity": 10}, {**brawler, "fatigue": fatigue}
@@ -878,7 +940,7 @@ class HthBreakAwayTest(TestCase):
         self.assertNotIn("past 40", forecast.rationale("Break away"))
 
     def test_only_a_weapon_it_would_take_up_is_worth_rolling_for(self):
-        """Two bare-handed figures in plate would punch for thousands of
+        """Two bare-handed figures in plate would punch for hundreds of
         turns, but a figure with nothing to rearm fights no better free and
         does not roll away for nothing. A sword lying in reach of an empty
         hand, or slung behind it, is worth getting free for. A dagger in
@@ -890,9 +952,13 @@ class HthBreakAwayTest(TestCase):
 
         def chosen_by(state):
             forecast = break_away_forecast(state)
-            # Fists through plate take 2353 turns; the dagger's 1d6-1 with
-            # its finesse +1 (tarmar-rules#4) takes 976.
-            self.assertGreater(forecast.fight_turns_in_close, 900)
+            # Fists through plate take 417 turns; the dagger's 1d6-1 with
+            # its finesse +1 (tarmar-rules#4) takes 258. (2353 and 976 while
+            # a natural 20, the only blow of theirs that gets through, had
+            # one share in twenty of their hits: tarmar-engine #65.)
+            self.assertGreater(
+                forecast.fight_turns_in_close, 5 * policy.BREAK_AWAY_STALL_TURNS
+            )
             self.assertTrue(forecast.lives_to_get_free)
             self.assertEqual(forecast.stalls_in_close, forecast.better_weapon_to_free)
             return (
@@ -963,15 +1029,15 @@ class HthBreakAwayTest(TestCase):
         self.assertLess(partings / fights, 2)
 
     def test_a_weapon_is_worth_rolling_for_at_twice_the_strike(self):
-        """The #38 swordsman strikes for 0.316 in close. A weapon whose blow
-        at the archer forecasts 0.625 a turn, short of twice that, is not one the
-        bound sends it rolling for; one that forecasts 0.693 is. (Both
+        """The #38 swordsman strikes for 0.466 in close. A weapon whose blow
+        at the archer forecasts 0.837 a turn, short of twice that, is not one the
+        bound sends it rolling for; one that forecasts 0.940 is. (Both
         forecasts pay on their own account here: this is the bound's test of
         the weapon, not the choice.) The clubs are one lower than the blows
         they roll: the swordsman's STR 12 adds +1 (tarmar-rules#4), so they
         roll 1d8-1 and 2d4-1."""
         self.assertEqual(policy.BREAK_AWAY_BETTER_WEAPON_FACTOR, 2.0)
-        for damage, blow, better in (("1d8-2", 0.625, False), ("2d4-2", 0.693, True)):
+        for damage, blow, better in (("1d8-2", 0.837, False), ("2d4-2", 0.94, True)):
             with self.subTest(damage=damage):
                 club = WeaponState(
                     item_id="club", name="Club", weapon_class="Striking", damage=damage
@@ -985,7 +1051,7 @@ class HthBreakAwayTest(TestCase):
                     blow,
                 )
                 forecast = break_away_forecast(state)
-                self.assertEqual(forecast.strike_in_close, 0.316)
+                self.assertEqual(forecast.strike_in_close, 0.466)
                 self.assertEqual(forecast.better_weapon_to_free, better)
                 self.assertEqual(forecast.stalls_in_close, better)
                 # The blow weighed is next turn's, as the strike is: the
@@ -1015,7 +1081,9 @@ class HthBreakAwayTest(TestCase):
         Even at one shot in three turns a crossbow forecasts many times its
         holder's strike through plate, so it is worth getting free for, and
         the bound sends it rolling; a bow's shot does not, and its holder
-        stays where its forecast says."""
+        stays where its forecast says. The fight in close is forecast at 392
+        turns (over a thousand while a natural 20 had one share in twenty of
+        a blow's hits, tarmar-engine #65)."""
         archer = {**PLATE, "weapon": SMALL_BOW}
         for weapon, better, chosen in (
             (LIGHT_CROSSBOW, True, "v"),
@@ -1024,7 +1092,9 @@ class HthBreakAwayTest(TestCase):
             with self.subTest(weapon=weapon.name):
                 state = held_pair({**PLATE, "weapon": weapon, "dexterity": 10}, archer)
                 forecast = break_away_forecast(state)
-                self.assertGreater(forecast.fight_turns_in_close, 1000)
+                self.assertGreater(
+                    forecast.fight_turns_in_close, 5 * policy.BREAK_AWAY_STALL_TURNS
+                )
                 self.assertLess(forecast.forecast_score, forecast.strike_in_close)
                 self.assertEqual(forecast.better_weapon_to_free, better)
                 self.assertEqual(forecast.stalls_in_close, better)
@@ -1033,12 +1103,14 @@ class HthBreakAwayTest(TestCase):
 
     def test_a_crossbow_is_weighed_at_the_rate_it_keeps_up(self):
         """A crossbowman in plate held by a faster knife fighter in light
-        armour. One shot forecasts 1.605, five of its 0.316 strikes, but it
-        looses every third turn: 0.535 a turn, short of twice the strike.
-        So the bound leaves it to its forecast, which has the knife fighter
-        back on it after each shot, and it strikes. (Sent rolling for the
-        one shot, it won 133 fights of 300 where it had won 184, and took
-        99 turns over them for 79.)"""
+        armour. One shot forecasts 1.955, four of its 0.466 strikes, but it
+        looses every third turn: 0.652 a turn, short of twice the strike,
+        and the forecast has the knife fighter back on it within a turn or
+        two of each escape, 0.287 a turn kept up. So the bound leaves it to
+        its forecast, and it strikes. (Sent rolling for the one shot, it won
+        133 fights of 300 where it had won 184, and took 99 turns over them
+        for 79: measured for tarmar-engine #64, the shot then forecast at
+        1.605 and the strike at 0.316.)"""
         knife_fighter = {
             "weapon": DAGGER,
             "armour_tier": "Light",
@@ -1053,10 +1125,15 @@ class HthBreakAwayTest(TestCase):
             crossbowman, partner, ranged=True, next_turn=True
         )[0].score
         forecast = break_away_forecast(state)
-        self.assertEqual((shot, forecast.strike_in_close), (1.605, 0.316))
+        self.assertEqual((shot, forecast.strike_in_close), (1.955, 0.466))
         self.assertEqual(
             policy._missile_damage(LIGHT_CROSSBOW, crossbowman.dexterity, shot),
-            (1.605, 0.535),
+            (1.955, 0.652),
+        )
+        self.assertEqual(forecast.shots_kept_up, forecast.steady_dealt)
+        self.assertLess(
+            forecast.shots_kept_up,
+            policy.BREAK_AWAY_BETTER_WEAPON_FACTOR * forecast.strike_in_close,
         )
         self.assertGreater(forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS)
         self.assertFalse(forecast.better_weapon_to_free)
@@ -1065,10 +1142,12 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(decision.chosen.letter, "t")
 
     def test_a_figure_that_would_fall_before_it_is_free_is_not_sent_rolling(self):
-        """DEX 4 gets free one roll in 1,296: the archer's fists fell the
-        swordsman long before, so however long the fight in close would
-        last, it strikes. At DEX 5 it lives to get free, and rolls."""
-        for dexterity, lives, chosen in ((4, False, "t"), (5, True, "v")):
+        """DEX 5 gets free on five rolls in 1,296: the archer's fists fell
+        the swordsman long before, so however long the fight in close would
+        last, it strikes. At DEX 6 it lives to get free, and rolls. (The
+        line was between DEX 4 and 5 while the archer's fists forecast half
+        what they deal, tarmar-engine #65.)"""
+        for dexterity, lives, chosen in ((5, False, "t"), (6, True, "v")):
             with self.subTest(dexterity=dexterity):
                 state = fighter_and_archer(fighter_dexterity=dexterity)
                 forecast = break_away_forecast(state)
@@ -1131,9 +1210,10 @@ class HthBreakAwayTest(TestCase):
 
         Its menu now charges from the hex it steps to, hurt or not
         (tarmar-engine #88). The knife fighter's menu offers the strike in
-        close again, so the forecast is one swing for each stretch of
-        rolling, and that is more than fists that do next to nothing
-        through plate: it breaks away on the forecast's own figure."""
+        close again, so the forecast is its swings until the knife fighter
+        moves before it, 1.417 free turns for each stretch of rolling, and
+        that is more than fists that do next to nothing through plate: it
+        breaks away on the forecast's own figure."""
         for fatigue in (12, 40):
             with self.subTest(fatigue=fatigue):
                 state = held_pair(
@@ -1150,9 +1230,17 @@ class HthBreakAwayTest(TestCase):
                 self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
                 self.assertGreater(forecast.first_play.damage, 0.0)
                 self.assertTrue(forecast.resumes)
-                self.assertEqual(forecast.free_turns_before_resuming, 1)
+                caught = forecast.partner_moves_first_chance
                 self.assertEqual(
-                    forecast.play_before_resuming, forecast.first_play.damage
+                    forecast.free_turns_before_resuming,
+                    policy.round_score(1 + caught),
+                )
+                self.assertEqual(
+                    forecast.play_before_resuming,
+                    policy.round_score(
+                        forecast.first_play.damage
+                        + policy.product_of(caught, forecast.later_play.damage)
+                    ),
                 )
                 self.assertTrue(forecast.fells_partner_first)
                 self.assertGreater(forecast.forecast_score, forecast.strike_in_close)
@@ -1165,8 +1253,11 @@ class HthBreakAwayTest(TestCase):
         looses once, and beside the archer again takes its one last shot;
         after that the forecast has neither figure fall. The two shots count
         over the turns they take, for the share they are of what its fists
-        would deal in the hundreds of turns the fight in close lasts, and
-        that is still more than those fists a turn: it breaks away."""
+        would deal in the 135 turns the fight in close lasts: a seventh, and
+        less a turn than those fists. But that fight is past the bound and a
+        crossbow is worth getting free for, so it breaks away, just above
+        its strike. (Its fists forecast a sixth of what they deal, and the
+        two shots more than them, before tarmar-engine #65.)"""
         state = held_pair(
             {**PLATE, "weapon": LIGHT_CROSSBOW, "dexterity": 13, "fatigue": 12},
             {**PLATE, "weapon": SMALL_BOW, "fatigue": 12},
@@ -1190,9 +1281,12 @@ class HthBreakAwayTest(TestCase):
             forecast.fight_turns,
             policy.round_score(forecast.turns_to_get_free + 2),
         )
-        self.assertLess(forecast.share, 0.1)
+        self.assertLess(forecast.share, 0.2)
+        self.assertLess(forecast.forecast_score, forecast.strike_in_close)
+        self.assertTrue(forecast.stalls_in_close)
+        self.assertEqual(forecast.score, forecast.stall_score)
         self.assertIn(
-            "then ONE LAST SHOT (0.523, then 0.000 a turn)",
+            "then ONE LAST SHOT (0.862, then 0.000 a turn)",
             decision.chosen.rationale,
         )
         # A last shot spent in this engagement is its to take again once it
@@ -1215,14 +1309,20 @@ class HthBreakAwayTest(TestCase):
                     self.assertEqual(decision.chosen.letter, "v")
 
     def test_a_fight_won_in_close_is_not_left_for_one_narrowly_won_free(self):
-        """tarmar-engine #64 review: a swordsman in plate with 8 Fatigue left
-        against an unarmoured one with 40. In close the partner's bare hands
-        scarcely touch it; free, its sword fells the partner in under 20
-        turns but the partner's sword fells it in 23, a fight forecast won
-        and lost about as often as not (208 of 300 held to v, 226 held to
+        """tarmar-engine #64 review: a swordsman in plate with 12 Fatigue
+        left against an unarmoured one with 40. In close the partner's bare
+        hands scarcely touch it; free, its sword fells the partner in 14
+        turns but the partner's sword fells it in 16, a fight forecast won
+        and lost about as often as not (175 of 300 held to v, 200 held to
         t). It trades worse blows free and does not win with room, so it
-        stays. With all 40 Fatigue it wins with room, and breaks away."""
-        for fatigue, chosen, with_room in ((8, "t", False), (40, "v", True)):
+        stays. With all 40 Fatigue it wins with room, and breaks away.
+
+        (The pair was pinned at 8 Fatigue, where the forecast had the
+        partner's sword fell the swordsman in 23 turns. With the natural
+        20's whole share, tarmar-engine #65, that sword forecasts 0.864 a
+        turn and at 8 Fatigue the swordsman falls first free; the narrow
+        win is at 12.)"""
+        for fatigue, chosen, with_room in ((12, "t", False), (40, "v", True)):
             with self.subTest(fatigue=fatigue):
                 state = held_pair({**PLATE, "fatigue": fatigue})
                 decision = policy.choose_option(state, state.by_id(1))
@@ -1309,26 +1409,52 @@ class HthBreakAwayTest(TestCase):
     def test_a_doomed_figure_no_worse_off_free_is_scaled_by_its_share(self):
         """Evenly armed, a fresh figure with half its partner's Fatigue falls
         first either way, and trades the same blows free as in close.
-        Breaking away it deals its damage sooner, but less of it, for the
-        turns spent rolling: the rate, times the share of its damage in
-        close."""
+        Breaking away from a partner that strikes it deals its damage
+        sooner, but less of it, for the turns spent rolling: the rate, times
+        the share of its damage in close.
+
+        This partner would rather be out too, so both roll: the pair part in
+        1.789 turns where the figure alone took 2.976, it is struck no blow
+        meanwhile, and it deals all it would have in close."""
         state = in_hand_to_hand(duel_state())
         figure = state.by_id(1)
         for combatant in state.combatants:
             combatant.armour_tier, combatant.stops = "Medium", 3
         figure.max_fatigue = figure.fatigue = 20
         self.assertEqual(policy.action_roll_penalties(figure), (0, 0))
+        struck = policy._forecast_break_away(
+            state,
+            figure,
+            movement.left_behind(state, figure, "v"),
+            None,
+            step=movement.step_away(state, figure, "v"),
+            partners_roll=False,
+        )
+        self.assertFalse(struck.partner_rolls)
+        self.assertFalse(struck.fells_partner_first)
+        self.assertFalse(struck.trades_worse_free)
+        self.assertLess(struck.share, 1)
+        self.assertEqual(
+            struck.forecast_score, policy.product_of(struck.rate, struck.share)
+        )
+        self.assertIn(
+            f"{policy.score_text(struck.rate)} x "
+            f"{policy.score_text(struck.share)} = "
+            f"{policy.score_text(struck.forecast_score)}",
+            struck.rationale("Break away"),
+        )
         decision = policy.choose_option(state, figure)
         self.assertEqual(decision.chosen.letter, "v")
         forecast = break_away_forecast(state)
+        self.assertTrue(forecast.partner_rolls)
+        self.assertLess(forecast.turns_to_get_free, struck.turns_to_get_free)
+        self.assertEqual(forecast.blows_taken_rolling, 0.0)
         self.assertFalse(forecast.fells_partner_first)
-        self.assertFalse(forecast.trades_worse_free)
-        self.assertLess(forecast.damage_dealt, forecast.damage_dealt_in_close)
-        self.assertLess(forecast.score, forecast.rate)
+        self.assertEqual(forecast.share, 1)
+        self.assertEqual(forecast.score, forecast.rate)
         self.assertIn(
-            f"{policy.score_text(forecast.rate)} x "
-            f"{policy.score_text(forecast.share)} = "
-            f"{policy.score_text(forecast.score)}",
+            "Fighter 2 rolls to break away too, P(escape) 0.336, and strikes no "
+            "blow while it does, so the pair part in an expected 1.789 turns",
             scores_rationale(decision, "v"),
         )
 
@@ -1377,11 +1503,12 @@ class HthBreakAwayTest(TestCase):
         self.assertIn("Fighter deals nothing", scores_rationale(decision, "v"))
 
     def test_a_figure_cut_down_on_the_way_out_stays_and_strikes(self):
-        """A DEX 10 swordsman is 6.289 turns getting free, struck 4.339 a
-        turn by a strong partner in close meanwhile: 27.288 in all. With 27
+        """A DEX 10 swordsman is 6.289 turns getting free, struck 4.514 a
+        turn by a strong partner in close meanwhile: 28.389 in all. With 28
         Fatigue it falls before it is free, so the roll is worth nothing and
-        it strikes while it can; with 28 it lives to swing."""
-        for fatigue, falls_first in ((27, True), (28, False)):
+        it strikes while it can; with 29 it lives to swing. (4.339 a turn
+        and a line between 27 and 28 before tarmar-engine #65.)"""
+        for fatigue, falls_first in ((28, True), (29, False)):
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
                 fighter, brawler = state.by_id(1), state.by_id(2)
@@ -1397,10 +1524,10 @@ class HthBreakAwayTest(TestCase):
                 self.assertEqual(forecast.score == 0.0, falls_first)
         decision = policy.choose_option(state, fighter)
         self.assertGreater(scores(decision)["v"], 0.0)
-        fighter.fatigue = 27
+        fighter.fatigue = 28
         decision = policy.choose_option(state, fighter)
         self.assertEqual(decision.chosen.letter, "t")
-        self.assertIn("Fighter (27 Fatigue) falls in", scores_rationale(decision, "v"))
+        self.assertIn("Fighter (28 Fatigue) falls in", scores_rationale(decision, "v"))
         self.assertIn("before it is free = 0.000", scores_rationale(decision, "v"))
 
     def test_a_figure_that_can_never_get_free_scores_nothing(self):
@@ -1502,9 +1629,11 @@ class HthBreakAwayTest(TestCase):
         for figure in state.combatants:
             decision = policy.choose_option(state, figure)
             self.assertEqual(decision.chosen.letter, "v")
-        # Its maul scarcely dents the armour: its menu charges, and beside
-        # the stronger maul defends.
-        state.by_id(1).weapon = maul(6)
+        # Its maul gets through the armour only on a natural 20: its menu
+        # charges, and beside the stronger maul defends. (3d6+6 did as much
+        # before a natural 20 was counted for its whole share of the hits,
+        # tarmar-engine #65; now its menu swings that maul every turn.)
+        state.by_id(1).weapon = maul(2)
         decision = policy.choose_option(state, state.by_id(1))
         forecast = break_away_forecast(state)
         self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
@@ -1546,8 +1675,8 @@ class HthBreakAwayTest(TestCase):
         second.hth_with.append(1)
         forecast = break_away_forecast(state)
         self.assertEqual(forecast.partners, ("Archer", "Second"))
-        self.assertEqual(forecast.partner_blows_in_close, (0.136, 0.136))
-        self.assertEqual(forecast.blows_taken_in_close, 0.272)
+        self.assertEqual(forecast.partner_blows_in_close, (0.27, 0.27))
+        self.assertEqual(forecast.blows_taken_in_close, 0.54)
         # The archer's Small Bow adds STR 12's +1 (tarmar-rules#4), and its
         # one last shot now beats defending.
         self.assertEqual(
@@ -1664,23 +1793,25 @@ class DrawDaggerInHandToHandTest(TestCase):
 
     def test_an_empty_hand_draws_its_dagger_and_shows_the_working(self):
         # Two bare-handed figures in close; one carries a dagger. P(3d6 ≤ 12)
-        # = 160/216; drawn in 1 + 0.259 / 0.741 = 1.350 turns, then 2.572 a
-        # turn (the dagger's 1d6-1 with its finesse +1, tarmar-rules#4; 1.872
-        # before) against 1.100 bare-handed: the partner falls in 1.350 + 40 /
-        # 2.572 = 16.902 turns, against 36.364 striking bare-handed.
+        # = 160/216; drawn in 1 + 0.259 / 0.741 = 1.350 turns, then 2.747 a
+        # turn (the dagger's 1d6-1 with its finesse +1, tarmar-rules#4)
+        # against 1.271 bare-handed: the partner falls in 1.350 + 40 / 2.747
+        # = 15.911 turns, against 31.471 striking bare-handed. (2.572 and
+        # 1.100 a turn before a natural 20 was counted for its whole share
+        # of the hits, tarmar-engine #65.)
         state = held_pair({**self.BARE, "spare_weapons": [DAGGER]}, self.BARE)
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(decision.chosen.letter, "u")
-        self.assertEqual(scores(decision), {"t": 1.1, "u": 2.367, "v": 0.0})
+        self.assertEqual(scores(decision), {"t": 1.271, "u": 2.514, "v": 0.0})
         self.assertEqual(
             decision.chosen.rationale,
             "Draw the Dagger: 3d6 ≤ DEX 12 — P(draw) 0.741, drawn in an expected "
-            "1 + (1 - 0.741) / 0.741 = 1.350 turns, struck 1.100 a turn in close "
-            "until then. Then the Dagger strikes Partner for 2.572 a turn, where "
-            "bare hands strike for 1.100. So Partner (40 Fatigue) falls in 16.902 "
-            "turns and Figure (40 Fatigue) falls in 36.364 turns: 40 damage over "
-            "16.902 turns = 2.367 a turn. Striking bare-handed deals 40 in 36.364 "
-            "turns, no more, so the rate stands: 2.367",
+            "1 + (1 - 0.741) / 0.741 = 1.350 turns, struck 1.271 a turn in close "
+            "until then. Then the Dagger strikes Partner for 2.747 a turn, where "
+            "bare hands strike for 1.271. So Partner (40 Fatigue) falls in 15.911 "
+            "turns and Figure (40 Fatigue) falls in 31.471 turns: 40 damage over "
+            "15.911 turns = 2.514 a turn. Striking bare-handed deals 40 in 31.471 "
+            "turns, no more, so the rate stands: 2.514",
         )
 
     def test_the_roll_takes_the_band_and_an_owed_off_balance(self):
