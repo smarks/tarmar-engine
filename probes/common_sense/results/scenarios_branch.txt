@@ -111,7 +111,7 @@
   at 150: W3 L69 D0 U28 | ended on a run 0/72 (0%) | losers' Fatigue spent running 0% | mean turns 104.7
   at 1000: W6 L94 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 117.8
   at 1000: every fight ended
-  figure chose: MISSILE ATTACK (f) 69%, DEFEND (k) 21%, DISENGAGE (n) 3%, CHARGE ATTACK (b) 2%, MOVE (a) 2%
+  figure chose: MISSILE ATTACK (f) 69%, DEFEND (k) 21%, DISENGAGE (n) 3%, CHARGE ATTACK (b) 2%, DODGE (c) 2%
   figure first: MISSILE ATTACK (f) 100%
   partner chose: DODGE (c) 65%, ATTACK (j) 17%, CHARGE ATTACK (b) 13%, HTH ATTACK (t) 3%, DISENGAGE (n) 1%
   partner first: DODGE (c) 100%
@@ -156,7 +156,7 @@
   at 150: W3 L77 D0 U20 | ended on a run 0/80 (0%) | losers' Fatigue spent running 0% | mean turns 99.2
   at 1000: W4 L96 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 106.0
   at 1000: every fight ended
-  figure chose: MISSILE ATTACK (f) 67%, DEFEND (k) 22%, DISENGAGE (n) 3%, HTH ATTACK (t) 2%, CHARGE ATTACK (b) 2%
+  figure chose: MISSILE ATTACK (f) 67%, DEFEND (k) 22%, DISENGAGE (n) 3%, HTH ATTACK (t) 2%, DODGE (c) 2%
   figure first: MISSILE ATTACK (f) 100%
   partner chose: DODGE (c) 63%, ATTACK (j) 18%, CHARGE ATTACK (b) 14%, HTH ATTACK (t) 4%, DISENGAGE (n) 1%
   partner first: DODGE (c) 100%
@@ -165,7 +165,7 @@
   at 150: W4 L71 D0 U25 | ended on a run 0/75 (0%) | losers' Fatigue spent running 0% | mean turns 100.9
   at 1000: W6 L94 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 114.9
   at 1000: every fight ended
-  figure chose: MISSILE ATTACK (f) 70%, DEFEND (k) 20%, HTH ATTACK (t) 2%, DISENGAGE (n) 2%, CHARGE ATTACK (b) 2%
+  figure chose: MISSILE ATTACK (f) 70%, DEFEND (k) 20%, HTH ATTACK (t) 2%, DISENGAGE (n) 2%, DODGE (c) 2%
   figure first: MISSILE ATTACK (f) 100%
   partner chose: DODGE (c) 66%, ATTACK (j) 16%, CHARGE ATTACK (b) 13%, HTH ATTACK (t) 3%, DEFEND (k) 1%
   partner first: DODGE (c) 100%
@@ -198,8 +198,8 @@
   partner first: DODGE (c) 100%
 23. [absurd] unarmoured crossbow v plate sword, begun 4 hexes apart
   expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
-  at 150: W19 L80 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 56.4
-  at 1000: W20 L80 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 56.5
+  at 150: W20 L79 D0 U1 | ended on a run 0/99 (0%) | losers' Fatigue spent running 0% | mean turns 56.3
+  at 1000: W21 L79 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 56.4
   at 1000: every fight ended
   figure chose: DEFEND (k) 41%, MISSILE ATTACK (f) 23%, DODGE (c) 22%, ONE LAST SHOT (l) 7%, DISENGAGE (n) 4%
   figure first: MISSILE ATTACK (f) 100%
@@ -207,12 +207,12 @@
   partner first: DODGE (c) 100%
 24. [absurd] unarmoured crossbow v plate sword, begun 8 hexes apart
   expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
-  at 150: W20 L78 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 62.7
-  at 1000: W22 L78 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 63.3
+  at 150: W19 L79 D0 U2 | ended on a run 0/98 (0%) | losers' Fatigue spent running 0% | mean turns 62.2
+  at 1000: W21 L79 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 62.8
   at 1000: every fight ended
-  figure chose: DEFEND (k) 35%, MISSILE ATTACK (f) 25%, DODGE (c) 23%, ONE LAST SHOT (l) 6%, DISENGAGE (n) 4%
+  figure chose: DEFEND (k) 35%, MISSILE ATTACK (f) 25%, DODGE (c) 24%, ONE LAST SHOT (l) 6%, DISENGAGE (n) 4%
   figure first: MISSILE ATTACK (f) 100%
-  partner chose: CHARGE ATTACK (b) 44%, ATTACK (j) 38%, DODGE (c) 11%, HTH ATTACK (t) 4%, DISENGAGE (n) 1%
+  partner chose: CHARGE ATTACK (b) 45%, ATTACK (j) 38%, DODGE (c) 11%, HTH ATTACK (t) 4%, DISENGAGE (n) 1%
   partner first: DODGE (c) 100%
 25. [absurd] unarmoured crossbow v plate sword, begun 12 hexes apart
   expect: Free and in range, it shoots, or waits on its reload; it does not run at the swordsman. Its bolts get through plate, so it may well win before the sword closes. Nobody runs themselves unconscious.
@@ -318,9 +318,9 @@
   at 150: W65 L35 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 12.9
   at 1000: W65 L35 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 12.9
   at 1000: every fight ended
-  figure chose: ATTACK (j) 92%, CHARGE ATTACK (b) 5%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%, MOVE (a) 1%
+  figure chose: ATTACK (j) 92%, CHARGE ATTACK (b) 5%, PICK UP WEAPON (q) 2%, DISENGAGE (n) 1%, DODGE (c) 1%
   figure first: ATTACK (j) 68%, CHARGE ATTACK (b) 32%
-  partner chose: ATTACK (j) 89%, CHARGE ATTACK (b) 9%, PICK UP WEAPON (q) 1%, DISENGAGE (n) 1%, MOVE (a) 0%
+  partner chose: ATTACK (j) 89%, CHARGE ATTACK (b) 9%, PICK UP WEAPON (q) 1%, DISENGAGE (n) 1%, DODGE (c) 0%
   partner first: CHARGE ATTACK (b) 68%, ATTACK (j) 32%
 37. [dealt] duelist v archer who can run, begun 8 hexes apart
   expect: The archer shoots as the duelist closes, and does not run at it; the duelist wins most once it is beside the archer.
@@ -354,7 +354,7 @@
   at 150: W0 L100 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 16.4
   at 1000: W0 L100 D0 U0 | ended on a run 0/100 (0%) | losers' Fatigue spent running 0% | mean turns 16.4
   at 1000: every fight ended
-  figure chose: DEFEND (k) 46%, MISSILE ATTACK (f) 36%, DISENGAGE (n) 17%, HTH ATTACK (t) 1%, PICK UP WEAPON (q) 0%
+  figure chose: DEFEND (k) 46%, MISSILE ATTACK (f) 36%, DISENGAGE (n) 17%, HTH ATTACK (t) 1%, DODGE (c) 0%
   figure first: MISSILE ATTACK (f) 74%, DEFEND (k) 26%
   partner chose: CHARGE ATTACK (b) 54%, ATTACK (j) 42%, HTH ATTACK (t) 2%, PICK UP WEAPON (q) 1%, DODGE (c) 0%
   partner first: CHARGE ATTACK (b) 100%

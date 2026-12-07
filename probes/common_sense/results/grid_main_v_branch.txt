@@ -2,11 +2,11 @@
 all rows: 384 rows
   at 150 turns
     baseline:  W9019 L10895 D0 U3126 | ended on a run 1947/19914 (10%) | losers' Fatigue spent running 9% | mean turns 48.7
-    candidate: W8966 L10748 D0 U3326 | ended on a run 0/19714 (0%) | losers' Fatigue spent running 0% | mean turns 55.7
+    candidate: W8964 L10750 D0 U3326 | ended on a run 0/19714 (0%) | losers' Fatigue spent running 0% | mean turns 55.7
     rows more unfinished 77, fewer 70; rows whose W or L moved by more than 2: 158
   at 1000 turns
     baseline:  W10507 L11930 D0 U603 | ended on a run 1962/22437 (9%) | losers' Fatigue spent running 8% | mean turns 88.9
-    candidate: W10994 L11950 D0 U96 | ended on a run 0/22944 (0%) | losers' Fatigue spent running 0% | mean turns 80.0
+    candidate: W10992 L11952 D0 U96 | ended on a run 0/22944 (0%) | losers' Fatigue spent running 0% | mean turns 80.0
     rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 167
   baseline:  unfinished at 1000: 603 where a blow can get through armour, 0 where neither figure's can
   candidate: unfinished at 1000: 96 where a blow can get through armour, 0 where neither figure's can
@@ -24,11 +24,11 @@ no plate on either figure: 96 rows
 plate on either figure (the absurd boards): 288 rows
   at 150 turns
     baseline:  W7190 L6964 D0 U3126 | ended on a run 1604/14154 (11%) | losers' Fatigue spent running 11% | mean turns 59.6
-    candidate: W6913 L7041 D0 U3326 | ended on a run 0/13954 (0%) | losers' Fatigue spent running 0% | mean turns 68.4
+    candidate: W6911 L7043 D0 U3326 | ended on a run 0/13954 (0%) | losers' Fatigue spent running 0% | mean turns 68.4
     rows more unfinished 77, fewer 70; rows whose W or L moved by more than 2: 134
   at 1000 turns
     baseline:  W8678 L7999 D0 U603 | ended on a run 1619/16677 (10%) | losers' Fatigue spent running 9% | mean turns 113.2
-    candidate: W8941 L8243 D0 U96 | ended on a run 0/17184 (0%) | losers' Fatigue spent running 0% | mean turns 100.8
+    candidate: W8939 L8245 D0 U96 | ended on a run 0/17184 (0%) | losers' Fatigue spent running 0% | mean turns 100.8
     rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 143
 
 plate on both: 96 rows
@@ -44,11 +44,11 @@ plate on both: 96 rows
 the Figure an archer: 256 rows
   at 150 turns
     baseline:  W5643 L7415 D0 U2302 | ended on a run 1714/13058 (13%) | losers' Fatigue spent running 13% | mean turns 49.7
-    candidate: W5471 L7338 D0 U2551 | ended on a run 0/12809 (0%) | losers' Fatigue spent running 0% | mean turns 60.2
+    candidate: W5469 L7340 D0 U2551 | ended on a run 0/12809 (0%) | losers' Fatigue spent running 0% | mean turns 60.2
     rows more unfinished 65, fewer 44; rows whose W or L moved by more than 2: 133
   at 1000 turns
     baseline:  W6734 L8102 D0 U524 | ended on a run 1717/14836 (12%) | losers' Fatigue spent running 11% | mean turns 99.0
-    candidate: W7031 L8234 D0 U95 | ended on a run 0/15265 (0%) | losers' Fatigue spent running 0% | mean turns 90.3
+    candidate: W7029 L8236 D0 U95 | ended on a run 0/15265 (0%) | losers' Fatigue spent running 0% | mean turns 90.3
     rows more unfinished 0, fewer 68; rows whose W or L moved by more than 2: 136
 
 the Figure a swordsman: 128 rows
@@ -71,7 +71,7 @@ all rows, by weapon pairing: baseline | candidate
   bow      v bow    W 638 L1048 U@150 695 on a run  16% turns 237.4 | W 774 L1051 U@150 718 on a run   0% turns 210.0
   bow      v bare   W 965 L 808 U@150 337 on a run  19% turns 131.4 | W 966 L 954 U@150 312 on a run   0% turns  86.7
   crossbow v sword  W 690 L1225 U@150  78 on a run   3% turns  42.5 | W 601 L1319 U@150 113 on a run   0% turns  48.7
-  crossbow v dagger W 969 L 948 U@150 130 on a run  11% turns  45.3 | W 950 L 970 U@150 268 on a run   0% turns  71.1
+  crossbow v dagger W 969 L 948 U@150 130 on a run  11% turns  45.3 | W 948 L 972 U@150 268 on a run   0% turns  71.1
   crossbow v bow    W1082 L 781 U@150 292 on a run  12% turns  92.2 | W1349 L 571 U@150 286 on a run   0% turns  78.1
   crossbow v bare   W1087 L 817 U@150 148 on a run  12% turns  57.0 | W1304 L 616 U@150 279 on a run   0% turns  77.5
 
