@@ -118,15 +118,15 @@ A difference of more than 2 standard errors, seed by seed, is marked **.
 [absurd] scenario 9: plate crossbow v plate dagger, begun 6 hexes apart
     main (4c9bfb1)          W193 L  7 U  0,  143.7 turns,  712 at most
     the #115 tip (0c0b58c)  W182 L 18 U  0,  220.7 turns,  681 at most
-    this branch             W188 L 12 U  0,  216.7 turns,  697 at most
+    this branch             W188 L 12 U  0,  216.3 turns,  697 at most
     this branch against main (4c9bfb1): -0.025 (se 0.018)
     this branch against the #115 tip (0c0b58c): +0.030 (se 0.019)
 [absurd] scenario 10: plate crossbow v plate dagger, begun in close
     main (4c9bfb1)          W190 L  6 U  4,  182.2 turns, 1000 at most
     the #115 tip (0c0b58c)  W177 L 23 U  0,  245.9 turns,  543 at most
-    this branch             W181 L 19 U  0,  244.8 turns,  582 at most
-    this branch against main (4c9bfb1): -0.055 (se 0.022) **
-    this branch against the #115 tip (0c0b58c): +0.020 (se 0.025)
+    this branch             W179 L 21 U  0,  246.5 turns,  582 at most
+    this branch against main (4c9bfb1): -0.065 (se 0.023) **
+    this branch against the #115 tip (0c0b58c): +0.010 (se 0.026)
 [absurd] scenario 11: plate archer held in close by bare-handed plate (#89's board)
     main (4c9bfb1)          W 84 L 31 U 85,  651.1 turns, 1000 at most
     the #115 tip (0c0b58c)  W135 L 65 U  0,  405.0 turns,  868 at most
@@ -136,6 +136,6 @@ A difference of more than 2 standard errors, seed by seed, is marked **.
 [absurd] scenario 12: plate archer with a sword at its belt, held in close by plate dagger
     main (4c9bfb1)          W176 L 13 U 11,  236.8 turns, 1000 at most
     the #115 tip (0c0b58c)  W165 L 35 U  0,  247.0 turns,  766 at most
-    this branch             W113 L 87 U  0,  314.3 turns,  801 at most
-    this branch against main (4c9bfb1): -0.343 (se 0.041) **
-    this branch against the #115 tip (0c0b58c): -0.260 (se 0.040) **
+    this branch             W111 L 89 U  0,  324.3 turns,  801 at most
+    this branch against main (4c9bfb1): -0.352 (se 0.040) **
+    this branch against the #115 tip (0c0b58c): -0.270 (se 0.041) **

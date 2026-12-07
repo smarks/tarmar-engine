@@ -1,0 +1,93 @@
+The seated grid (probes/common_sense/grid.py, 384 rows of 60 seeds, to 1000 turns)
+before DODGE was priced by the shots it guards against (dcdf261, the baseline)
+and after (097271e, the candidate).
+
+all rows: 384 rows
+  at 150 turns
+    baseline:  W9082 L10811 D0 U3147 | ended on a run 0/19893 (0%) | losers' Fatigue spent running 0% | mean turns 55.3
+    candidate: W9341 L10956 D0 U2743 | ended on a run 0/20297 (0%) | losers' Fatigue spent running 0% | mean turns 53.3
+    rows more unfinished 5, fewer 32; rows whose W or L moved by more than 2: 29
+  at 1000 turns
+    baseline:  W10960 L12077 D0 U3 | ended on a run 0/23037 (0%) | losers' Fatigue spent running 0% | mean turns 74.6
+    candidate: W10963 L12077 D0 U0 | ended on a run 0/23040 (0%) | losers' Fatigue spent running 0% | mean turns 68.3
+    rows more unfinished 0, fewer 2; rows whose W or L moved by more than 2: 17
+  baseline:  unfinished at 1000: 3 where a blow can get through armour, 0 where neither figure's can
+  candidate: unfinished at 1000: 0 where a blow can get through armour, 0 where neither figure's can
+
+no plate on either figure: 96 rows
+  at 150 turns
+    baseline:  W2103 L3657 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 18.2
+    candidate: W2103 L3657 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 18.2
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 0
+  at 1000 turns
+    baseline:  W2103 L3657 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 18.2
+    candidate: W2103 L3657 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 18.2
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 0
+
+plate on either figure (the absurd boards): 288 rows
+  at 150 turns
+    baseline:  W6979 L7154 D0 U3147 | ended on a run 0/14133 (0%) | losers' Fatigue spent running 0% | mean turns 67.7
+    candidate: W7238 L7299 D0 U2743 | ended on a run 0/14537 (0%) | losers' Fatigue spent running 0% | mean turns 65.0
+    rows more unfinished 5, fewer 32; rows whose W or L moved by more than 2: 29
+  at 1000 turns
+    baseline:  W8857 L8420 D0 U3 | ended on a run 0/17277 (0%) | losers' Fatigue spent running 0% | mean turns 93.4
+    candidate: W8860 L8420 D0 U0 | ended on a run 0/17280 (0%) | losers' Fatigue spent running 0% | mean turns 85.0
+    rows more unfinished 0, fewer 2; rows whose W or L moved by more than 2: 17
+
+plate on both: 96 rows
+  at 150 turns
+    baseline:  W1904 L1432 D0 U2424 | ended on a run 0/3336 (0%) | losers' Fatigue spent running 0% | mean turns 105.7
+    candidate: W2010 L1549 D0 U2201 | ended on a run 0/3559 (0%) | losers' Fatigue spent running 0% | mean turns 102.8
+    rows more unfinished 5, fewer 17; rows whose W or L moved by more than 2: 16
+  at 1000 turns
+    baseline:  W3252 L2505 D0 U3 | ended on a run 0/5757 (0%) | losers' Fatigue spent running 0% | mean turns 174.2
+    candidate: W3254 L2506 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 157.4
+    rows more unfinished 0, fewer 2; rows whose W or L moved by more than 2: 12
+
+the Figure an archer: 256 rows
+  at 150 turns
+    baseline:  W5542 L7411 D0 U2407 | ended on a run 0/12953 (0%) | losers' Fatigue spent running 0% | mean turns 60.4
+    candidate: W5801 L7556 D0 U2003 | ended on a run 0/13357 (0%) | losers' Fatigue spent running 0% | mean turns 57.3
+    rows more unfinished 5, fewer 32; rows whose W or L moved by more than 2: 29
+  at 1000 turns
+    baseline:  W7020 L8337 D0 U3 | ended on a run 0/15357 (0%) | losers' Fatigue spent running 0% | mean turns 82.8
+    candidate: W7023 L8337 D0 U0 | ended on a run 0/15360 (0%) | losers' Fatigue spent running 0% | mean turns 73.4
+    rows more unfinished 0, fewer 2; rows whose W or L moved by more than 2: 17
+
+the Figure a swordsman: 128 rows
+  at 150 turns
+    baseline:  W3540 L3400 D0 U740 | ended on a run 0/6940 (0%) | losers' Fatigue spent running 0% | mean turns 45.1
+    candidate: W3540 L3400 D0 U740 | ended on a run 0/6940 (0%) | losers' Fatigue spent running 0% | mean turns 45.1
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 0
+  at 1000 turns
+    baseline:  W3940 L3740 D0 U0 | ended on a run 0/7680 (0%) | losers' Fatigue spent running 0% | mean turns 58.0
+    candidate: W3940 L3740 D0 U0 | ended on a run 0/7680 (0%) | losers' Fatigue spent running 0% | mean turns 58.0
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 0
+
+all rows, by weapon pairing: baseline | candidate
+  sword    v sword  W 881 L1039 U@150  54 on a run   0% turns  30.2 | W 881 L1039 U@150  54 on a run   0% turns  30.2
+  sword    v dagger W 753 L1167 U@150 238 on a run   0% turns  65.2 | W 753 L1167 U@150 238 on a run   0% turns  65.2
+  sword    v bow    W1390 L 530 U@150 208 on a run   0% turns  63.2 | W1390 L 530 U@150 208 on a run   0% turns  63.2
+  sword    v bare   W 916 L1004 U@150 240 on a run   0% turns  73.4 | W 916 L1004 U@150 240 on a run   0% turns  73.4
+  bow      v sword  W 340 L1580 U@150 155 on a run   0% turns  56.6 | W 340 L1580 U@150 155 on a run   0% turns  56.6
+  bow      v dagger W 778 L1142 U@150 377 on a run   0% turns  94.2 | W 773 L1147 U@150 331 on a run   0% turns  86.1
+  bow      v bow    W 814 L1103 U@150 670 on a run   0% turns 152.6 | W 832 L1088 U@150 356 on a run   0% turns  92.0
+  bow      v bare   W1035 L 885 U@150 343 on a run   0% turns  95.0 | W1035 L 885 U@150 343 on a run   0% turns  95.0
+  crossbow v sword  W 513 L1407 U@150 114 on a run   0% turns  48.4 | W 513 L1407 U@150 114 on a run   0% turns  48.4
+  crossbow v dagger W 942 L 978 U@150 222 on a run   0% turns  67.9 | W 954 L 966 U@150 209 on a run   0% turns  65.1
+  crossbow v bow    W1295 L 625 U@150 243 on a run   0% turns  70.5 | W1273 L 647 U@150 212 on a run   0% turns  66.6
+  crossbow v bare   W1303 L 617 U@150 283 on a run   0% turns  77.6 | W1303 L 617 U@150 283 on a run   0% turns  77.6
+
+plate on both, by weapon pairing: baseline | candidate
+  sword    v sword  W 256 L 224 U@150  54 on a run   0% turns  75.8 | W 256 L 224 U@150  54 on a run   0% turns  75.8
+  sword    v dagger W 239 L 241 U@150 193 on a run   0% turns 167.7 | W 239 L 241 U@150 193 on a run   0% turns 167.7
+  sword    v bow    W 371 L 109 U@150 139 on a run   0% turns 130.4 | W 371 L 109 U@150 139 on a run   0% turns 130.4
+  sword    v bare   W 278 L 202 U@150 193 on a run   0% turns 175.1 | W 278 L 202 U@150 193 on a run   0% turns 175.1
+  bow      v sword  W 105 L 375 U@150 131 on a run   0% turns 119.5 | W 105 L 375 U@150 131 on a run   0% turns 119.5
+  bow      v dagger W 254 L 226 U@150 295 on a run   0% turns 229.3 | W 250 L 230 U@150 296 on a run   0% turns 223.2
+  bow      v bow    W 239 L 238 U@150 420 on a run   0% turns 373.1 | W 255 L 225 U@150 240 on a run   0% turns 203.9
+  bow      v bare   W 292 L 188 U@150 288 on a run   0% turns 224.1 | W 292 L 188 U@150 288 on a run   0% turns 224.1
+  crossbow v sword  W 177 L 303 U@150 107 on a run   0% turns 110.5 | W 177 L 303 U@150 107 on a run   0% turns 110.5
+  crossbow v dagger W 303 L 177 U@150 192 on a run   0% turns 162.8 | W 315 L 165 U@150 179 on a run   0% turns 151.8
+  crossbow v bow    W 391 L  89 U@150 147 on a run   0% turns 134.6 | W 369 L 111 U@150 116 on a run   0% turns 119.0
+  crossbow v bare   W 347 L 133 U@150 265 on a run   0% turns 187.1 | W 347 L 133 U@150 265 on a run   0% turns 187.1

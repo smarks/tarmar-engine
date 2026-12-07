@@ -77,14 +77,14 @@ Won is the subject's fights won of 200: as the AI plays, held to striking, held 
 [absurd] scenario 2: the same, both hurt (the board #88 was filed on) | Partner
         0.122   0.096    0.000   0.029    25.64   26.34    0.000   0.043    0.691   0.379      t        56  57   6
 [absurd] scenario 10: plate crossbow v plate dagger, begun in close | Figure
-        0.089   0.089    0.138   0.100    37.04   36.14    0.037   0.126    0.130   0.072      t       181 182 129
+        0.089   0.089    0.138   0.100    37.04   36.14    0.037   0.124    0.130   0.071      t       179 180 126
 [absurd] scenario 10: plate crossbow v plate dagger, begun in close | Partner
-        0.138   0.100    0.089   0.089    37.04   16.30    0.004   0.025    0.119   0.170      t        19  19   0
+        0.138   0.101    0.089   0.089    37.04   16.30    0.004   0.025    0.119   0.171      t        21  21   0
 [absurd] scenario 11: plate archer held in close by bare-handed plate (#89's board) | Figure
         0.089   0.081    0.089   0.084    37.04   37.96    0.007   0.023    0.084   0.071      t       135 135  10
 [absurd] scenario 11: plate archer held in close by bare-handed plate (#89's board) | Partner
         0.089   0.084    0.089   0.081    37.04   16.30    0.002   0.004    0.089   0.090      t        65  65   0
 [absurd] scenario 12: plate archer with a sword at its belt, held in close by plate dagger | Figure
-        0.089   0.084    0.138   0.091    37.04   30.32    0.004   0.098    0.130   0.088      v       113 106 103
+        0.089   0.084    0.138   0.090    37.04   30.32    0.004   0.095    0.133   0.086      v       111 107 105
 [absurd] scenario 12: plate archer with a sword at its belt, held in close by plate dagger | Partner
-        0.138   0.098    0.000   0.018    18.87   17.52    0.004   0.013    0.086   0.077      t        87  95   2
+        0.138   0.098    0.000   0.016    18.87   17.52    0.005   0.013    0.087   0.083      t        89  96   2
