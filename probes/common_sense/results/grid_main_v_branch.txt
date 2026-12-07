@@ -2,34 +2,34 @@
 all rows: 384 rows
   at 150 turns
     baseline:  W9019 L10895 D0 U3126 | ended on a run 1947/19914 (10%) | losers' Fatigue spent running 9% | mean turns 48.7
-    candidate: W9186 L10588 D0 U3266 | ended on a run 596/19774 (3%) | losers' Fatigue spent running 3% | mean turns 54.1
-    rows more unfinished 72, fewer 70; rows whose W or L moved by more than 2: 150
+    candidate: W8966 L10748 D0 U3326 | ended on a run 0/19714 (0%) | losers' Fatigue spent running 0% | mean turns 55.7
+    rows more unfinished 77, fewer 70; rows whose W or L moved by more than 2: 158
   at 1000 turns
     baseline:  W10507 L11930 D0 U603 | ended on a run 1962/22437 (9%) | losers' Fatigue spent running 8% | mean turns 88.9
-    candidate: W11157 L11787 D0 U96 | ended on a run 618/22944 (3%) | losers' Fatigue spent running 3% | mean turns 78.4
-    rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 163
+    candidate: W10994 L11950 D0 U96 | ended on a run 0/22944 (0%) | losers' Fatigue spent running 0% | mean turns 80.0
+    rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 167
   baseline:  unfinished at 1000: 603 where a blow can get through armour, 0 where neither figure's can
   candidate: unfinished at 1000: 96 where a blow can get through armour, 0 where neither figure's can
 
 no plate on either figure: 96 rows
   at 150 turns
     baseline:  W1829 L3931 D0 U0 | ended on a run 343/5760 (6%) | losers' Fatigue spent running 5% | mean turns 16.0
-    candidate: W2149 L3611 D0 U0 | ended on a run 197/5760 (3%) | losers' Fatigue spent running 4% | mean turns 16.4
-    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 23
+    candidate: W2053 L3707 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 17.5
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 24
   at 1000 turns
     baseline:  W1829 L3931 D0 U0 | ended on a run 343/5760 (6%) | losers' Fatigue spent running 5% | mean turns 16.0
-    candidate: W2149 L3611 D0 U0 | ended on a run 197/5760 (3%) | losers' Fatigue spent running 4% | mean turns 16.4
-    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 23
+    candidate: W2053 L3707 D0 U0 | ended on a run 0/5760 (0%) | losers' Fatigue spent running 0% | mean turns 17.5
+    rows more unfinished 0, fewer 0; rows whose W or L moved by more than 2: 24
 
 plate on either figure (the absurd boards): 288 rows
   at 150 turns
     baseline:  W7190 L6964 D0 U3126 | ended on a run 1604/14154 (11%) | losers' Fatigue spent running 11% | mean turns 59.6
-    candidate: W7037 L6977 D0 U3266 | ended on a run 399/14014 (3%) | losers' Fatigue spent running 3% | mean turns 66.7
-    rows more unfinished 72, fewer 70; rows whose W or L moved by more than 2: 127
+    candidate: W6913 L7041 D0 U3326 | ended on a run 0/13954 (0%) | losers' Fatigue spent running 0% | mean turns 68.4
+    rows more unfinished 77, fewer 70; rows whose W or L moved by more than 2: 134
   at 1000 turns
     baseline:  W8678 L7999 D0 U603 | ended on a run 1619/16677 (10%) | losers' Fatigue spent running 9% | mean turns 113.2
-    candidate: W9008 L8176 D0 U96 | ended on a run 421/17184 (2%) | losers' Fatigue spent running 2% | mean turns 99.0
-    rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 140
+    candidate: W8941 L8243 D0 U96 | ended on a run 0/17184 (0%) | losers' Fatigue spent running 0% | mean turns 100.8
+    rows more unfinished 0, fewer 94; rows whose W or L moved by more than 2: 143
 
 plate on both: 96 rows
   at 150 turns
@@ -44,36 +44,36 @@ plate on both: 96 rows
 the Figure an archer: 256 rows
   at 150 turns
     baseline:  W5643 L7415 D0 U2302 | ended on a run 1714/13058 (13%) | losers' Fatigue spent running 13% | mean turns 49.7
-    candidate: W5684 L7181 D0 U2495 | ended on a run 562/12865 (4%) | losers' Fatigue spent running 5% | mean turns 58.0
-    rows more unfinished 60, fewer 44; rows whose W or L moved by more than 2: 126
+    candidate: W5471 L7338 D0 U2551 | ended on a run 0/12809 (0%) | losers' Fatigue spent running 0% | mean turns 60.2
+    rows more unfinished 65, fewer 44; rows whose W or L moved by more than 2: 133
   at 1000 turns
     baseline:  W6734 L8102 D0 U524 | ended on a run 1717/14836 (12%) | losers' Fatigue spent running 11% | mean turns 99.0
-    candidate: W7194 L8071 D0 U95 | ended on a run 575/15265 (4%) | losers' Fatigue spent running 4% | mean turns 88.0
-    rows more unfinished 0, fewer 68; rows whose W or L moved by more than 2: 134
+    candidate: W7031 L8234 D0 U95 | ended on a run 0/15265 (0%) | losers' Fatigue spent running 0% | mean turns 90.3
+    rows more unfinished 0, fewer 68; rows whose W or L moved by more than 2: 136
 
 the Figure a swordsman: 128 rows
   at 150 turns
     baseline:  W3376 L3480 D0 U824 | ended on a run 233/6856 (3%) | losers' Fatigue spent running 2% | mean turns 46.7
-    candidate: W3502 L3407 D0 U771 | ended on a run 34/6909 (0%) | losers' Fatigue spent running 0% | mean turns 46.5
-    rows more unfinished 12, fewer 26; rows whose W or L moved by more than 2: 24
+    candidate: W3495 L3410 D0 U775 | ended on a run 0/6905 (0%) | losers' Fatigue spent running 0% | mean turns 46.6
+    rows more unfinished 12, fewer 26; rows whose W or L moved by more than 2: 25
   at 1000 turns
     baseline:  W3773 L3828 D0 U79 | ended on a run 245/7601 (3%) | losers' Fatigue spent running 2% | mean turns 68.7
-    candidate: W3963 L3716 D0 U1 | ended on a run 43/7679 (1%) | losers' Fatigue spent running 0% | mean turns 59.1
-    rows more unfinished 0, fewer 26; rows whose W or L moved by more than 2: 29
+    candidate: W3963 L3716 D0 U1 | ended on a run 0/7679 (0%) | losers' Fatigue spent running 0% | mean turns 59.4
+    rows more unfinished 0, fewer 26; rows whose W or L moved by more than 2: 31
 
 all rows, by weapon pairing: baseline | candidate
   sword    v sword  W 865 L1042 U@150  64 on a run   3% turns  38.6 | W 891 L1028 U@150  50 on a run   0% turns  32.4
-  sword    v dagger W 783 L1128 U@150 245 on a run   1% turns  70.9 | W 786 L1134 U@150 248 on a run   0% turns  67.2
-  sword    v bow    W1205 L 683 U@150 268 on a run   7% turns  83.4 | W1349 L 571 U@150 227 on a run   1% turns  65.3
-  sword    v bare   W 920 L 975 U@150 247 on a run   1% turns  82.2 | W 937 L 983 U@150 246 on a run   1% turns  71.7
-  bow      v sword  W 459 L1421 U@150 287 on a run   4% turns  95.3 | W 375 L1545 U@150 190 on a run   1% turns  61.8
-  bow      v dagger W 844 L1054 U@150 335 on a run  16% turns  91.0 | W 719 L1201 U@150 370 on a run   3% turns  87.4
-  bow      v bow    W 638 L1048 U@150 695 on a run  16% turns 237.4 | W 772 L1053 U@150 718 on a run   0% turns 209.9
-  bow      v bare   W 965 L 808 U@150 337 on a run  19% turns 131.4 | W1057 L 863 U@150 290 on a run  12% turns  77.6
+  sword    v dagger W 783 L1128 U@150 245 on a run   1% turns  70.9 | W 790 L1130 U@150 251 on a run   0% turns  67.5
+  sword    v bow    W1205 L 683 U@150 268 on a run   7% turns  83.4 | W1351 L 569 U@150 227 on a run   0% turns  65.4
+  sword    v bare   W 920 L 975 U@150 247 on a run   1% turns  82.2 | W 931 L 989 U@150 247 on a run   0% turns  72.2
+  bow      v sword  W 459 L1421 U@150 287 on a run   4% turns  95.3 | W 375 L1545 U@150 191 on a run   0% turns  61.9
+  bow      v dagger W 844 L1054 U@150 335 on a run  16% turns  91.0 | W 712 L1208 U@150 384 on a run   0% turns  88.5
+  bow      v bow    W 638 L1048 U@150 695 on a run  16% turns 237.4 | W 774 L1051 U@150 718 on a run   0% turns 210.0
+  bow      v bare   W 965 L 808 U@150 337 on a run  19% turns 131.4 | W 966 L 954 U@150 312 on a run   0% turns  86.7
   crossbow v sword  W 690 L1225 U@150  78 on a run   3% turns  42.5 | W 601 L1319 U@150 113 on a run   0% turns  48.7
-  crossbow v dagger W 969 L 948 U@150 130 on a run  11% turns  45.3 | W 957 L 963 U@150 260 on a run   2% turns  70.2
-  crossbow v bow    W1082 L 781 U@150 292 on a run  12% turns  92.2 | W1348 L 572 U@150 286 on a run   0% turns  77.8
-  crossbow v bare   W1087 L 817 U@150 148 on a run  12% turns  57.0 | W1365 L 555 U@150 268 on a run  12% turns  70.2
+  crossbow v dagger W 969 L 948 U@150 130 on a run  11% turns  45.3 | W 950 L 970 U@150 268 on a run   0% turns  71.1
+  crossbow v bow    W1082 L 781 U@150 292 on a run  12% turns  92.2 | W1349 L 571 U@150 286 on a run   0% turns  78.1
+  crossbow v bare   W1087 L 817 U@150 148 on a run  12% turns  57.0 | W1304 L 616 U@150 279 on a run   0% turns  77.5
 
 plate on both, by weapon pairing: baseline | candidate
   sword    v sword  W 253 L 218 U@150  60 on a run   0% turns  94.1 | W 261 L 218 U@150  49 on a run   0% turns  77.9
