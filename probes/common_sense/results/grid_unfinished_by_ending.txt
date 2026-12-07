@@ -1,0 +1,65 @@
+The grid's fights unfinished at 1000 turns, by the board each stopped on
+(unfinished.py). #115's dead end is the first kind.
+
+main (4c9bfb1): 603 unfinished at 1000 turns
+   503  both disarmed, apart, both dodging at nothing (#115)
+    67  two archers with their bows in hand who dodge and step away and never loose
+    11  other: Small Bow and Small Bow, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     4  other: bare hands and bare hands, apart, choosing DISENGAGE, DODGE, MISSILE ATTACK
+     3  other: Small Bow and Broadsword, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK
+     2  other: Small Bow and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     2  other: bare hands and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     1  in hand-to-hand, striking or rolling to break away
+     1  other: bare hands and Small Bow, apart, choosing DISENGAGE, DODGE, MISSILE ATTACK, PICK UP WEAPON
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT
+     1  other: bare hands and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, beside, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     1  in hand-to-hand, both striking
+     1  other: Small Bow and bare hands, beside, choosing DISENGAGE, DODGE, MISSILE ATTACK, PICK UP WEAPON
+     1  other: bare hands and bare hands, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: bare hands and bare hands, beside, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, PICK UP WEAPON
+
+the branch before #115 (b744d99): 473 unfinished at 1000 turns
+   373  both disarmed, apart, both dodging at nothing (#115)
+    67  two archers with their bows in hand who dodge and step away and never loose
+    11  other: Small Bow and Small Bow, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     2  other: Small Bow and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     2  other: Small Bow and bare hands, beside, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     2  other: bare hands and bare hands, apart, choosing DODGE, MISSILE ATTACK
+     1  in hand-to-hand, striking or rolling to break away
+     1  in hand-to-hand, both striking
+     1  other: bare hands and Small Bow, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: bare hands and bare hands, apart, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, PICK UP WEAPON
+     1  other: bare hands and bare hands, apart, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: bare hands and Small Bow, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK, PICK UP WEAPON
+     1  other: bare hands and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT
+     1  other: bare hands and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     1  other: bare hands and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     1  other: bare hands and bare hands, apart, choosing DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: Small Bow and bare hands, apart, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: Small Bow and bare hands, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK
+
+the branch with #115: 96 unfinished at 1000 turns
+    67  two archers with their bows in hand who dodge and step away and never loose
+    11  other: Small Bow and Small Bow, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     2  other: bare hands and bare hands, beside, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     2  other: Small Bow and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     2  other: Small Bow and bare hands, beside, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     1  in hand-to-hand, striking or rolling to break away
+     1  in hand-to-hand, both striking
+     1  other: bare hands and Small Bow, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: bare hands and Small Bow, beside, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, PICK UP WEAPON
+     1  other: bare hands and Small Bow, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT
+     1  other: bare hands and bare hands, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, beside, choosing DEFEND, DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK, ONE LAST SHOT
+     1  other: Small Bow and bare hands, apart, choosing DEFEND, DISENGAGE, DODGE, MISSILE ATTACK, ONE LAST SHOT, PICK UP WEAPON
+     1  other: Small Bow and bare hands, apart, choosing DISENGAGE, DODGE, HTH ATTACK, MISSILE ATTACK
+     1  other: Small Bow and bare hands, beside, choosing DODGE, HTH ATTACK, MISSILE ATTACK
