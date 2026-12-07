@@ -1518,6 +1518,102 @@ rolls new dice.
   with it on, the first event to move in each is a damage roll carrying the
   bonus.
 
+## The AI's flat scores are priced by what they buy (v0.9.29)
+
+Four changes to the AI's prices and forecasts (#88, #115, #89, #65). **AI
+scores and some AI choices change.** The rules resolve as they did: for the
+same choices the battle log rolls the same dice. No spec page changed.
+
+Measured with the policy on both sides, figures seated as tarmar-studio
+seats a character (`probes/common_sense`, `probes/hold_or_leave`): of the
+23,040 fights of the seated grid, 603 stood unfinished at 1000 turns on
+v0.9.28 and 1,962 ended with a figure felled by the Fatigue of its own run.
+Now none does either.
+
+- **MOVE and DISENGAGE stand for something (#88).** MOVE scores nothing
+  where the menu's own CHARGE ATTACK reaches the enemy it would close on,
+  and DISENGAGE, for a figure with a blow to give up for the step, is
+  scaled by the melee threat DEFEND is scaled by (`policy.FULL_THREAT`, 2 a
+  turn). Flat, both outranked a swing that forecast less, so a hurt
+  swordsman in plate stepped away from a knife its armour turns and ran
+  back, a Fatigue a run, until it fell. A figure with a bow, a sling or a
+  crossbow in hand scores MOVE at nothing while its shot forecasts
+  anything, loaded or being loaded; it keeps the flat score where the shot
+  forecasts nothing, or a hand weapon it carries would swing for more.
+- **A MOVE worth nothing loses its tie, and no figure runs on its last
+  Fatigue (#88, #115).** MOVE is first on the menu, so it won every tie at
+  0.000. A MOVE that scores nothing now comes after its equals
+  (`Candidate.yields_ties`, which is no part of the payload), wherever the
+  AI chooses or chooses again; with no enemy standing it keeps its place.
+  A MOVE whose run would cost the figure its last Fatigue scores nothing.
+- **A disarmed figure goes for a weapon or into its foe (#115).** With no
+  missile threat to close on, the DODGE of a figure with no weapon in hand
+  jogs to the nearest weapon on the ground, as far as the hex it can be
+  picked up from (the candidate's `destination`), or with none at the
+  nearest enemy it may fight in close, by the entry condition that holds in
+  the hex the engine's own walk arrives in. Its MOVE goes where the jog
+  goes, and keeps its score only for a weapon the jog does not get as near
+  to. Two figures whose weapons had broken stood apart and dodged nothing
+  for the rest of the fight, and a disarmed archer ran at a swordsman in
+  plate. On #89's own board, an archer in plate held by a bare-handed
+  partner, 85 fights in 200 stood at the 1000th turn that way; all end.
+- **A hit carries the natural 20's whole share (#65).** A natural 20 is one
+  face in twenty of the attacks, so 1 / (20 x P(hit)) of the hits, and a
+  confirm roll makes it severe. `combat_math.expected_landed_damage` gave
+  it one hit in twenty and left the severe critical out, which against
+  armour, where the 20 is most of what a blow deals, forecast a quarter or
+  less of the damage fights measured. Every forecast reads it: a Broadsword's
+  `2d6+1` less 3 stops at P(hit) 0.300 is 6.517 a hit where it was 5.350,
+  and a dagger's strike in close through plate scores 0.138 where it
+  scored 0.027.
+- **The break-away forecast counts what the fights measure (#89).** A
+  partner that would itself rather roll than strike is taken to roll; the
+  turns a figure is free before it is taken back come from who moves
+  first, and a figure whose play steps it back is caught only when its
+  partner does; a weapon taken up once free is credited; and a course that
+  deals more before the figure falls is worth no less a turn than the
+  strike it is set against. Held by a knife fighter, a STR 12 archer wins
+  142 fights in 200 where it won 87, and a dealt fighter held by a brawler
+  38 where it won 29.
+- **DODGE is priced by the shots it guards against (#89).** Each enemy with
+  a shot at the figure counts by what its shots forecast, in full at
+  `FULL_THREAT` and by its share under it, where it counted 0.300 whatever
+  the shot could do. Two archers in plate dodged each other's arrows and
+  never loosed. Hand-thrown weapons are still left out (#100).
+- **One matchup the better forecasts turn.** A knife fighter quicker than a
+  swordsman in plate now takes it back into hand-to-hand each time it gets
+  free, where it stood off and defended on a strike forecast at a fifth of
+  its worth. Begun in close, the sword wins 112 fights in 200 where it won
+  172. With equal movement the dagger has no way in, and the sword wins as
+  it did.
+- **Recordings.** The event streams of `tests/event_stream_scenarios.py`
+  are re-recorded for each change, and the module's docstring says by class
+  what moved. One figure's choices changed: in standoff on seed 1 a Bowman
+  whose bow has broken dodges where it stands, in five decisions, where it
+  ran at a swordsman, and that battle plays out differently from the first
+  of them. Every other change is to a candidate's score or working, with
+  the choice, every other event and the final state as recorded. A test
+  still proves the chain back to the recording before the STR bonus, with
+  that term held at 0.
+
+For a consuming game:
+
+- **Two signatures changed.** `combat_math.expected_landed_damage(expression,
+  stops_applied, hit_chance)` and `combat_math.expected_attack_damage(
+  attacker, defender, hit_chance)` take the attack's chance to hit
+  (`resolution.hit_probability`). tarmar-studio's
+  `battle/tests/test_combat_math.py` calls the two-argument form.
+- **Names added, none renamed.** `policy.FULL_THREAT`,
+  `Candidate.yields_ties`, `movement.WALK_SLOW_OPTIONS`,
+  `weapons.PICK_UP_REACH`, and `resolution.SEVERE_CRIT_DAMAGE_ROLLS`
+  re-exported.
+- **Payloads.** No key is new. A DODGE or a MOVE candidate may now carry
+  `destination`, a disarmed figure's MOVE may name no target, and the
+  rationales of MOVE, DODGE, DISENGAGE and the break-away read differently:
+  a DODGE with a threat reads "1 missile threat(s): 0.300 base x 0.914
+  threat scale (1.829 expected incoming damage from Archer / 2, capped at
+  1.000)".
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
