@@ -15,16 +15,28 @@ compares a decision by what was chosen, not by its forecast prose: #824
 changed one forecast input on purpose (a critical's modifier counts once),
 which moves the printed expectation of any weapon with a damage modifier
 without moving any choice or any die.
+
+A second carve-out, also stated: tarmar-rules#4 (v0.4.0, engine v0.9.28)
+adds the wielder's STR ladder value to every armed blow's damage, and these
+figures are STR 12, +1. Every battle here lands a sword blow, so every one
+exercises that rule, and from its first hit on nothing after it could be
+compared. :func:`record` therefore replays with that one term held at 0
+(:func:`without_strength_damage`), so everything else the fixtures recorded
+stays guarded; ``test_replay`` checks, with the term on, that the first
+event to move in each fixture that otherwise replays is a damage roll
+carrying exactly that bonus.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
-from tarmar_engine import engine, policy
+from tarmar_engine import combat_math, engine, policy
 from tarmar_engine.state import BattleState, CombatantState, WeaponState
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "replay"
@@ -246,13 +258,37 @@ def comparable(event: dict) -> dict:
     return {**event, "payload": payload}
 
 
-def record(scenario: str, seed: int, roller_factory) -> list[dict]:
-    """Run a scenario's turns on one seed; the comparable events."""
+@contextmanager
+def without_strength_damage() -> Iterator[None]:
+    """The engine with tarmar-rules#4's STR damage term held at 0, as the
+    v0.9.4 engine these fixtures were recorded on had it (module docstring).
+
+    Only the term: the blow, its dice, its weapon's own modifier and every
+    other rule run as they stand.
+    """
+    with patch.object(combat_math, "blow_damage_bonus", return_value=0):
+        yield
+
+
+def record(
+    scenario: str, seed: int, roller_factory, *, strength_damage: bool = False
+) -> list[dict]:
+    """Run a scenario's turns on one seed; the comparable events.
+
+    Args:
+        scenario: A key of :data:`SCENARIOS`.
+        seed: The roller's seed.
+        roller_factory: Builds the roller from the seed.
+        strength_damage: Run with tarmar-rules#4's STR damage term, which the
+            fixtures predate; by default it is held at 0
+            (:func:`without_strength_damage`).
+    """
     state = SCENARIOS[scenario]()
     roller = roller_factory(seed)
     events: list[dict] = []
-    for _turn in range(LONG_TURNS.get(scenario, TURNS)):
-        engine.run_turn(state, roller, events.append, policy.choose_option)
+    with nullcontext() if strength_damage else without_strength_damage():
+        for _turn in range(LONG_TURNS.get(scenario, TURNS)):
+            engine.run_turn(state, roller, events.append, policy.choose_option)
     return [comparable(event) for event in json.loads(json.dumps(events))]
 
 

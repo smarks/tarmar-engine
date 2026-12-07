@@ -134,7 +134,9 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         self.assertEqual(forecast.target_number, numbers.target_number)
         self.assertEqual(forecast.bonus, numbers.bonus)
         self.assertEqual(forecast.hit_chance, policy.round_score(probability))
-        self.assertEqual(forecast.damage_expression, "2d6")
+        # The broadsword's 2d6 with STR 12's +1 on the shared ladder
+        # (tarmar-rules#4).
+        self.assertEqual(forecast.damage_expression, "2d6+1")
         self.assertEqual(
             forecast.expected_damage,
             policy.round_score(combat_math.expected_attack_damage(actor, defender)),
@@ -142,16 +144,16 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         self.assertEqual(strike.score, forecast.score)
 
     def test_a_swing_into_armour_carries_its_figures_at_printed_precision(self):
-        # 2d6 less 3 stops has a long expected damage (4.37…); the field is
-        # what the line prints, not the long figure.
+        # 2d6+1 (STR 12's +1) less 4 stops has a long expected damage
+        # (4.37…); the field is what the line prints, not the long figure.
         state = duel_state()
-        state.by_id(2).stops = 3
+        state.by_id(2).stops = 4
         strike = first(menu(state), "j")
         forecast = self.assert_d20_forecast_printed(strike)
         unrounded = combat_math.expected_attack_damage(state.by_id(1), state.by_id(2))
         self.assertNotEqual(unrounded, policy.round_score(unrounded))
         self.assertEqual(forecast.expected_damage, policy.round_score(unrounded))
-        self.assertEqual(forecast.armour_stops, 3)
+        self.assertEqual(forecast.armour_stops, 4)
 
     def test_a_shot_at_range_carries_the_figures_it_prints(self):
         state = BattleState(
@@ -162,7 +164,8 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         )
         shot = first(menu(state), "f")
         forecast = self.assert_d20_forecast_printed(shot)
-        self.assertEqual(forecast.damage_expression, "1d6+2")
+        # The bow's 1d6+2 with STR 12's +1: a bow takes STR (tarmar-rules#4).
+        self.assertEqual(forecast.damage_expression, "1d6+3")
         self.assertEqual(shot.score, forecast.score)
 
     def test_a_throw_of_the_only_hand_weapon_keeps_its_forecast(self):
@@ -184,7 +187,8 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         state.by_id(1).weapon = SMALL_BOW
         shot = first(menu(state), "l")
         forecast = self.assert_d20_forecast_printed(shot)
-        self.assertEqual(forecast.damage_expression, "1d6-1")
+        # The Small Bow's 1d6-1 with STR 12's +1.
+        self.assertEqual(forecast.damage_expression, "1d6")
 
     def test_a_charge_that_reaches_carries_the_swing_it_ends_in(self):
         state = BattleState(
@@ -220,7 +224,9 @@ class AttackForecastFieldsTest(ForecastAgreesWithProse):
         state.by_id(2).prone = True  # "the enemy ... is down"
         strike = first(menu(state), "t")
         forecast = self.assert_d20_forecast_printed(strike)
-        self.assertEqual(forecast.damage_expression, "1d6-1")
+        # The dagger's 1d6-1 with the finesse bonus: STR 12 and DEX 12 are
+        # both +1 on the shared ladder, so the larger is +1.
+        self.assertEqual(forecast.damage_expression, "1d6")
         self.assertEqual(strike.score, forecast.score)
 
     def test_a_wounded_beasts_caution_scales_the_score_not_the_forecast(self):

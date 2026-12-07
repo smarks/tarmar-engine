@@ -23,6 +23,7 @@ from tarmar_engine import (
     policy,
     weapons,
 )
+from tarmar_engine.dice import with_added_modifier
 from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.state import BattleState, GroundWeapon, WeaponState
 
@@ -510,9 +511,12 @@ class HthBreakAwayTest(TestCase):
 
     def test_the_working_is_printed(self):
         # DEX 10: P(4d6 ≤ 10) = 206/1296, printed 0.159. The archer's 40
-        # Fatigue fall to the Broadsword's 1.605 a turn after the 6.289 turns
-        # rolling (6.289 + 40 / 1.605 = 31.211), where the strike's 0.316
-        # takes 126.582.
+        # Fatigue fall to the Broadsword's 1.905 a turn (2d6 and STR 12's +1,
+        # tarmar-rules#4; 1.605 before) after the 6.289 turns rolling
+        # (6.289 + 40 / 1.905 = 27.286), where the bare-handed strike's 0.316,
+        # which takes no STR bonus, takes 126.582. The archer's Small Bow
+        # gains the same +1 (1d6), and its own menu now looses ONE LAST SHOT
+        # (0.288) where it defended.
         state = fighter_and_archer(fighter_dexterity=10)
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(
@@ -520,11 +524,12 @@ class HthBreakAwayTest(TestCase):
             "Break away to the west: 4d6 ≤ DEX 10 — P(escape) 0.159, free in "
             "an expected 1 + (1 - 0.159) / 0.159 = 6.289 turns, struck 0.136 a "
             "turn in close until then. Once free, Fighter's own menu plays "
-            "CHARGE ATTACK (1.605), then ATTACK (1.605 a turn); Archer plays "
-            "MOVE (0.000), then DEFEND (0.000 a turn). So Archer (40 Fatigue) "
-            "falls in 31.211 turns and Fighter (40 Fatigue) never falls: 40 "
-            "damage over 31.211 turns = 1.282 a turn. Striking in close deals "
-            "40 in 126.582 turns, no more, so the rate stands: 1.282",
+            "CHARGE ATTACK (1.905), then ATTACK (1.905 a turn); Archer plays "
+            "MOVE (0.000), then ONE LAST SHOT (0.288, then 0.000 a turn). So "
+            "Archer (40 Fatigue) falls in 27.286 turns and Fighter (40 Fatigue) "
+            "never falls: 40 damage over 27.286 turns = 1.466 a turn. Striking "
+            "in close deals 40 in 126.582 turns, no more, so the rate stands: "
+            "1.466",
         )
 
     def test_the_swordsman_with_its_sword_never_strikes_bare_handed(self):
@@ -589,29 +594,38 @@ class HthBreakAwayTest(TestCase):
 
     def test_the_archer_stays_in_close_with_the_swordsman(self):
         """Breaking away frees the Broadsword, and the archer's own menu
-        would not loose at a swordsman who closes again: it moves, then
-        defends. So it deals nothing free, and strikes. The fight in close
+        would not loose at a swordsman who closes again but once: it moves,
+        then takes its one last shot. So it deals next to nothing free, and
+        strikes. The fight in close
         would last 127 turns, but its bow is no weapon to send it rolling
         for: a shot forecasts scarcely more than its strike, not twice it,
         and the forecast has an archer's shots right (sent rolling by the
         bound, archers in plate lost 16 fights in 100 more). With a sword
         slung, which a hand holding a bow takes up once free, it has one,
-        and rolls."""
+        and rolls.
+
+        Since tarmar-rules#4 the bow adds STR 12's +1: free, the archer's
+        menu now moves and then takes its one last shot, and that shot
+        forecasts 0.288, over twice the strike's 0.136. The bound reads the
+        bow at the rate those plays keep it up, nothing past the one shot,
+        as the forecast does, so it still stays; breaking away scores the
+        one shot spread over the fight in close, 0.002."""
         state = fighter_and_archer()
         archer = state.by_id(2)
         decision = policy.choose_option(state, archer)
         self.assertEqual(decision.chosen.letter, "t")
-        self.assertEqual(scores(decision)["v"], 0.0)
+        self.assertEqual(scores(decision)["v"], 0.002)
         forecast = break_away_forecast(state, 2)
         self.assertEqual(
             (forecast.first_play.option, forecast.later_play.option),
-            ("MOVE", "DEFEND"),
+            ("MOVE", "ONE LAST SHOT"),
         )
+        self.assertEqual(forecast.shots_kept_up, 0.0)
         self.assertEqual(forecast.partner_later_plays[0].option, "ATTACK")
         self.assertGreater(forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS)
         self.assertFalse(forecast.better_weapon_to_free)
         self.assertFalse(forecast.stalls_in_close)
-        self.assertIn("Archer deals nothing = 0.000", scores_rationale(decision, "v"))
+        self.assertIn("0.288 / 126.582 = 0.002", scores_rationale(decision, "v"))
         archer.spare_weapons = [make_combatant().weapon]
         self.assertTrue(break_away_forecast(state, 2).stalls_in_close)
         self.assertEqual(policy.choose_option(state, archer).chosen.letter, "v")
@@ -623,7 +637,11 @@ class HthBreakAwayTest(TestCase):
         has one last shot, no more; and the knife fighter may take it back
         into hand-to-hand. One shot for each stretch of rolling is far less
         than its strike, so it stays; whole fights were lost eight times in
-        nine when it left."""
+        nine when it left. The archer is STR 11, +0 on the shared ladder
+        (tarmar-rules#4), so its Small Bow rolls the 1d6-1 this was measured
+        with and its menu, free, moves before it shoots. At STR 12 its 1d6
+        shot is worth loosing the turn it is free, which this test does not
+        cover; it still strikes there."""
         knife_fighter = {
             "weapon": DAGGER,
             "armour_tier": "Light",
@@ -631,7 +649,9 @@ class HthBreakAwayTest(TestCase):
             "fatigue": 12,
             "movement_modifier": 1,
         }
-        state = held_pair({"weapon": SMALL_BOW, "dexterity": 13}, knife_fighter)
+        state = held_pair(
+            {"weapon": SMALL_BOW, "dexterity": 13, "strength": 11}, knife_fighter
+        )
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(decision.chosen.letter, "t")
         forecast = break_away_forecast(state)
@@ -646,6 +666,12 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(forecast.free_turns_before_resuming, 2)
         self.assertEqual(forecast.play_before_resuming, forecast.later_play.damage)
         self.assertLess(forecast.steady_dealt, forecast.strike_in_close / 3)
+        # At STR 12 the bow's 1d6 is shot the turn it is free, and the archer
+        # still strikes.
+        strong = held_pair({"weapon": SMALL_BOW, "dexterity": 13}, knife_fighter)
+        self.assertEqual(
+            policy.choose_option(strong, strong.by_id(1)).chosen.letter, "t"
+        )
 
     def test_a_crossbow_gets_one_shot_for_each_stretch_of_rolling(self):
         """A loaded crossbow is worth loosing the turn its holder is free,
@@ -718,9 +744,10 @@ class HthBreakAwayTest(TestCase):
             resuming.partner_resuming_blows, resuming.partner_blows_in_close
         )
         self.assertIn(
-            "Once free, Figure's own menu plays CHARGE ATTACK (1.605), and "
+            # The Broadsword's 2d6 with STR 12's +1 (tarmar-rules#4).
+            "Once free, Figure's own menu plays CHARGE ATTACK (1.905), and "
             "hand-to-hand resumes, Partner striking 1.100: 1 free turn in every "
-            "1 + 6.289 = 7.289, so 0.220 dealt and 1.100 taken a turn",
+            "1 + 6.289 = 7.289, so 0.261 dealt and 1.100 taken a turn",
             resuming.rationale("Break away"),
         )
 
@@ -754,8 +781,10 @@ class HthBreakAwayTest(TestCase):
             decision.chosen.score,
             policy.round_score(forecast.strike_in_close + policy.BREAK_AWAY_STALL_EDGE),
         )
+        # The swing's rate is the Broadsword's 2d6 with STR 12's +1
+        # (tarmar-rules#4); the bare-handed strike takes no bonus.
         self.assertIn(
-            "so the rate stands: 0.220. But the fight in close would last "
+            "so the rate stands: 0.261. But the fight in close would last "
             "126.582 turns, past 40, and Figure has a weapon worth twice its "
             "strike or more a turn, so breaking away is put just above its "
             "strike: 0.316 + 0.050 = 0.366",
@@ -821,7 +850,9 @@ class HthBreakAwayTest(TestCase):
 
         def chosen_by(state):
             forecast = break_away_forecast(state)
-            self.assertGreater(forecast.fight_turns_in_close, 1000)
+            # Fists through plate take 2353 turns; the dagger's 1d6-1 with
+            # its finesse +1 (tarmar-rules#4) takes 976.
+            self.assertGreater(forecast.fight_turns_in_close, 900)
             self.assertTrue(forecast.lives_to_get_free)
             self.assertEqual(forecast.stalls_in_close, forecast.better_weapon_to_free)
             return (
@@ -896,9 +927,11 @@ class HthBreakAwayTest(TestCase):
         at the archer forecasts 0.625 a turn, short of twice that, is not one the
         bound sends it rolling for; one that forecasts 0.693 is. (Both
         forecasts pay on their own account here: this is the bound's test of
-        the weapon, not the choice.)"""
+        the weapon, not the choice.) The clubs are one lower than the blows
+        they roll: the swordsman's STR 12 adds +1 (tarmar-rules#4), so they
+        roll 1d8-1 and 2d4-1."""
         self.assertEqual(policy.BREAK_AWAY_BETTER_WEAPON_FACTOR, 2.0)
-        for damage, blow, better in (("1d8-1", 0.625, False), ("2d4-1", 0.693, True)):
+        for damage, blow, better in (("1d8-2", 0.625, False), ("2d4-2", 0.693, True)):
             with self.subTest(damage=damage):
                 club = WeaponState(
                     item_id="club", name="Club", weapon_class="Striking", damage=damage
@@ -1014,7 +1047,12 @@ class HthBreakAwayTest(TestCase):
         breaking away worth nothing and both stayed: 101 turns a fight,
         every fight with a run of a dozen bare-handed strikes. The fight in
         close would last hundreds of turns, so both roll, and no seeded
-        fight has an armed figure strike bare-handed twelve turns running."""
+        fight has an armed figure strike bare-handed twelve turns running.
+
+        Since tarmar-rules#4 the Broadsword adds STR 12's +1, and the DEX 12
+        partner's swing, +1 to hit as well, is then worth a charge once free:
+        its forecast pays on its own account (0.439). The DEX 10 figure's
+        does not, and it rolls on the bound alone."""
 
         def build():
             return held_pair(
@@ -1023,9 +1061,9 @@ class HthBreakAwayTest(TestCase):
             )
 
         state = build()
-        for figure in state.combatants:
+        for figure, pays in zip(state.combatants, (False, True), strict=True):
             forecast = break_away_forecast(state, figure.combatant_id)
-            self.assertEqual(forecast.forecast_score, 0.0)
+            self.assertEqual(forecast.forecast_score > 0.0, pays)
             self.assertTrue(forecast.stalls_in_close)
             decision = policy.choose_option(state, figure)
             self.assertEqual(decision.chosen.letter, "v")
@@ -1037,12 +1075,16 @@ class HthBreakAwayTest(TestCase):
         """tarmar-engine #64 review: a hurt swordsman in plate held by a
         knife fighter in plate. Its swing forecasts so little that, free,
         its own menu moves and then steps away instead, so the forecast
-        makes breaking away worth nothing. Unhurt, its menu does swing once
-        it is beside the knife fighter again, and one swing for each stretch
-        of rolling is more than fists that do next to nothing through plate.
-        Either way the fight in close would last hundreds of turns, so it
-        breaks away: hurt, on the bound alone."""
-        for fatigue, later in ((12, "DISENGAGE"), (40, "ATTACK")):
+        makes breaking away worth nothing. Unhurt, its menu swings, a charge
+        the moment it is free now that the Broadsword adds STR 12's +1
+        (tarmar-rules#4; it moved in first before), and one swing for each
+        stretch of rolling is more than fists that do next to nothing
+        through plate. Either way the fight in close would last hundreds of
+        turns, so it breaks away: hurt, on the bound alone."""
+        for fatigue, first_play, later, free_turns in (
+            (12, "MOVE", "DISENGAGE", 2),
+            (40, "CHARGE ATTACK", "ATTACK", 1),
+        ):
             with self.subTest(fatigue=fatigue):
                 state = held_pair(
                     {**PLATE, "dexterity": 13, "fatigue": fatigue},
@@ -1055,9 +1097,9 @@ class HthBreakAwayTest(TestCase):
                 )
                 decision = policy.choose_option(state, state.by_id(1))
                 forecast = break_away_forecast(state)
-                self.assertEqual(forecast.first_play.option, "MOVE")
+                self.assertEqual(forecast.first_play.option, first_play)
                 self.assertEqual(forecast.later_play.option, later)
-                self.assertEqual(forecast.free_turns_before_resuming, 2)
+                self.assertEqual(forecast.free_turns_before_resuming, free_turns)
                 self.assertEqual(forecast.forecast_score == 0.0, later == "DISENGAGE")
                 self.assertTrue(forecast.stalls_in_close)
                 self.assertEqual(decision.chosen.letter, "v")
@@ -1252,11 +1294,19 @@ class HthBreakAwayTest(TestCase):
                 strike = policy._hth_strike_forecast(
                     state, fighter, state.by_id(2), next_turn=True
                 )[0]
-                fighter.weapon = WeaponState(
+                club = WeaponState(
                     item_id="club",
                     name="Club",
                     weapon_class="Striking",
                     damage=strike.damage_expression,
+                )
+                # The club's damage less the STR bonus it gains in this hand
+                # (tarmar-rules#4), so one landed hit is the bare hands'.
+                fighter.weapon = replace(
+                    club,
+                    damage=with_added_modifier(
+                        club.damage, -combat_math.blow_damage_bonus(fighter, club)
+                    ),
                 )
                 decision = policy.choose_option(state, fighter)
                 self.assertEqual(decision.chosen.letter, "t")
@@ -1436,9 +1486,11 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(forecast.partners, ("Archer", "Second"))
         self.assertEqual(forecast.partner_blows_in_close, (0.136, 0.136))
         self.assertEqual(forecast.blows_taken_in_close, 0.272)
+        # The archer's Small Bow adds STR 12's +1 (tarmar-rules#4), and its
+        # one last shot now beats defending.
         self.assertEqual(
             [play.option for play in forecast.partner_later_plays],
-            ["DEFEND", "ATTACK"],
+            ["ONE LAST SHOT", "ATTACK"],
         )
         # Alone the archer never fells it; the second partner's sword would.
         self.assertEqual(alone.turns_until_felled, math.inf)
@@ -1550,22 +1602,23 @@ class DrawDaggerInHandToHandTest(TestCase):
 
     def test_an_empty_hand_draws_its_dagger_and_shows_the_working(self):
         # Two bare-handed figures in close; one carries a dagger. P(3d6 ≤ 12)
-        # = 160/216; drawn in 1 + 0.259 / 0.741 = 1.350 turns, then 1.872 a
-        # turn against 1.100 bare-handed: the partner falls in 1.350 + 40 /
-        # 1.872 = 22.718 turns, against 36.364 striking bare-handed.
+        # = 160/216; drawn in 1 + 0.259 / 0.741 = 1.350 turns, then 2.572 a
+        # turn (the dagger's 1d6-1 with its finesse +1, tarmar-rules#4; 1.872
+        # before) against 1.100 bare-handed: the partner falls in 1.350 + 40 /
+        # 2.572 = 16.902 turns, against 36.364 striking bare-handed.
         state = held_pair({**self.BARE, "spare_weapons": [DAGGER]}, self.BARE)
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(decision.chosen.letter, "u")
-        self.assertEqual(scores(decision), {"t": 1.1, "u": 1.761, "v": 0.0})
+        self.assertEqual(scores(decision), {"t": 1.1, "u": 2.367, "v": 0.0})
         self.assertEqual(
             decision.chosen.rationale,
             "Draw the Dagger: 3d6 ≤ DEX 12 — P(draw) 0.741, drawn in an expected "
             "1 + (1 - 0.741) / 0.741 = 1.350 turns, struck 1.100 a turn in close "
-            "until then. Then the Dagger strikes Partner for 1.872 a turn, where "
-            "bare hands strike for 1.100. So Partner (40 Fatigue) falls in 22.718 "
+            "until then. Then the Dagger strikes Partner for 2.572 a turn, where "
+            "bare hands strike for 1.100. So Partner (40 Fatigue) falls in 16.902 "
             "turns and Figure (40 Fatigue) falls in 36.364 turns: 40 damage over "
-            "22.718 turns = 1.761 a turn. Striking bare-handed deals 40 in 36.364 "
-            "turns, no more, so the rate stands: 1.761",
+            "16.902 turns = 2.367 a turn. Striking bare-handed deals 40 in 36.364 "
+            "turns, no more, so the rate stands: 2.367",
         )
 
     def test_the_roll_takes_the_band_and_an_owed_off_balance(self):
@@ -2168,10 +2221,16 @@ class HthAgreementByGameMasterTest(TestCase):
 
     def test_a_battle_with_none_replays_unchanged(self):
         """Every turn played from a JSON snapshot, which drops the empty
-        list: the recorded v0.9.4 duels replay event for event."""
+        list: the recorded v0.9.4 duels replay event for event, with
+        tarmar-rules#4's STR damage term held at 0 as they predate it."""
         from tarmar_engine import engine
 
-        from .replay_scenarios import SCENARIOS, comparable, fixture_path
+        from .replay_scenarios import (
+            SCENARIOS,
+            comparable,
+            fixture_path,
+            without_strength_damage,
+        )
         from .test_engine import SeededStubRoller
         from .test_replay import _comparable
 
@@ -2181,11 +2240,14 @@ class HthAgreementByGameMasterTest(TestCase):
                 roller = SeededStubRoller(seed)
                 events: list[dict] = []
                 recorded = json.loads(fixture_path("duel", seed).read_text())
-                while len(events) < len(recorded):
-                    state = BattleState.from_dict(
-                        json.loads(json.dumps(state.to_dict()))
-                    )
-                    engine.run_turn(state, roller, events.append, policy.choose_option)
+                with without_strength_damage():
+                    while len(events) < len(recorded):
+                        state = BattleState.from_dict(
+                            json.loads(json.dumps(state.to_dict()))
+                        )
+                        engine.run_turn(
+                            state, roller, events.append, policy.choose_option
+                        )
                 replayed = [comparable(event) for event in events][: len(recorded)]
                 self.assertEqual(
                     [_comparable(event) for event in replayed],

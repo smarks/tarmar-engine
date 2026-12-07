@@ -264,11 +264,13 @@ class ExpectedDamageTest(TestCase):
         )
         plated = make_combatant(2, armour_tier="Heavy", stops=5)
         # Hybrid rule: Heavy Striking vs Heavy armour applies stops // 2 = 2;
-        # one roll expects 7, the 1-in-20 crit path adds (14 - 7) / 20 — the
-        # crit's dice doubled and its +2 counted once (#824; this pinned 16).
+        # the hammer's 2d6+2 with STR 12's +1 (tarmar-rules#4) is 2d6+3, so
+        # one roll expects 8, and the 1-in-20 crit path adds (15 - 8) / 20 —
+        # the crit's dice doubled and its +3 counted once (#824; this pinned
+        # 16, then 7.35 before the STR bonus).
         self.assertAlmostEqual(
             combat_math.expected_attack_damage(smasher, plated),
-            7.0 + 7.0 / 20,
+            8.0 + 7.0 / 20,
         )
 
 

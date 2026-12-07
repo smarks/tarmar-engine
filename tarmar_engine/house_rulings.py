@@ -169,9 +169,17 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "critical_modifier_once",
         "A critical rolls the damage dice twice and adds the modifier once; "
         "a confirmed severe critical's 'triple damage' rolls the dice three "
-        "times, modifier once.",
-        {"critical_dice_rolls": 2, "severe_dice_rolls": 3, "modifier_counts": 1},
-        "tarmar_engine/engine.py resolve_attack; combat_math.expected_damage",
+        "times, modifier once. The modifier is the weapon's own with the "
+        "wielder's STR or finesse bonus folded in (tarmar-rules#4), so that "
+        "bonus is added once too; attack-rolls.md now says so for the bonus.",
+        {
+            "critical_dice_rolls": 2,
+            "severe_dice_rolls": 3,
+            "modifier_counts": 1,
+            "strength_bonus_counts": 1,
+        },
+        "tarmar_engine/engine.py resolve_attack; combat_math.expected_damage, "
+        "blow_damage_expression",
         RULING,
         "#824",
     ),

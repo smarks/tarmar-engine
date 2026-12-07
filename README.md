@@ -1476,6 +1476,48 @@ recorded event streams are re-recorded for both.
 - **Formatting checked in CI (#70).** The code is formatted with ruff and CI
   runs `ruff format --check`. No behaviour changed.
 
+## STR adds to weapon damage, on one ladder with DEX (v0.9.28)
+
+Spencer's ruling of 2026-12-06 (#112, tarmar-rules#4), on tarmar-rules
+v0.4.0. **Damage, AI scores and some AI choices change**, and the battle log
+rolls new dice.
+
+- **One ladder for STR and DEX.** `tarmar_rules.attribute_bonus`: from 10 up
+  `(score − 10) // 2`, 0 at 8 and 9, `(score − 8) // 2` below 8. DEX reads
+  it for to-hit, the defender's dodge and initiative, one point kinder per
+  band below 10 than `floor((DEX − 10) / 2)` and the same from 10 up.
+- **STR adds to an armed blow's damage**: melee, thrown, bows and slings. A
+  Piercing weapon (dagger, rapier) adds the larger of the STR and DEX values,
+  DEX being combat DEX; a crossbow adds nothing. Bare hands keep their own
+  STR table and a beast's natural attacks take nothing. A critical's extra
+  dice do not repeat it (`critical_modifier_once` now says so).
+- **One helper decides it.** `combat_math.blow_damage_bonus(attacker,
+  weapon)` is the bonus a blow takes, read from the wielder at the moment
+  of the blow and never stored on the weapon, and
+  `combat_math.blow_damage_expression(attacker, weapon)` folds it into the
+  weapon's dice (`2d6` at STR 12 is `2d6+1`) with `dice.with_added_modifier`.
+  The engine's damage roll, every forecast (`Forecast.damage_expression`
+  prints the combined dice) and `policy.best_weapon`'s ranking all read it,
+  so they cannot disagree. `resolution` re-exports
+  `tarmar_rules.weapon_damage_bonus`.
+- **The AI sees the stronger blows.** On the test boards a STR 12 archer's
+  Small Bow rolls `1d6`, so freed from hand-to-hand its menu looses One Last
+  Shot where it defended, and a STR 12 swordsman in plate charges once free
+  where it stepped away. A quick, weak figure may rank a dagger above a
+  heavier blade. The break-away bound (`_has_a_better_weapon_to_free`)
+  now credits a missile weapon in hand at the rate the break-away
+  forecast's own plays keep it up (`shots_kept_up`), not a shot every turn:
+  the STR 12 archer's stronger bow had crossed twice its strike and sent it
+  rolling for one last shot. The break-away tests that pin a mechanism
+  measured on the old dice say in their docstrings which figure or weapon
+  they adjust.
+- **Recordings.** The event streams of `tests/event_stream_scenarios.py` are
+  re-recorded; with the STR term held at 0 every battle logs what it logged
+  before. The v0.9.4 replay guards replay with that one term held at 0
+  (`replay_scenarios.without_strength_damage`), and a test checks that,
+  with it on, the first event to move in each is a damage roll carrying the
+  bonus.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

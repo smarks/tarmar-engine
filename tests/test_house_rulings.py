@@ -110,6 +110,7 @@ class HouseRulingsRecordTest(TestCase):
             tarmar_rules.SEVERE_CRIT_DAMAGE_ROLLS,
             ruling("critical_modifier_once").value["severe_dice_rolls"],
         )
+        self.assert_critical_adds_the_modifier_once()
         self.assertEqual(ruling("forced_retreat_choice").value, "policy.choose_retreat")
         self.assertTrue(callable(policy.choose_retreat))
         self.assertIn(
@@ -123,6 +124,29 @@ class HouseRulingsRecordTest(TestCase):
                 can_pick_up=True,
             ),
         )
+
+    def assert_critical_adds_the_modifier_once(self) -> None:
+        """A severe critical by a STR 18 wielder of a +2 weapon: the +2 and
+        the STR +4 ride the first damage roll alone (tarmar-rules#4)."""
+        from .test_battle_rules_pass import runner_for
+        from .test_engine import duel_state, rolls_of
+        from .test_state import make_combatant
+
+        value = ruling("critical_modifier_once").value
+        state = duel_state()
+        attacker = state.by_id(1)
+        attacker.strength = 18
+        attacker.weapon = replace(make_combatant().weapon, damage="2d6+2")
+        events: list[dict] = []
+        runner_for(state, [[20], [19]], events).resolve_attack(
+            attacker, state.by_id(2), ranged=False
+        )
+        modifiers = [roll["payload"]["modifier"] for roll in rolls_of(events, "damage")]
+        self.assertEqual(len(modifiers), value["severe_dice_rolls"])
+        carrying = [modifier for modifier in modifiers if modifier]
+        self.assertEqual(len(carrying), value["modifier_counts"])
+        self.assertEqual(len(carrying), value["strength_bonus_counts"])
+        self.assertEqual(carrying, [2 + tarmar_rules.attribute_bonus(18)])
 
 
 class MagicRulingsTest(TestCase):

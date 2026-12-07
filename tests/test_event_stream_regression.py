@@ -3,17 +3,33 @@
 The True Magic work (tarmar-engine #77) rebuilds a cast out of pieces a
 working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
-narrower counter menu, #92's compass points and #90's DEFEND and DODGE
-threats); each is run here on the current engine and compared event for
-event, a decision's whole menu included, and by the state it ends in.
+narrower counter menu, #92's compass points, #90's DEFEND and DODGE
+threats and tarmar-rules#4's STR damage bonus); each is run here on the
+current engine and compared event for event, a decision's whole menu
+included, and by the state it ends in.
 """
 
+import hashlib
 import json
 from unittest import TestCase
 
 from .event_stream_scenarios import BATTLES, FIXTURE, digest, recording, run
+from .replay_scenarios import without_strength_damage
 
 RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
+
+#: SHA-256 of the #90 recording, every battle's recording keyed by battle and
+#: serialized as :func:`recordings_hash` does, taken before the fixture was
+#: re-recorded for tarmar-rules#4's STR damage bonus.
+RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
+    "abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5"
+)
+
+
+def recordings_hash(recordings: dict[str, dict]) -> str:
+    """SHA-256 of recordings keyed by battle, keys sorted, as JSON."""
+    serialized = json.dumps(recordings, sort_keys=True)
+    return hashlib.sha256(serialized.encode()).hexdigest()
 
 
 def first_divergence(recorded: dict, replayed: dict) -> str | None:
@@ -41,6 +57,19 @@ class EventStreamRegressionTest(TestCase):
                 self.assertIsNone(
                     first_divergence(RECORDED[battle.key], recording(battle))
                 )
+
+    def test_with_the_strength_term_at_zero_the_battles_log_the_90_recording(
+        self,
+    ):
+        # The re-record for tarmar-rules#4 changed the STR damage term and
+        # nothing else: held at 0, every battle logs what the #90 recording
+        # held, event for event, and ends as it did.
+        with without_strength_damage():
+            recordings = {battle.key: recording(battle) for battle in BATTLES}
+        self.assertEqual(
+            recordings_hash(json.loads(json.dumps(recordings))),
+            RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256,
+        )
 
     def test_a_changed_event_is_caught(self):
         # The comparison is by digest of the whole event: one payload value
