@@ -65,8 +65,9 @@ ALL_OPTIONS: dict[str, str] = {**DISENGAGED_OPTIONS, **ENGAGED_OPTIONS, **HTH_OP
 # simulator does not model. o/t/v are HTH options: o needs one of "Entering
 # Hand-to-Hand"'s conditions (tarmar-studio #823), t is a bare-handed or
 # dagger strike at HTH range (#815), and v is the HTH DISENGAGE (a grappled
-# figure's Struggle Free). u DRAW DAGGER is offered to a figure in a grapple
-# or in hand-to-hand with a dagger to draw (tarmar-engine #19).
+# figure's Struggle Free). u DRAW DAGGER is offered to a figure in
+# hand-to-hand with a dagger to draw (tarmar-engine #19), and never to a held
+# one, which may not ready a new weapon (tarmar-engine #102).
 IMPLEMENTED: frozenset[str] = frozenset(
     {
         "a",
@@ -148,14 +149,25 @@ GRAPPLED_ACTIONS: dict[str, str] = {
     "hold_still": "HOLD STILL",
 }
 
-# What else a held figure may do, by the same page: draw a dagger to strike
-# back with (u, "Roll 3d6 ≤ DEX to ready dagger") and cast a spell it can
-# cast with no gestures and no incantation (Spell Mastery 3, tarmar-studio
-# #821/#822). Offered beside the three above when the figure can.
+# What else a held figure may do, by the same page: cast a spell it can cast
+# with no gestures and no incantation (Spell Mastery 3, tarmar-studio #821).
+# Offered beside the three above when the figure can. It may not draw a
+# dagger: the page says it cannot "ready a new weapon", and strikes back with
+# one only "if already drawn" (tarmar-engine #102, which withdrew tarmar-studio
+# #822's DRAW DAGGER for a held figure).
 GRAPPLED_EXTRA_ACTIONS: dict[str, str] = {
-    "u": "DRAW DAGGER",
     "r": "CAST SPELL",
 }
+
+# The options that put a weapon in hand: READY WEAPON, CHANGE WEAPON and
+# PICK UP WEAPON, in that order.
+REARM_OPTIONS: tuple[str, str, str] = ("e", "m", "q")
+
+# The options that ready a new weapon: the three above and DRAW DAGGER. A held
+# figure takes none of them; hand-to-hand-and-grappling.md says it cannot
+# "ready a new weapon", and a figure grappled after choosing one in Initial
+# Movement is refused it when it acts (tarmar-engine #102).
+NEW_WEAPON_OPTIONS: frozenset[str] = frozenset({*REARM_OPTIONS, "u"})
 
 # The grappler's own turn choices, same gap, same convention.
 GRAPPLER_ACTIONS: dict[str, str] = {

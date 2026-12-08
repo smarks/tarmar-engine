@@ -1788,10 +1788,11 @@ class DrawDaggerInHandToHandTest(TestCase):
                 if not held.is_beast:
                     # The hand-to-hand menu offers it exactly then.
                     self.assertEqual("u" in letters(state, 1), draws)
-                    # So does a held figure's.
+                    # A held figure's never does: it cannot "ready a new
+                    # weapon" (tarmar-engine #102).
                     held.hth_with, state.by_id(2).hth_with = [], []
                     held.grappled_by, state.by_id(2).grappling = 2, 1
-                    self.assertEqual("u" in letters(state, 1), draws)
+                    self.assertNotIn("u", letters(state, 1))
 
     def test_the_engine_refuses_what_the_menu_does_not_offer(self):
         state = held_pair({"weapon": DAGGER, "spare_weapons": [DAGGER]}, self.BARE)
@@ -1802,6 +1803,25 @@ class DrawDaggerInHandToHandTest(TestCase):
             "has no dagger to draw", events_of_type(events, "info")[0]["message"]
         )
         self.assertEqual(held.spare_weapons, [DAGGER])
+
+    def test_the_engine_draw_roll_takes_the_band_and_the_off_balance_penalty(self):
+        # The roll reads the one penalty every action roll reads
+        # (tarmar-engine #43): the -2 injury band and the -2 owed off-balance.
+        state = held_pair({"spare_weapons": [DAGGER]}, self.BARE)
+        figure = state.by_id(1)
+        figure.fatigue = 5  # max_fatigue 40: within the 1-5 band, -2.
+        figure.off_balance = True
+        figure.chosen_letter = "u"
+        events = []
+        runner_for(state, [[2, 2, 2]], events).execute_action(figure)
+        draw = events_of_type(events, "roll")[0]
+        self.assertEqual(draw["payload"]["purpose"], "draw dagger")
+        self.assertEqual(draw["payload"]["target_number"], figure.dexterity - 4)
+        self.assertEqual(figure.weapon.item_id, "dagger")
+        # The broadsword the drawing hand let go falls to the figure's hex.
+        (dropped,) = state.ground_weapons
+        self.assertEqual(dropped.weapon.item_id, "broadsword")
+        self.assertEqual(dropped.position, figure.position)
 
     def test_a_failed_draw_leaves_the_hand_and_the_dagger(self):
         state = held_pair({"spare_weapons": [DAGGER]}, self.BARE)
@@ -1837,7 +1857,7 @@ class DrawDaggerInHandToHandTest(TestCase):
             "turns, no more, so the rate stands: 2.514",
         )
 
-    def test_the_roll_takes_the_band_and_an_owed_off_balance(self):
+    def test_the_draw_forecast_takes_an_owed_off_balance_this_turn_alone(self):
         # Off-balance comes off this turn's roll alone, as the engine rolls it.
         state = held_pair(
             {**self.BARE, "spare_weapons": [DAGGER], "off_balance": True}, self.BARE

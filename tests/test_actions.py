@@ -13,7 +13,8 @@ class ImplementedLettersTest(TestCase):
     def test_draw_dagger_is_implemented(self):
         # Was test_draw_dagger_remains_unimplemented, which pinned the gap
         # tarmar-studio #822 reports ("no DRAW DAGGER option either"): u now
-        # readies a drawn dagger for Strike Back, with e/m/q beside it (#780).
+        # readies a dagger in hand-to-hand, with e/m/q beside it (#780), and
+        # never for a held figure (tarmar-engine #102).
         self.assertIn("u", actions.IMPLEMENTED)
 
 
@@ -22,6 +23,11 @@ class GrappleActionDictsTest(TestCase):
         self.assertEqual(actions.GRAPPLED_ACTIONS["v"], "STRUGGLE FREE")
         self.assertEqual(actions.GRAPPLED_ACTIONS["t"], "STRIKE BACK")
         self.assertIn("hold_still", actions.GRAPPLED_ACTIONS)
+
+    def test_a_held_figure_readies_no_weapon(self):
+        # hand-to-hand-and-grappling.md: a held figure cannot "ready a new
+        # weapon"; beyond the three, only a cast (tarmar-engine #102).
+        self.assertEqual(actions.GRAPPLED_EXTRA_ACTIONS, {"r": "CAST SPELL"})
 
     def test_grappler_actions_have_no_lettered_equivalent(self):
         self.assertEqual(

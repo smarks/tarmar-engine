@@ -1225,6 +1225,18 @@ class TurnRunner:
 
     def _execute_option(self, combatant: CombatantState) -> None:
         letter = actions.base_option(combatant.chosen_letter)
+        if combatant.grappled_by is not None and letter in actions.NEW_WEAPON_OPTIONS:
+            # hand-to-hand-and-grappling.md: a held figure cannot "ready a
+            # new weapon". Its menu offers none of these, but a figure
+            # grappled after it chose one in Initial Movement still holds
+            # the choice when it acts (tarmar-engine #102).
+            self.emit(
+                "info",
+                f"{combatant.name} is held and cannot ready a new weapon",
+                actor=combatant.name,
+                payload={"letter": letter},
+            )
+            return
         if letter in ("g", "p"):
             combatant.prone = False
             self.emit(
@@ -2357,13 +2369,18 @@ class TurnRunner:
         )
 
     def draw_dagger(self, combatant: CombatantState) -> None:
-        """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822).
+        """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822), for a
+        figure in hand-to-hand; whatever it held falls to its hex.
 
-        A held figure may not ready a weapon that needs a free hand; the
-        dagger is the one it may draw, and whatever it held falls to its hex.
-        Which dagger, and whether there is one to draw, is
-        :func:`.weapons.dagger_to_draw`'s reading, the menu's own. A failed
-        roll leaves the dagger where it is carried and the hand as it was.
+        A held figure draws nothing: hand-to-hand-and-grappling.md says it
+        cannot "ready a new weapon", and strikes back with a dagger only "if
+        already drawn" (tarmar-engine #102). Its menu does not offer the
+        draw, and :meth:`_execute_option` refuses it in the log, as it
+        refuses every option that readies a new weapon
+        (:data:`.actions.NEW_WEAPON_OPTIONS`). Which dagger, and whether there
+        is one to draw, is :func:`.weapons.dagger_to_draw`'s reading, the
+        menu's own. A failed roll leaves the dagger where it is carried and
+        the hand as it was.
         """
         dagger = weapons.dagger_to_draw(combatant)
         if dagger is None:

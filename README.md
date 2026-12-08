@@ -238,7 +238,8 @@ What a consuming game now fills in:
 The menu (`policy.choose_option`'s candidates) is the legal menu, and gains
 keys a manual player can pick: `sprint`, the yielded movers (`a_yield`,
 `sprint_yield`, `b_yield`, `c_yield`), `d`, `e`, `l`, `m`, `q`, standalone
-`t`, and `u` for a held figure. `run_turn` takes an optional
+`t`, and `u` for a figure in hand-to-hand with a dagger to draw (never a
+held one, #102). `run_turn` takes an optional
 `choose_retreat` for the pusher's forced-retreat choices.
 `tarmar_engine.house_rulings` records every reading the engine makes where a
 page is silent, each marked for Spencer.

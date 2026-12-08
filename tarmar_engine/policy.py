@@ -22,11 +22,11 @@ normal scoring entirely with a fixed default: a held figure always attempts
 Struggle Free, and a grappler always Squeezes. Neither weighs Hold
 Still/Strike Back or Maintain/Release against anything — they are only
 listed as zero-score candidates so the decision log still shows what else
-was on the table. A held figure's list also carries DRAW DAGGER when it has
-one to draw, and a cast for each spell known at Spell Mastery 3 — both at
-zero, for a player to choose. Beasts never attempt a grapple at all (no
-hands to hold with); this is consistent with the rest of their melee-only
-subset.
+was on the table. A held figure's list also carries a cast for each spell
+known at Spell Mastery 3, at zero, for a player to choose; never DRAW DAGGER,
+since a held figure may not ready a new weapon (tarmar-engine #102).
+Beasts never attempt a grapple at all (no hands to hold with); this is
+consistent with the rest of their melee-only subset.
 
 **The menu is the legal menu.** A game that lets a person choose (tarmar-
 studio's manual control) offers exactly these candidates, so every option
@@ -163,9 +163,8 @@ BREAK_AWAY_STALL_EDGE = 0.05
 # The die each figure rolls for its place in a turn's movement order
 # (turn-sequence.md: "1d6 + adjDEX modifier").
 INITIATIVE_DIE_SIDES = 6
-# The options that put a weapon in hand: READY WEAPON, CHANGE WEAPON and
-# PICK UP WEAPON, in that order.
-REARM_OPTIONS: tuple[str, str, str] = ("e", "m", "q")
+# The options that put a weapon in hand (:data:`.actions.REARM_OPTIONS`).
+REARM_OPTIONS = actions.REARM_OPTIONS
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
@@ -1911,10 +1910,13 @@ def _grappled_decision(
     """A held figure's fixed turn choice: always Struggle Free.
 
     hand-to-hand-and-grappling.md's "Being Grappled" options — Struggle
-    Free, Strike Back, Hold Still — replace the whole normal candidate set.
-    No weighing: escaping always outscores fighting back or waiting, by
-    construction (module docstring's "deliberately dumb" grapple AI).
-    ``magic`` is passed on to the casts (:func:`_mastery_three_casts`).
+    Free, Strike Back, Hold Still — replace the whole normal candidate set,
+    with the casts the same page allows beside them. No DRAW DAGGER: the page
+    says a held figure cannot "ready a new weapon", and Strike Back takes a
+    dagger only "if already drawn" (tarmar-engine #102). No weighing:
+    escaping always outscores fighting back or waiting, by construction
+    (module docstring's "deliberately dumb" grapple AI). ``magic`` is passed
+    on to the casts (:func:`_mastery_three_casts`).
     """
     grappler_id = actor.grappled_by
     # The step the engine expects to take, for the forecast; the engine works
@@ -1943,20 +1945,9 @@ def _grappled_decision(
             target_id=grappler_id,
         ),
     ]
-    # The same page's other two: a dagger to draw (#822), and a spell cast
-    # with neither gestures nor words (Spell Mastery 3, #821). Listed for a
-    # player to choose; the fixed default above stands.
-    if weapons.dagger_to_draw(actor) is not None:
-        candidates.append(
-            Candidate(
-                "u",
-                actions.GRAPPLED_EXTRA_ACTIONS["u"],
-                PLAYER_ONLY_SCORE,
-                "Roll 3d6 ≤ DEX to ready a dagger to strike back with "
-                f"({GRAPPLE_TACTICS_RATIONALE})",
-                target_id=grappler_id,
-            )
-        )
+    # The same page's spell cast with neither gestures nor words (Spell
+    # Mastery 3, #821). Listed for a player to choose; the fixed default
+    # above stands.
     candidates += _mastery_three_casts(
         state, actor, beyond_purse, casting_failure, every_target, magic=magic
     )

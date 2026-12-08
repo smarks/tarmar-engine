@@ -63,6 +63,32 @@ def runner_for(state, faces=(), events=None, **kwargs):
     return engine.TurnRunner(state, ScriptedRoller(list(faces)), sink, **kwargs)
 
 
+class ByPurposeRoller(ScriptedRoller):
+    """Scripted faces for the rolls of the purposes given, the midline
+    defaults for every other roll: a full turn whose one roll that matters
+    is named, whatever order the rest come in."""
+
+    def __init__(self, faces_by_purpose: dict[str, tuple[int, ...]]):
+        super().__init__()
+        self.faces_by_purpose = faces_by_purpose
+
+    def roll(
+        self, specification, *, purpose, modifier=0, target_number=None, outcome=None
+    ):
+        self.faces_queue = (
+            [list(self.faces_by_purpose[purpose])]
+            if purpose in self.faces_by_purpose
+            else []
+        )
+        return super().roll(
+            specification,
+            purpose=purpose,
+            modifier=modifier,
+            target_number=target_number,
+            outcome=outcome,
+        )
+
+
 def fixed_choice(letter, target_id=None, spell_key=""):
     """A choose_option that always picks one option (a player's choice)."""
 
@@ -874,8 +900,10 @@ class GrappledCasterTest(TestCase):
 
 class StrikeBackWithADaggerTest(TestCase):
     """#822 — hand-to-hand-and-grappling.md: "**Strike Back** — a normal
-    unarmed strike (or dagger, if already drawn)"; action-options.md "u |
-    DRAW DAGGER | Roll 3d6 ≤ DEX to ready dagger"."""
+    unarmed strike (or dagger, if already drawn)". tarmar-engine #102: a held
+    figure cannot "ready a new weapon", so it draws no dagger to strike back
+    with; drawing one in hand-to-hand is
+    ``test_hth_table_and_destinations.DrawDaggerInHandToHandTest``."""
 
     def held(self):
         state = duel_state()
@@ -894,27 +922,111 @@ class StrikeBackWithADaggerTest(TestCase):
             events_of_type(events, "roll")[0]["payload"]["modifier"], 1 + 2 + 4
         )
 
-    def test_draw_dagger_is_offered_and_readies_it(self):
+    def test_a_held_figure_is_offered_no_draw(self):
+        """Struggle Free, Strike Back and Hold still, and nothing else, for a
+        held figure with a dagger carried and no spell to cast."""
         state, held = self.held()
         held.spare_weapons = [DAGGER]
-        self.assertIn("u", letters(state, 1))
-        runner_for(state, [[2, 2, 2]]).draw_dagger(held)
-        self.assertEqual(held.weapon.item_id, "dagger")
-        self.assertEqual(state.ground_weapons[0].weapon.item_id, "broadsword")
+        self.assertIsNotNone(weapons.dagger_to_draw(held))
+        self.assertEqual(letters(state, 1), ["v", "t", "hold_still"])
 
-    def test_the_draw_roll_takes_the_band_and_the_off_balance_penalty(self):
-        # The roll reads the one penalty every action roll reads
-        # (tarmar-engine #43): the -2 injury band and the -2 owed off-balance.
-        state, held = self.held()
-        held.spare_weapons = [DAGGER]
-        held.fatigue = 5  # max_fatigue 40: within the 1-5 band, -2.
-        held.off_balance = True
-        held.chosen_letter = "u"
+
+class HeldFigureReadiesNoWeaponTest(TestCase):
+    """tarmar-engine #102 — hand-to-hand-and-grappling.md: a held figure
+    cannot "ready a new weapon". Its menu offers no READY WEAPON, CHANGE
+    WEAPON, PICK UP WEAPON or DRAW DAGGER, and a figure grappled after
+    choosing one in Initial Movement is refused it when it acts: no roll,
+    nothing readied, the weapons where they were."""
+
+    REFUSAL = "is held and cannot ready a new weapon"
+
+    def armed_with_a_dagger_to_hand(self, held: bool) -> BattleState:
+        """The duel's figure 1, a broadsword in hand, with a dagger carried
+        and another lying in its hex; held by figure 2 or not."""
+        state = duel_state()
+        figure = state.by_id(1)
+        figure.spare_weapons = [DAGGER]
+        state.ground_weapons = [GroundWeapon(0, 0, DAGGER)]
+        if held:
+            figure.grappled_by, state.by_id(2).grappling = 2, 1
+        return state
+
+    def assert_refused(self, letter: str) -> None:
+        """Held, the option is refused; free, the same option readies the
+        dagger, so the refusal is the hold's."""
+        state = self.armed_with_a_dagger_to_hand(held=True)
+        figure = state.by_id(1)
+        sword = figure.weapon
+        figure.chosen_letter = letter
         events = []
-        runner_for(state, [[2, 2, 2]], events).execute_action(held)
-        draw = events_of_type(events, "roll")[0]
-        self.assertEqual(draw["payload"]["purpose"], "draw dagger")
-        self.assertEqual(draw["payload"]["target_number"], held.dexterity - 4)
+        runner_for(state, [[2, 2, 2]], events).execute_action(figure)
+        self.assertEqual(events_of_type(events, "roll"), [])
+        self.assertEqual(figure.weapon, sword)
+        self.assertEqual(figure.spare_weapons, [DAGGER])
+        self.assertEqual(state.ground_weapons, [GroundWeapon(0, 0, DAGGER)])
+        (refusal,) = events_of_type(events, "info")
+        self.assertIn(self.REFUSAL, refusal["message"])
+        self.assertEqual(refusal["payload"], {"letter": letter})
+
+        free = self.armed_with_a_dagger_to_hand(held=False)
+        free.by_id(1).chosen_letter = letter
+        runner_for(free, [[2, 2, 2]]).execute_action(free.by_id(1))
+        self.assertEqual(free.by_id(1).weapon.item_id, "dagger")
+
+    def test_the_set_is_the_three_rearming_options_and_the_draw(self):
+        self.assertEqual(actions.NEW_WEAPON_OPTIONS, {"e", "m", "q", "u"})
+
+    def test_ready_weapon_is_refused(self):
+        self.assert_refused("e")
+
+    def test_change_weapon_is_refused(self):
+        self.assert_refused("m")
+
+    def test_pick_up_weapon_is_refused(self):
+        self.assert_refused("q")
+
+    def test_draw_dagger_is_refused(self):
+        self.assert_refused("u")
+
+    def test_a_grapple_landing_before_the_figure_acts_refuses_its_choice(self):
+        """A full turn: figure 1 chooses CHANGE WEAPON, figure 2, quicker and
+        facing a slower figure, attempts hand-to-hand and lands it first in
+        the Actions phase; figure 1's change is then refused."""
+        state = duel_state()
+        changer, grappler = state.by_id(1), state.by_id(2)
+        changer.spare_weapons = [DAGGER]
+        changer.movement_modifier = -1
+        changer.dexterity, grappler.dexterity = 10, 15
+        sword = changer.weapon
+        choices = {1: ("m", None), 2: ("o", 1)}
+
+        def choose(_state, actor):
+            letter, target_id = choices[actor.combatant_id]
+            chosen = Candidate(
+                letter, actions.option_name(letter), 1.0, "test", target_id
+            )
+            return Decision(chosen=chosen, candidates=[chosen])
+
+        events = []
+        engine.run_turn(
+            state, ByPurposeRoller({"grapple attempt": (19,)}), events.append, choose
+        )
+        self.assertEqual(changer.grappled_by, 2)
+        acted = [
+            (event["actor"], event["event_type"], event["message"])
+            for event in events
+            if event["event_type"] in ("action", "info") and event["actor"]
+        ]
+        self.assertEqual(
+            acted,
+            [
+                ("Fighter 2", "action", "Fighter 2 grapples and holds Fighter 1"),
+                ("Fighter 1", "info", f"Fighter 1 {self.REFUSAL}"),
+            ],
+        )
+        self.assertEqual(changer.weapon, sword)
+        self.assertEqual(changer.spare_weapons, [DAGGER])
+        self.assertEqual(state.ground_weapons, [])
 
 
 class HthEntryConditionsTest(TestCase):
