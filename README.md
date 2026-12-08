@@ -1630,6 +1630,55 @@ For a consuming game:
   threat scale (1.829 expected incoming damage from Archer / 2, capped at
   1.000)".
 
+## A blow that lands only on a natural 20 says so (v0.9.30)
+
+A rationale's wording, and nothing else (#119). **No score, choice, die or
+printed number changes.**
+
+A dagger through plate, 1d6 less 6 stops, gets nothing through on an
+ordinary hit. Its 1.706 expected damage a hit is all a natural 20's
+critical, and the studio's turn menu says "only on a natural 20" of it, but
+the engine's rationale, which the studio prints under the menu and in the
+battle log, did not. Now it does:
+
+- **An attack's working.** Where no ordinary hit gets anything through the
+  armour stops (`combat_math.expected_damage` of the dice less the stops is
+  0), or the blow hits on one face of the d20 alone, the expected damage is
+  followed by ", only on a natural 20": "d20 +1 vs TN 23 — P(hit) 0.050 (1
+  of 20 faces) x 1.706 expected damage, only on a natural 20 (1d6 less 6
+  armour stops) = 0.085". That covers ATTACK, CHARGE ATTACK, MISSILE
+  ATTACK, ONE LAST SHOT and a strike in close. A cast rolls no d20 and never
+  says it.
+- **The threat lines.** DEFEND's and DISENGAGE's threat scale, and each of
+  DODGE's, say so after the arithmetic when every blow or shot they count
+  lands only on a natural 20: "0.050 threat scale (0.100 expected incoming
+  damage / 2, capped at 1.000, that damage only on a natural 20)". A threat
+  summed from two blows, one of which gets through on an ordinary hit, says
+  nothing.
+- **The fight forecasts.** Breaking away from hand-to-hand and drawing a
+  dagger print rates a turn, and each says the same where every blow it is
+  made of lands only on a natural 20: a play's damage and the rate it keeps
+  up ("CHARGE ATTACK (0.085, only on a natural 20)"), the blows struck in
+  close, the strike in close and the dagger's, what each side deals and
+  takes a turn once the fight settles, and the fight's own rate ("40 damage
+  over 401.350 turns = 0.100 a turn, only on a natural 20"). Where one
+  clause prints two figures, the words name the one they are about, or say
+  "both": "0.282 dealt and 0.098 taken a turn (the 0.098 only on a natural
+  20)", "(0.100 for 0.068, both only on a natural 20)". A rate with an
+  ordinary hit in it says nothing, and neither does a figure of 0. Totals
+  over a stretch of turns and the score's own arithmetic are printed as
+  they were.
+- **Recordings.** No recorded battle holds such a blow, so the event
+  streams are as recorded.
+
+For a consuming game:
+
+- **Names added, none renamed.** `policy.NATURAL_TWENTY_ONLY`, the words
+  every line prints; `policy.natural_twenty_note`, which adds them; and
+  `Forecast.natural_twenty_only`, read off the forecast's own figures.
+- **Payloads.** No key is new. `Forecast.to_payload()` carries the fields it
+  did; a caller that wants the flag reads the property.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

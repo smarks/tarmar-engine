@@ -32,6 +32,7 @@ from tarmar_engine.state import BattleState, CombatantState, WeaponState
 from .test_battle_rules_pass import DAGGER, SMALL_BOW
 from .test_engine import SeededStubRoller
 from .test_forecast_penalties import option
+from .test_free_standoff import incoming_threat
 from .test_hth_table_and_destinations import PLATE, held_pair
 from .test_state import make_combatant
 
@@ -165,7 +166,7 @@ class StepAwayIsPricedByTheThreatTest(TestCase):
     def test_a_hurt_swordsman_in_plate_swings_at_the_knife_beside_it(self):
         state = apart(1, hurt(SWORDSMAN), hurt(KNIFE_FIGHTER))
         figure = state.by_id(1)
-        incoming = policy._incoming_melee_threat(state, figure)
+        incoming = incoming_threat(state, figure)
         step = option(state, DISENGAGE)
         self.assertGreater(incoming, 0.0)
         self.assertEqual(
@@ -199,7 +200,7 @@ class StepAwayIsPricedByTheThreatTest(TestCase):
             with self.subTest(figure=label):
                 state = apart(1, fields)
                 self.assertGreaterEqual(
-                    policy._incoming_melee_threat(state, state.by_id(1)),
+                    incoming_threat(state, state.by_id(1)),
                     policy.FULL_THREAT,
                 )
                 self.assertEqual(

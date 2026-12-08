@@ -64,7 +64,7 @@ from __future__ import annotations
 
 import copy
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from itertools import count
 from typing import TypeVar
@@ -192,6 +192,11 @@ ANCHOR_OPTION = "anchor"
 #: What the name of a cast offered as a True cast adds to the cast's own
 #: (tarmar-engine #77).
 TRUE_CAST_MARK = "TRUE CAST"
+#: What a forecast's expected damage says when every hit it counts is a
+#: natural 20: no ordinary hit gets through the armour, or the blow hits on
+#: that one face of the d20 alone (tarmar-engine #119). The studio's turn
+#: menu says the same of the same blow.
+NATURAL_TWENTY_ONLY = f"only on a natural {combat.DIE_FACES}"
 
 #: The options that deal a non-ranged blow, which DEFEND's TN bonus is
 #: against: ATTACK, CHARGE ATTACK and HTH ATTACK.
@@ -280,16 +285,39 @@ class Forecast:
         """P(land) times the expected damage, as :func:`product_of` takes it."""
         return product_of(self.hit_chance, self.expected_damage)
 
+    @property
+    def natural_twenty_only(self) -> bool:
+        """Is every hit this forecast's expected damage counts a natural 20?
+
+        So for a d20 attack that deals damage and either hits on one face
+        alone, or whose ordinary hit's dice get nothing through the armour
+        stops (:func:`.combat_math.expected_damage`): the damage is a
+        critical's, which only a natural 20 rolls (tarmar-engine #119). A
+        dagger through plate, 1d6 less 6 stops, forecasts 1.706 a hit, every
+        point of it from a 20. Never so for a cast, which rolls no d20.
+        """
+        if self.winning_faces is None or self.expected_damage == 0:
+            return False
+        return (
+            self.winning_faces == 1
+            or combat_math.expected_damage(self.damage_expression, self.armour_stops)
+            == 0
+        )
+
     def working(self, aimed_at: str = "") -> str:
         """The forecast as the rationale prints it, ending in its score.
 
         A d20 attack: "d20 +3 vs TN 15 — P(hit) 0.450 (9 of 20 faces) x
         6.350 expected damage (2d6-1 less 0 armour stops) = 2.857". A cast:
         "P(land) 0.375 x 3.500 expected damage on Foe (1d6 less 0 armour
-        stops) = 1.312", ``aimed_at`` naming whom (" on Foe").
+        stops) = 1.312", ``aimed_at`` naming whom (" on Foe"). An attack
+        whose every hit is a natural 20 says so after its expected damage
+        (:func:`natural_twenty_note`): "x 1.706 expected damage, only on a
+        natural 20 (1d6 less 6 armour stops)".
         """
         damage = (
-            f"x {score_text(self.expected_damage)} expected damage{aimed_at} "
+            f"x {score_text(self.expected_damage)} expected damage{aimed_at}"
+            f"{natural_twenty_note((self,))} "
             f"({self.damage_expression} less {self.armour_stops} armour stops) "
             f"= {score_text(self.score)}"
         )
@@ -309,6 +337,79 @@ class Forecast:
         """The forecast's figures by field name, ``None`` where they do not
         apply (a cast's d20 figures)."""
         return asdict(self)
+
+
+def natural_twenty_note(forecasts: Sequence[Forecast]) -> str:
+    """What a rationale adds after an expected damage built from
+    ``forecasts``: ", only on a natural 20" when there are some and every
+    one of them lands its damage on natural 20s alone
+    (:attr:`Forecast.natural_twenty_only`), and nothing otherwise. A sum
+    with one ordinary hit in it is not all natural 20s, and says nothing
+    (tarmar-engine #119)."""
+    if forecasts and all(forecast.natural_twenty_only for forecast in forecasts):
+        return f", {NATURAL_TWENTY_ONLY}"
+    return ""
+
+
+def _figure_note(figure: float, forecasts: Sequence[Forecast]) -> str:
+    """:func:`natural_twenty_note` for a printed figure made of
+    ``forecasts``' blows (a play's damage, a strike a turn, a fight's rate):
+    nothing for a figure of 0, which no blow lands (tarmar-engine #119)."""
+    return natural_twenty_note(forecasts) if figure else ""
+
+
+def _mid_sentence(note: str) -> str:
+    """A note as it reads where the sentence goes on after it, closed by a
+    comma: ", only on a natural 20,"; nothing for no note."""
+    return f"{note}," if note else ""
+
+
+def _pair_note(
+    first: float,
+    first_note: str,
+    second: float,
+    second_note: str,
+    *,
+    in_brackets: bool,
+) -> str:
+    """What a rationale adds after a clause that prints two figures, each
+    with its own note (:func:`_figure_note`), so the words say which figure
+    they are about, or nothing (tarmar-engine #119). A note after the clause
+    alone, "0.282 dealt and 0.098 taken a turn, only on a natural 20", read
+    as if it were about both.
+
+    A clause standing in the sentence takes the words in brackets: "0.282
+    dealt and 0.098 taken a turn (the 0.098 only on a natural 20)". One
+    already in brackets, ``in_brackets``, takes them after a comma: "(0.100
+    for 0.068, both only on a natural 20)".
+    """
+    if first_note and second_note:
+        words = f"both {NATURAL_TWENTY_ONLY}"
+    elif first_note or second_note:
+        figure = first if first_note else second
+        words = f"the {score_text(figure)} {NATURAL_TWENTY_ONLY}"
+    else:
+        return ""
+    return f", {words}" if in_brackets else f" ({words})"
+
+
+def _threat_text(
+    scale: float, damage: float, forecasts: Sequence[Forecast], source: str = ""
+) -> str:
+    """A threat scale as DEFEND, DISENGAGE and DODGE print it, with the
+    expected incoming damage it came from and ``source`` naming whose
+    (" from Archer"): "0.853 threat scale (1.706 expected incoming damage
+    / 2, capped at 1.000)". Damage from natural 20s alone says so after the
+    arithmetic (:func:`natural_twenty_note`): "(0.100 expected incoming
+    damage / 2, capped at 1.000, that damage only on a natural 20)"."""
+    tail = (
+        f", that damage {NATURAL_TWENTY_ONLY}" if natural_twenty_note(forecasts) else ""
+    )
+    return (
+        f"{score_text(scale)} threat scale ({score_text(damage)} "
+        f"expected incoming damage{source} / {FULL_THREAT:g}, "
+        f"capped at 1.000{tail})"
+    )
 
 
 def _d20_forecast(
@@ -521,24 +622,39 @@ def four_d6_at_most(target: int) -> float:
     return outcomes / 1296
 
 
-def _incoming_melee_threat(state: BattleState, actor: CombatantState) -> float:
-    """Expected melee damage per turn from adjacent enemies, if each makes the
-    blow its own menu would aim at the actor (:func:`_melee_blow_at`): the
-    blow's own forecast, P(hit) times expected damage with the enemy's
-    penalties off the roll. That is the score the enemy's menu prints for
-    the option, but for a wounded beast's, which prints the score its caution
-    has scaled down (:func:`_beast_caution`); the threat is what the blow
-    would do if made. An enemy whose menu holds no such blow adds nothing: a
-    bow or crossbow in hand "is no club" (tarmar-studio #815), and a figure
-    that defended against one guarded against a blow that could not come
-    (tarmar-engine #90)."""
-    threat = 0.0
+def _incoming_melee_blows(state: BattleState, actor: CombatantState) -> list[Forecast]:
+    """The blows the enemies beside ``actor`` would aim at it, one for each
+    enemy whose menu holds one, in the enemies' order: the blow its own menu
+    would aim at the actor (:func:`_melee_blow_at`), whose score is P(hit)
+    times expected damage with the enemy's penalties off the roll.
+
+    Their scores added (:func:`_threat_damage`) are the expected melee
+    damage a turn DEFEND and DISENGAGE are priced by. A blow's score is the
+    one the enemy's menu prints for the option, but for a wounded beast's,
+    which prints the score its caution has scaled down
+    (:func:`_beast_caution`); the threat is what the blow would do if made.
+    An enemy whose menu holds no such blow adds nothing: a bow or crossbow in
+    hand "is no club" (tarmar-studio #815), and a figure that defended
+    against one guarded against a blow that could not come (tarmar-engine
+    #90). The blows are kept, not only their sum, so the rationale can say
+    where the damage comes from (tarmar-engine #119)."""
+    blows: list[Forecast] = []
     for enemy in state.enemies_of(actor):
         if not combat_math.figures_adjacent(actor, enemy):
             continue
         blow = _melee_blow_at(state, enemy, actor)
         if blow is not None:
-            threat += blow.score
+            blows.append(blow)
+    return blows
+
+
+def _threat_damage(blows: Sequence[Forecast]) -> float:
+    """The blows' scores added one by one, in their order, as the threat
+    always was: not :func:`sum`, which adds floats differently from Python
+    3.12 on (tarmar-engine #65)."""
+    threat = 0.0
+    for blow in blows:
+        threat += blow.score
     return threat
 
 
@@ -2172,14 +2288,15 @@ def _expected_turns_to_succeed(first_chance: float, later_chance: float) -> floa
 
 def _blow_in_close(
     state: BattleState, striker: CombatantState, target: CombatantState
-) -> float:
-    """The expected damage a turn ``striker`` deals ``target`` while the pair
-    is in hand-to-hand: its strike in close (t), or for a beast, which keeps
-    its own menu there (:func:`.movement.in_hand_to_hand`), its attack. Next
-    turn's, as the blows of a fight still to come."""
+) -> Forecast:
+    """The blow ``striker`` deals ``target`` a turn while the pair is in
+    hand-to-hand, its score the expected damage: its strike in close (t), or
+    for a beast, which keeps its own menu there
+    (:func:`.movement.in_hand_to_hand`), its attack. Next turn's, as the
+    blows of a fight still to come."""
     if striker.is_beast:
-        return _attack_forecast(striker, target, ranged=False, next_turn=True)[0].score
-    return _hth_strike_forecast(state, striker, target, next_turn=True)[0].score
+        return _attack_forecast(striker, target, ranged=False, next_turn=True)[0]
+    return _hth_strike_forecast(state, striker, target, next_turn=True)[0]
 
 
 @dataclass(frozen=True)
@@ -2209,17 +2326,35 @@ class _Play:
     #: ``None``: an entry condition admits it, so the figure may put the pair
     #: back in close whenever it likes, and this is its blow.
     strike_offered: float | None
+    #: The blows :attr:`damage` and :attr:`rate` are made of: the chosen
+    #: option's forecast or, for a rearming option, the forecast of the
+    #: weapon it takes up; and the forecast of :attr:`strike_offered`. What a
+    #: rationale reads to say a figure comes from natural 20s alone
+    #: (tarmar-engine #119).
+    blows: tuple[Forecast, ...] = field(default=(), kw_only=True)
+    strike_blows: tuple[Forecast, ...] = field(default=(), kw_only=True)
+
+    @property
+    def damage_note(self) -> str:
+        """What the rationale adds after :attr:`damage` (:func:`_figure_note`)."""
+        return _figure_note(self.damage, self.blows)
+
+    @property
+    def rate_note(self) -> str:
+        """What the rationale adds after :attr:`rate`."""
+        return _figure_note(self.rate, self.blows)
 
 
 def _kept_up_text(play: _Play) -> str:
     """A play made turn after turn, as a rationale prints it: "ATTACK (1.605
     a turn)", or for one whose first turn differs "ONE LAST SHOT (0.403, then
-    0.000 a turn)"."""
+    0.000 a turn)". A figure made of natural 20s alone says so: "ATTACK
+    (0.085 a turn, only on a natural 20)"."""
     if play.rate == play.damage:
-        return f"{play.option} ({score_text(play.rate)} a turn)"
+        return f"{play.option} ({score_text(play.rate)} a turn{play.rate_note})"
     return (
-        f"{play.option} ({score_text(play.damage)}, then "
-        f"{score_text(play.rate)} a turn)"
+        f"{play.option} ({score_text(play.damage)}{play.damage_note}, then "
+        f"{score_text(play.rate)} a turn{play.rate_note})"
     )
 
 
@@ -2257,14 +2392,25 @@ def _menu_play(
     option = actions.base_option(chosen.letter)
     foe_ids = {foe.combatant_id for foe in foes}
     aimed = chosen.target_id in foe_ids
-    damage = chosen.score if aimed and chosen.forecast is not None else 0.0
+    blows: tuple[Forecast, ...] = ()
+    if aimed and chosen.forecast is not None:
+        blows = (chosen.forecast,)
+    damage = chosen.score if blows else 0.0
     rate = damage
     if option == "l":
         rate = 0.0
     elif option == "f":
         damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
     elif option in REARM_OPTIONS and foes:
-        rate = _rearmed_rate(board, figure, option, foes[0])
+        rate, blows = _rearmed_rate(board, figure, option, foes[0])
+    strike = next(
+        (
+            candidate
+            for candidate in decision.candidates
+            if candidate.letter == "t" and candidate.target_id in foe_ids
+        ),
+        None,
+    )
     return _Play(
         option=chosen.name,
         damage=damage,
@@ -2272,35 +2418,34 @@ def _menu_play(
         closes=aimed and option in movement.MOVEMENT_GAITS,
         kites=option in movement.WALK_SLOW_OPTIONS,
         strikes_in_close=aimed and option == "t",
-        strike_offered=next(
-            (
-                candidate.score
-                for candidate in decision.candidates
-                if candidate.letter == "t" and candidate.target_id in foe_ids
-            ),
-            None,
-        ),
+        strike_offered=None if strike is None else strike.score,
+        blows=blows,
+        strike_blows=()
+        if strike is None or strike.forecast is None
+        else (strike.forecast,),
     )
 
 
 def _rearmed_rate(
     board: BattleState, figure: CombatantState, option: str, foe: CombatantState
-) -> float:
+) -> tuple[float, tuple[Forecast, ...]]:
     """The damage a turn ``figure`` keeps up at ``foe`` once a rearming
     ``option`` has put its weapon in hand: the blow of the weapon the option
     takes up (:func:`best_weapon` of what it may take), a missile weapon's
     at the rate it keeps it up (:func:`_missile_damage`). The turn it rearms
     it deals nothing, and the forecast once took that for every turn after,
-    so a bow changed for a sword was never credited the sword."""
+    so a bow changed for a sword was never credited the sword. With it, the
+    blow's forecast, none where no weapon is taken up (tarmar-engine #119)."""
     taken_up = _rearm_choices(board, figure).get(option)
     if taken_up is None:
-        return 0.0
-    blow = _attack_forecast(
+        return 0.0, ()
+    forecast = _attack_forecast(
         _holding(figure, taken_up), foe, ranged=taken_up.is_missile, next_turn=True
-    )[0].score
+    )[0]
+    blow = forecast.score
     if taken_up.is_missile:
         _volley, blow = _missile_damage(taken_up, figure.dexterity, blow)
-    return blow
+    return blow, (forecast,)
 
 
 def _holding(actor: CombatantState, weapon: WeaponState) -> CombatantState:
@@ -2486,10 +2631,22 @@ class _FightForecast:
     #: The damage that fells each (:func:`_damage_to_fell`).
     figure_fatigue: int
     partner_fatigue: int
-    #: The figure's strike in close at its partner, a turn.
-    strike_in_close: float
-    #: Each partner's blow in close at the figure, a turn.
-    partner_blows_in_close: tuple[float, ...]
+    #: The forecast of the figure's strike in close at its partner, one
+    #: turn's blow.
+    strike: Forecast
+    #: The forecast of each partner's blow in close at the figure, one turn's
+    #: blow (:func:`_blow_in_close`).
+    partner_blows: tuple[Forecast, ...]
+
+    @property
+    def strike_in_close(self) -> float:
+        """The figure's strike in close at its partner, a turn."""
+        return self.strike.score
+
+    @property
+    def partner_blows_in_close(self) -> tuple[float, ...]:
+        """Each partner's blow in close at the figure, a turn."""
+        return tuple(blow.score for blow in self.partner_blows)
 
     @property
     def stretches(self) -> tuple[_Stretch, ...]:
@@ -2497,6 +2654,28 @@ class _FightForecast:
         raise NotImplementedError(
             f"{type(self).__name__} names no stretches of its fight"
         )
+
+    @property
+    def dealt_blows(self) -> tuple[Forecast, ...]:
+        """The blows the damage the figure deals on the course forecast is
+        made of (tarmar-engine #119)."""
+        raise NotImplementedError(f"{type(self).__name__} names no blows it deals")
+
+    @property
+    def strike_note(self) -> str:
+        """What the rationale adds after :attr:`strike_in_close`
+        (:func:`_figure_note`)."""
+        return _figure_note(self.strike_in_close, (self.strike,))
+
+    @property
+    def taken_in_close_note(self) -> str:
+        """What the rationale adds after :attr:`blows_taken_in_close`."""
+        return _figure_note(self.blows_taken_in_close, self.partner_blows)
+
+    @property
+    def rate_note(self) -> str:
+        """What the rationale adds after :attr:`rate`."""
+        return _figure_note(self.rate, self.dealt_blows)
 
     @property
     def blows_taken_in_close(self) -> float:
@@ -2649,11 +2828,12 @@ class _FightForecast:
         text = (
             f": {_amount_text(self.damage_dealt)} damage over "
             f"{score_text(self.fight_turns)} turns = {score_text(self.rate)} a "
-            f"turn. {striking} deals {self._in_close_text()}"
+            f"turn{self.rate_note}. {striking} deals {self._in_close_text()}"
         )
         if self.gets_further:
             counted = (
                 f"its strike's {score_text(self.strike_in_close)} a turn"
+                f"{_mid_sentence(self.strike_note)}"
                 if self.scored_rate > self.rate
                 else "the rate"
             )
@@ -2813,6 +2993,68 @@ class _BreakAwayForecast(_FightForecast):
         return max(self.first_play.rate, self.later_play.rate)
 
     @property
+    def dealt_blows(self) -> tuple[Forecast, ...]:
+        """The blows of the figure's free plays, the first and the later."""
+        return (*self.first_play.blows, *self.later_play.blows)
+
+    @property
+    def steady_dealt_note(self) -> str:
+        """What the rationale adds after :attr:`steady_dealt`: made of the
+        figure's free plays with hand-to-hand resuming, else of its later
+        play."""
+        blows = self.dealt_blows if self.resumes else self.later_play.blows
+        return _figure_note(self.steady_dealt, blows)
+
+    @property
+    def steady_taken_note(self) -> str:
+        """What the rationale adds after :attr:`steady_taken`: made of the
+        partners' later plays, or with hand-to-hand resuming of their blows
+        in close, the strike that takes the figure back into it (or the play
+        beside it) and their plays apart (:func:`_free_before_resuming`)."""
+        if not self.resumes:
+            blows = tuple(
+                blow for play in self.partner_later_plays for blow in play.blows
+            )
+            return _figure_note(self.steady_taken, blows)
+        resuming = tuple(
+            blow
+            for beside, apart in zip(
+                self.partner_later_plays, self.partner_first_plays, strict=True
+            )
+            for blow in (
+                *(
+                    beside.blows
+                    if beside.strike_offered is None
+                    else beside.strike_blows
+                ),
+                *apart.blows,
+            )
+        )
+        return _figure_note(self.steady_taken, (*self.partner_blows, *resuming))
+
+    def _steady_pair_note(self, *, in_brackets: bool) -> str:
+        """What the rationale adds after a clause printing
+        :attr:`steady_dealt` and :attr:`steady_taken` (:func:`_pair_note`)."""
+        return _pair_note(
+            self.steady_dealt,
+            self.steady_dealt_note,
+            self.steady_taken,
+            self.steady_taken_note,
+            in_brackets=in_brackets,
+        )
+
+    def _in_close_pair_note(self) -> str:
+        """What the rationale adds inside the brackets that print
+        :attr:`strike_in_close` and :attr:`blows_taken_in_close`."""
+        return _pair_note(
+            self.strike_in_close,
+            self.strike_note,
+            self.blows_taken_in_close,
+            self.taken_in_close_note,
+            in_brackets=True,
+        )
+
+    @property
     def steady_taken(self) -> float:
         """The damage the figure takes a turn once the fight has settled: the
         partners' later plays' rates, or with hand-to-hand resuming their
@@ -2939,7 +3181,7 @@ class _BreakAwayForecast(_FightForecast):
         """What each side's menu plays once the figure is free."""
         own = (
             f"Once free, {self.figure}'s own menu plays {self.first_play.option} "
-            f"({score_text(self.first_play.damage)})"
+            f"({score_text(self.first_play.damage)}{self.first_play.damage_note})"
         )
         if self.resumes:
             if self.first_play.kites:
@@ -2959,10 +3201,11 @@ class _BreakAwayForecast(_FightForecast):
                 f"{_turns_text(self.cycle_turns)}, so "
                 f"{score_text(self.steady_dealt)} dealt and "
                 f"{score_text(self.steady_taken)} taken a turn"
+                f"{self._steady_pair_note(in_brackets=False)}"
             )
         theirs = "; ".join(
-            f"{name} plays {first.option} ({score_text(first.damage)}), then "
-            f"{_kept_up_text(later)}"
+            f"{name} plays {first.option} ({score_text(first.damage)}"
+            f"{first.damage_note}), then {_kept_up_text(later)}"
             for name, first, later in zip(
                 self.partners,
                 self.partner_first_plays,
@@ -3016,7 +3259,10 @@ class _BreakAwayForecast(_FightForecast):
                 f"{score_text(self.turns_to_get_free)} turns. "
             )
         else:
-            text += f", struck {blows} a turn in close until then. "
+            text += (
+                f", struck {blows} a turn in close"
+                f"{_mid_sentence(self.taken_in_close_note)} until then. "
+            )
         own_fall = _falls_text(
             self.figure, self.figure_fatigue, self.turns_until_felled
         )
@@ -3038,8 +3284,10 @@ class _BreakAwayForecast(_FightForecast):
             return (
                 f"{text}. Free, {self.figure} trades worse blows "
                 f"({score_text(self.steady_dealt)} for "
-                f"{score_text(self.steady_taken)} a turn) than in close "
-                f"({score_text(self.strike_in_close)} for {blows}), and does not "
+                f"{score_text(self.steady_taken)} a turn"
+                f"{self._steady_pair_note(in_brackets=True)}) than in close "
+                f"({score_text(self.strike_in_close)} for {blows}"
+                f"{self._in_close_pair_note()}), and does not "
                 f"fell {self.partner} within "
                 f"{_share_text(BREAK_AWAY_WIN_MARGIN, 'the turns it stands')}. "
                 "So only the "
@@ -3162,9 +3410,7 @@ def _forecast_break_away(
     """
     partner = partners[0]
     escape_dexterity, later_escape_dexterity = _roll_dexterities(actor)
-    strike_in_close = _hth_strike_forecast(state, actor, partner, next_turn=True)[
-        0
-    ].score
+    strike = _hth_strike_forecast(state, actor, partner, next_turn=True)[0]
 
     board = _board_once_parted(state, actor, partners)
     figure = board.by_id(actor.combatant_id)
@@ -3228,11 +3474,9 @@ def _forecast_break_away(
         later_escape_chance=round_score(four_d6_at_most(later_escape_dexterity)),
         partner_escape_chance=partner_escape_chances[0],
         later_partner_escape_chance=partner_escape_chances[1],
-        strike_in_close=strike_in_close,
+        strike=strike,
         partners=tuple(other.name for other in partners),
-        partner_blows_in_close=tuple(
-            _blow_in_close(state, other, actor) for other in partners
-        ),
+        partner_blows=tuple(_blow_in_close(state, other, actor) for other in partners),
         first_play=first_play,
         later_play=beside_play if anyone_closes or resumes else first_play,
         partner_first_plays=partner_first_plays,
@@ -3254,7 +3498,7 @@ def _forecast_break_away(
             state,
             actor,
             partner,
-            strike_in_close,
+            strike.score,
             shots_kept_up=forecast.shots_kept_up,
         ),
     )
@@ -3353,9 +3597,24 @@ class _DrawDaggerForecast(_FightForecast):
     later_draw_dexterity: int
     draw_chance: float
     later_draw_chance: float
-    #: The figure's strike in close at its partner with the dagger in hand,
-    #: a turn.
-    dagger_strike: float
+    #: The forecast of the figure's strike in close at its partner with the
+    #: dagger in hand, one turn's blow.
+    dagger_blow: Forecast
+
+    @property
+    def dagger_strike(self) -> float:
+        """The figure's strike in close with the dagger in hand, a turn."""
+        return self.dagger_blow.score
+
+    @property
+    def dealt_blows(self) -> tuple[Forecast, ...]:
+        """The dagger's strike, the one blow the figure deals once drawn."""
+        return (self.dagger_blow,)
+
+    @property
+    def dagger_note(self) -> str:
+        """What the rationale adds after :attr:`dagger_strike`."""
+        return _figure_note(self.dagger_strike, self.dealt_blows)
 
     @property
     def turns_to_draw(self) -> float:
@@ -3403,11 +3662,12 @@ class _DrawDaggerForecast(_FightForecast):
             self.figure, self.figure_fatigue, self.turns_until_felled
         )
         text += (
-            f", struck {score_text(self.blows_taken_in_close)} a turn in close "
-            f"until then. Then the {self.dagger} strikes {self.partner} for "
-            f"{score_text(self.dagger_strike)} a turn, where bare hands strike "
-            f"for {score_text(self.strike_in_close)}. So {partner_fall} and "
-            f"{own_fall}"
+            f", struck {score_text(self.blows_taken_in_close)} a turn in close"
+            f"{_mid_sentence(self.taken_in_close_note)} until then. Then the "
+            f"{self.dagger} strikes {self.partner} for "
+            f"{score_text(self.dagger_strike)} a turn{self.dagger_note}, where bare "
+            f"hands strike for {score_text(self.strike_in_close)}"
+            f"{self.strike_note}. So {partner_fall} and {own_fall}"
         )
         if self.damage_dealt == 0:
             return f"{text}: {self.figure} deals nothing = {score_text(self.score)}"
@@ -3435,20 +3695,16 @@ def _forecast_draw_dagger(
         partner=partner.name,
         figure_fatigue=_damage_to_fell(actor),
         partner_fatigue=_damage_to_fell(partner),
-        strike_in_close=_hth_strike_forecast(state, actor, partner, next_turn=True)[
-            0
-        ].score,
-        partner_blows_in_close=tuple(
-            _blow_in_close(state, other, actor) for other in partners
-        ),
+        strike=_hth_strike_forecast(state, actor, partner, next_turn=True)[0],
+        partner_blows=tuple(_blow_in_close(state, other, actor) for other in partners),
         dagger=dagger.name,
         draw_dexterity=draw_dexterity,
         later_draw_dexterity=later_draw_dexterity,
         draw_chance=round_score(three_d6_at_most(draw_dexterity)),
         later_draw_chance=round_score(three_d6_at_most(later_draw_dexterity)),
-        dagger_strike=_hth_strike_forecast(
+        dagger_blow=_hth_strike_forecast(
             state, _holding(actor, dagger), partner, next_turn=True
-        )[0].score,
+        )[0],
     )
 
 
@@ -3661,7 +3917,7 @@ def _melee_blow_at(
 
     A CHARGE ATTACK from further off, whose jog would end beside the target,
     is on the striker's menu and is not read here: the one reader,
-    :func:`_incoming_melee_threat`, counts the enemies beside a figure.
+    :func:`_incoming_melee_blows`, counts the enemies beside a figure.
 
     It does not ask the striker's :func:`choose_option`, whose DEFEND would
     ask the target's in turn.
@@ -3686,10 +3942,11 @@ def _melee_blow_at(
 
 def _shots_at(
     state: BattleState, shooter: CombatantState, target: CombatantState
-) -> float | None:
+) -> tuple[float, Forecast] | None:
     """The damage the shots ``shooter``'s menu may aim at ``target`` this
-    turn forecast, or ``None`` when its menu holds no shot at it
-    (tarmar-engine #90).
+    turn forecast, with the forecast of one shot, which DODGE's rationale
+    reads where the damage comes from (tarmar-engine #119); or ``None`` when
+    its menu holds no shot at it (tarmar-engine #90).
 
     Read off :class:`_AttackFacts` as :func:`_melee_blow_at` is: a MISSILE
     ATTACK (f), which may be aimed at any enemy, or a ONE LAST SHOT (l) at
@@ -3721,11 +3978,13 @@ def _shots_at(
         "l" in letters and _is_among(target, facts.last_shot_targets())
     ):
         return None
-    shot = _attack_forecast(shooter, target, ranged=True)[0].score
+    shot = _attack_forecast(shooter, target, ranged=True)[0]
     if looses:
-        volley, _kept_up = _missile_damage(shooter.weapon, shooter.dexterity, shot)
-        return volley
-    return shot
+        volley, _kept_up = _missile_damage(
+            shooter.weapon, shooter.dexterity, shot.score
+        )
+        return volley, shot
+    return shot.score, shot
 
 
 def choose_option(
@@ -4903,29 +5162,27 @@ def _score_options(
     )
     # What DEFEND (k) and DISENGAGE (n) are both priced by: the blows the
     # adjacent enemies' own menus would aim at the figure, read once.
-    incoming = (
-        _incoming_melee_threat(state, actor) if {"k", "n"} & set(letters) else 0.0
+    incoming_blows = (
+        _incoming_melee_blows(state, actor) if {"k", "n"} & set(letters) else []
     )
+    incoming = _threat_damage(incoming_blows)
     threat_scale = min(1.0, incoming / FULL_THREAT)
-    threat_words = (
-        f"{score_text(threat_scale)} threat scale ({score_text(incoming)} "
-        f"expected incoming damage / {FULL_THREAT:g}, capped at 1.000)"
-    )
+    threat_words = _threat_text(threat_scale, incoming, incoming_blows)
     # DODGE (c): the enemies with a missile weapon in hand whose own menus
     # hold a shot at the actor this turn, not every one of them: an unloaded
     # crossbow and an engaged archer whose last shot is spent loose nothing
     # (tarmar-engine #90). Each with what its shots forecast.
-    missile_threats: list[tuple[CombatantState, float]] = []
+    missile_threats: list[tuple[CombatantState, float, Forecast]] = []
     if "c" in letters:
         for other in state.enemies_of(actor):
             shots = _shots_at(state, other, actor)
             if shots is not None:
-                missile_threats.append((other, shots))
+                missile_threats.append((other, *shots))
     # DODGE moves "Jog or less" (movement.md, #819): the AI closes on the
     # nearest missile threat while dodging it, where a clear jog gets nearer
     # (#37).
     dodged = min(
-        (other for other, _shots in missile_threats),
+        (other for other, _shots, _shot in missile_threats),
         key=lambda other: (
             combat_math.figure_distance(actor, other),
             other.combatant_id,
@@ -5102,7 +5359,8 @@ def _score_options(
             # plate dodged each other's arrows, stepped apart and never
             # loosed (tarmar-engine #89, #100).
             threat_scales = [
-                min(1.0, shots / FULL_THREAT) for _other, shots in missile_threats
+                min(1.0, shots / FULL_THREAT)
+                for _other, shots, _shot in missile_threats
             ]
             score = product_of(DODGE_BASE_SCORE, round_score(math.fsum(threat_scales)))
             working = (
@@ -5111,10 +5369,8 @@ def _score_options(
             )
             if missile_threats:
                 scaled = " + ".join(
-                    f"{score_text(scale)} threat scale ({score_text(shots)} "
-                    f"expected incoming damage from {other.name} / "
-                    f"{FULL_THREAT:g}, capped at 1.000)"
-                    for (other, shots), scale in zip(
+                    _threat_text(scale, shots, (shot,), f" from {other.name}")
+                    for (other, shots, shot), scale in zip(
                         missile_threats, threat_scales, strict=True
                     )
                 )

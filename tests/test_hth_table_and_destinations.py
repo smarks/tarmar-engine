@@ -2065,7 +2065,7 @@ class MenuPlayTest(TestCase):
             item_id="", name="Bite", weapon_class="Striking", damage="2d6"
         )
         bite = policy._attack_forecast(beast, fighter, ranged=False)[0].score
-        self.assertEqual(policy._blow_in_close(state, beast, fighter), bite)
+        self.assertEqual(policy._blow_in_close(state, beast, fighter).score, bite)
 
 
 class CandidateDestinationTest(TestCase):
