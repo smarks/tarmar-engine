@@ -65,7 +65,7 @@ and renews only one known at 2 or better (``CombatantState.spell_mastery``).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -123,6 +123,13 @@ CASTING_DICE = "3d6"
 #: :meth:`TurnRunner.survival_saves` rolls them, and tarmar-studio's sheet,
 #: help and Games Master prompt read them from here (tarmar-studio #168).
 SURVIVAL_SAVE_DICE = "3d6"
+#: The payload key naming, by ``combatant_id``, the figure a survival save
+#: was rolled for. It rides on the save's ``roll`` event, made or failed,
+#: and on the ``info`` event of a save made, beside the figure's Fatigue and
+#: Body at the roll under :data:`~.state.FATIGUE_POOL` and
+#: :data:`~.state.BODY_POOL`, so a game can tell two figures of one name
+#: apart and record the pools the save was rolled at (tarmar-studio #248).
+SURVIVAL_SAVER_KEY = "saver"
 #: Who settles a severe critical's bleeding, as its status line says: the
 #: engine marks it and does not tick it (tarmar-studio #198 named the Game
 #: Master here, where the line said "GM-adjudicated").
@@ -337,6 +344,7 @@ class TurnRunner:
         versus: str = "TN",
         roll_under: bool = False,
         outcome: str | None = None,
+        extra_payload: Mapping[str, object] | None = None,
     ) -> int:
         """Emit one roll event; returns its sequence number.
 
@@ -351,6 +359,11 @@ class TurnRunner:
         least" (the d20 attack) and others for "at most" (3d6 attribute
         checks, retreat and survival saves), and a bare "vs TN 12" left a
         reader no way to tell which way the comparison ran.
+
+        ``extra_payload`` adds the caller's own keys to the roll's payload,
+        such as the figure a survival save was rolled for. A key the roll
+        payload already has is refused with :class:`ValueError` rather than
+        overwritten, since every reader of a roll event relies on those.
         """
         faces = ", ".join(str(face) for face in record.faces)
         message = f"{actor} {record.purpose} {record.specification}: [{faces}]"
@@ -367,22 +380,25 @@ class TurnRunner:
         verdict = outcome if outcome is not None else record.outcome
         if verdict:
             message += f" — {verdict}"
-        return self.emit(
-            "roll",
-            message,
-            actor=actor,
-            payload={
-                "purpose": record.purpose,
-                "specification": record.specification,
-                "faces": list(record.faces),
-                "modifier": record.modifier,
-                "total": record.total,
-                "target_number": record.target_number,
-                "versus": versus,
-                "roll_under": roll_under,
-                "outcome": verdict,
-            },
-        )
+        payload: dict[str, object] = {
+            "purpose": record.purpose,
+            "specification": record.specification,
+            "faces": list(record.faces),
+            "modifier": record.modifier,
+            "total": record.total,
+            "target_number": record.target_number,
+            "versus": versus,
+            "roll_under": roll_under,
+            "outcome": verdict,
+        }
+        if extra_payload:
+            clashing = sorted(payload.keys() & extra_payload.keys())
+            if clashing:
+                raise ValueError(
+                    f"extra_payload repeats the roll's own keys: {clashing}"
+                )
+            payload.update(extra_payload)
+        return self.emit("roll", message, actor=actor, payload=payload)
 
     def roll(
         self,
@@ -396,12 +412,14 @@ class TurnRunner:
         versus: str = "TN",
         roll_under: bool = False,
         judge=None,
+        extra_payload: Mapping[str, object] | None = None,
     ):
         """Roll via the Roller and emit the roll event. Returns (record, seq).
 
         ``judge`` is called with the record and returns the verdict text for
         the log — the hook for a save whose made/failed reading lives at the
-        call site rather than inside the roller.
+        call site rather than inside the roller. ``extra_payload`` is handed
+        to :meth:`emit_roll`.
         """
         record = self.roller.roll(
             specification,
@@ -418,6 +436,7 @@ class TurnRunner:
             versus=versus,
             roll_under=roll_under,
             outcome=outcome,
+            extra_payload=extra_payload,
         )
         return record, sequence
 
@@ -877,6 +896,11 @@ class TurnRunner:
         −max the save is penalized by how far past that threshold the pool
         sits). The fatal chain on a death references the rolls that put the
         combatant here plus this save.
+
+        The save's ``roll`` event, and the ``info`` event of a save made,
+        carry the figure's ``combatant_id`` under :data:`SURVIVAL_SAVER_KEY`
+        and the Fatigue and Body it rolled at; a fatal save's ``roll`` event
+        is the one its ``death`` event's fatal chain ends on.
         """
         for combatant in self.state.combatants:
             if not combatant.alive or combatant.conscious:
@@ -885,6 +909,11 @@ class TurnRunner:
             if worst_penalty is None:
                 continue
             save_target = self.profile.reactions.survival_save_target(combatant)
+            saver = {
+                SURVIVAL_SAVER_KEY: combatant.combatant_id,
+                FATIGUE_POOL: combatant.fatigue,
+                BODY_POOL: combatant.body,
+            }
             record, sequence = self.roll(
                 SURVIVAL_SAVE_DICE,
                 purpose="survival",
@@ -895,12 +924,14 @@ class TurnRunner:
                 judge=lambda save: (
                     "clings to life" if save.total <= save_target else "dies"
                 ),
+                extra_payload=saver,
             )
             if record.total <= save_target:
                 self.emit(
                     "info",
                     f"{combatant.name} clings to life (survival save made)",
                     actor=combatant.name,
+                    payload=dict(saver),
                 )
                 continue
             combatant.fatal_chain.append(sequence)

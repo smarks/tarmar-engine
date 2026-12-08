@@ -1045,8 +1045,8 @@
 ["phase", "Phase 4: Final Movement \u2014 those who yielded now move", "0fcddf1ef07378b3"],
 ["phase", "Phase 5: Actions \u2014 adjusted-DEX order, high to low", "d68778ff45907220"],
 ["phase", "Phase 6: Forced Retreat", "0611fb25fddbd064"],
-["roll", "Aldo survival 3d6: [4, 3, 4] = 11 vs TN 12 (need 12 or less) \u2014 clings to life", "38d840a1f4c530a3"],
-["info", "Aldo clings to life (survival save made)", "153245bc8bc20777"],
+["roll", "Aldo survival 3d6: [4, 3, 4] = 11 vs TN 12 (need 12 or less) \u2014 clings to life", "dc860063dddaaaaa"],
+["info", "Aldo clings to life (survival save made)", "149423444be883fe"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "6580d6600401da30"],
 ["phase", "Phase 2: Renew Spells \u2014 DEX+INT+WIS order, high to low", "5ec50745233ba27d"],
 ["status", "Fire Ball feeds on Aldo, turn 7: it drains 0 mana (0 left) and 11 fatigue (-34 left)", "cf94f72121366eed"],
@@ -1055,8 +1055,8 @@
 ["phase", "Phase 4: Final Movement \u2014 those who yielded now move", "20e7e1fe32ce96c6"],
 ["phase", "Phase 5: Actions \u2014 adjusted-DEX order, high to low", "8d299eafdf0837ba"],
 ["phase", "Phase 6: Forced Retreat", "f0a81f30b5c756d5"],
-["roll", "Aldo survival 3d6: [4, 5, 2] = 11 vs TN 12 (need 12 or less) \u2014 clings to life", "c4fbf33b2169c567"],
-["info", "Aldo clings to life (survival save made)", "fff58601de7991da"]
+["roll", "Aldo survival 3d6: [4, 5, 2] = 11 vs TN 12 (need 12 or less) \u2014 clings to life", "87eaef2b8239ec5a"],
+["info", "Aldo clings to life (survival save made)", "91a6980be9907ec8"]
 ]},
 "duel-mages-seed3": {"final_state": "ec272334682141f6", "events": [
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "08464ad041441f80"],
@@ -2606,7 +2606,7 @@
 ["phase", "Phase 4: Final Movement \u2014 those who yielded now move", "aa8047221eec87b8"],
 ["phase", "Phase 5: Actions \u2014 adjusted-DEX order, high to low", "072d18eaca17b077"],
 ["phase", "Phase 6: Forced Retreat", "093a61742258b92d"],
-["roll", "Blue Two survival 3d6: [4, 4, 6] = 14 vs TN 12 (need 12 or less) \u2014 dies", "420995ecdb8242dd"],
+["roll", "Blue Two survival 3d6: [4, 4, 6] = 14 vs TN 12 (need 12 or less) \u2014 dies", "4cea9a7b3f277aef"],
 ["death", "Blue Two dies", "cea8e7103e9f8a31"]
 ]},
 "teams-mages-seed3": {"final_state": "8eea432efc6e22b7", "events": [
@@ -3018,7 +3018,7 @@
 ["status", "Blue One dodges (+4 TN vs missiles this turn)", "a30a719d75ab71d3"],
 ["action", "Blue Two stands up (entire turn)", "e220fadb058c5367"],
 ["phase", "Phase 6: Forced Retreat", "fea2e125fe81608f"],
-["roll", "Red Two survival 3d6: [6, 5, 2] = 13 vs TN 12 (need 12 or less) \u2014 dies", "bdba71bacbb99787"],
+["roll", "Red Two survival 3d6: [6, 5, 2] = 13 vs TN 12 (need 12 or less) \u2014 dies", "f8a529ae620b767b"],
 ["death", "Red Two dies", "8aef500f347f24f7"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "269ee99289faeaab"],
 ["roll", "Blue One initiative 1d6: [3] +1 = 4", "f960346550993e89"],
@@ -3036,8 +3036,8 @@
 ["roll", "Blue Two healing 1d6: [3] = 3", "1472f1e80034b872"],
 ["status", "Blue Two heals 3 fatigue (31/40)", "6386284c74f863bb"],
 ["phase", "Phase 6: Forced Retreat", "0ff7520e6081ab78"],
-["roll", "Red One survival 3d6: [5, 5, 2] = 12 vs TN 12 (need 12 or less) \u2014 clings to life", "e0fd8463f4bfb101"],
-["info", "Red One clings to life (survival save made)", "7789e22133f11ff1"]
+["roll", "Red One survival 3d6: [5, 5, 2] = 12 vs TN 12 (need 12 or less) \u2014 clings to life", "d4d81d24f835cef6"],
+["info", "Red One clings to life (survival save made)", "0192181f6d35a59b"]
 ]},
 "standoff-mages-seed1": {"final_state": "b43c1420bdf6539b", "events": [
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "08464ad041441f80"],
@@ -3830,8 +3830,8 @@
 ["roll", "Blue Two casting 3d6: [6, 2, 4] = 12 vs INT 14 (need 14 or less) \u2014 failure", "8e9153762aef405a"],
 ["action", "Blue Two casts Wound (3d6 \u2264 INT 14): failure (3 + 1 pushed mana, 6 left; Channel 5)", "c59e40a3b1c66724"],
 ["phase", "Phase 6: Forced Retreat", "bdf5a0e5333e986c"],
-["roll", "Red One survival 3d6: [3, 1, 4] = 8 vs TN 12 (need 12 or less) \u2014 clings to life", "ed3927732cf56f2f"],
-["info", "Red One clings to life (survival save made)", "8674c9d96e5193e7"],
+["roll", "Red One survival 3d6: [3, 1, 4] = 8 vs TN 12 (need 12 or less) \u2014 clings to life", "21e6542347d84b15"],
+["info", "Red One clings to life (survival save made)", "bd3f7f2459876981"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "8740574b355e8c78"],
 ["roll", "Red Two initiative 1d6: [5] +1 = 6", "c6c2d26b3364b690"],
 ["roll", "Blue One initiative 1d6: [6] +1 = 7", "7634e7f3127925b0"],
@@ -3860,7 +3860,7 @@
 ["action", "Blue Two casts Fatigue (3d6 \u2264 INT 14): failure (2 + 3 pushed mana, 1 left; Channel 5)", "ae5bd6658a3eb08c"],
 ["status", "Fatigue runs away and will feed on Blue Two each turn (5 mana cast)", "467ec78df9e16a72"],
 ["phase", "Phase 6: Forced Retreat", "7a7eaaf7b4cc3906"],
-["roll", "Red One survival 3d6: [6, 2, 3] +19 = 30 vs TN 12 (need 12 or less) \u2014 dies", "391ce1d5059d4e85"],
+["roll", "Red One survival 3d6: [6, 2, 3] +19 = 30 vs TN 12 (need 12 or less) \u2014 dies", "dfe2c76217983c0d"],
 ["death", "Red One dies", "b99c0f6118d33107"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "c2b1cb5661d39ff1"],
 ["roll", "Red Two initiative 1d6: [3] +1 = 4", "e7110a62002c23e1"],
@@ -4007,7 +4007,7 @@
 ["action", "Blue One casts Heal (3d6 \u2264 WIS 13): failure (1 mana, 4 left; Channel 6)", "09eca9dde003e501"],
 ["status", "Heal runs away and will feed on Blue One each turn (1 mana cast)", "6fd4e5d9c067b3a6"],
 ["phase", "Phase 6: Forced Retreat", "d22de0ae21979464"],
-["roll", "Red One survival 3d6: [5, 2, 4] +7 = 18 vs TN 12 (need 12 or less) \u2014 dies", "67735aba33bf1670"],
+["roll", "Red One survival 3d6: [5, 2, 4] +7 = 18 vs TN 12 (need 12 or less) \u2014 dies", "e43cc657fa4331f6"],
 ["death", "Red One dies", "7f66fb504ca0d086"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "bcac54c45e419c72"],
 ["roll", "Red Two initiative 1d6: [4] +1 = 5", "d03bc80667500518"],
@@ -4068,7 +4068,7 @@
 ["action", "Red Two casts Shield (3d6 \u2264 WIS 12): success (1 mana, 8 left; Channel 5)", "5523f4147fa99d8a"],
 ["status", "Shield shimmers around Red Two", "551848eac468e266"],
 ["phase", "Phase 6: Forced Retreat", "fe4a7c78ae54946c"],
-["roll", "Blue Two survival 3d6: [4, 5, 5] = 14 vs TN 12 (need 12 or less) \u2014 dies", "84d6443e5a6b0bdf"],
+["roll", "Blue Two survival 3d6: [4, 5, 5] = 14 vs TN 12 (need 12 or less) \u2014 dies", "e3590262858dbfb1"],
 ["death", "Blue Two dies", "0a10459aef19653d"]
 ]}
 }

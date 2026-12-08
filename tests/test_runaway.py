@@ -19,7 +19,7 @@ from unittest import TestCase
 from tarmar_engine import engine, policy
 from tarmar_engine.magic import BODY_POOL, MagicRules, RollUnderRule, RunawayRules
 from tarmar_engine.profile import TARMAR, TarmarProfile
-from tarmar_engine.state import BattleState, RunawayState
+from tarmar_engine.state import FATIGUE_POOL, BattleState, RunawayState
 
 from .test_borrowing import (
     BACKLASH,
@@ -426,6 +426,40 @@ class RunawayDrainTest(TestCase):
             TarmarProfile(magic=runaway_magic_rules(death_multiplier_of_max=None)),
         )
         self.assertTrue(state.by_id(1).alive)
+
+    def test_a_survival_save_in_the_turn_of_a_runaway_death(self):
+        # tarmar-studio #248: the caster dies of its Runaway in phase 2 and
+        # the other figure, of the same name, fails its survival save in
+        # phase 6. Two deaths in one turn; only the save's names a saver.
+        state = running_state(mana=0, fatigue=-76, conscious=False)
+        other = state.by_id(2)
+        other.name = state.by_id(1).name
+        other.conscious = False
+        other.fatigue = -21
+        events: list[dict] = []
+        turn_runner = engine.TurnRunner(
+            state,
+            PurposeRoller({"survival": [[6, 6, 6]]}),
+            events.append,
+            profile=RUNAWAY_PROFILE,
+        )
+        turn_runner.phase_renew_spells()
+        turn_runner.survival_saves()
+        self.assertEqual([state.by_id(1).alive, other.alive], [False, False])
+        (save,) = rolls_of(events, "survival")
+        self.assertEqual(save["payload"][engine.SURVIVAL_SAVER_KEY], 2)
+        self.assertEqual(save["payload"][FATIGUE_POOL], -21)
+        runaway_death, save_death = events_of_type(events, "death")
+        self.assertEqual(save_death["payload"]["fatal_chain"][-1], save["sequence"])
+        self.assertNotIn(save["sequence"], runaway_death["payload"]["fatal_chain"])
+        self.assertEqual(
+            [
+                event
+                for event in events
+                if engine.SURVIVAL_SAVER_KEY in (event["payload"] or {})
+            ],
+            [save],
+        )
 
     def test_without_runaway_rules_nothing_feeds(self):
         state = running_state(mana=7)

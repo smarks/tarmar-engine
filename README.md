@@ -1719,6 +1719,20 @@ consuming game needs to know so far:
 - **Names moved.** `policy.REARM_OPTIONS` (added in v0.9.29) is removed:
   read `actions.REARM_OPTIONS`. `policy.ANCHOR_OPTION` is still exported,
   now the same value as `actions.ANCHOR_OPTION`.
+- **A survival save names its figure (tarmar-studio #248).** Every
+  survival save's `roll` event, made or failed, and the `info` event of a
+  save made ("… clings to life (survival save made)") carry the figure's
+  `combatant_id` under `engine.SURVIVAL_SAVER_KEY` (`"saver"`) and the
+  Fatigue and Body it rolled at under `state.FATIGUE_POOL` and
+  `state.BODY_POOL`. A game can tell two figures of one name apart and
+  record the pools a save was rolled at without inferring either from the
+  state the turn ends in. The save that kills carries them too: it is the
+  roll its `death` event's `fatal_chain` ends on. The messages are
+  unchanged. `TurnRunner.roll` and `TurnRunner.emit_roll` take an optional
+  `extra_payload`, the caller's keys added to the roll's payload; one the
+  roll payload already has raises `ValueError`. The recorded event streams
+  were re-recorded for these payloads: 13 events in 5 battles, nothing
+  else.
 
 ## What it sits on
 

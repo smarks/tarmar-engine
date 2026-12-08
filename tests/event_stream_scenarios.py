@@ -198,6 +198,18 @@ DEFEND in 98 and DISENGAGE in 83, and one HTH ATTACK offered on an archer
 with its back to the wall), again with no choice, no other event and no
 final state changed.
 
+Re-recorded for tarmar-studio #248, which names the figure a survival save
+was rolled for by its ``combatant_id``, and gives the Fatigue and Body it
+rolled at, in the payload of the save's ``roll`` event and of the ``info``
+event of a save made (``engine.SURVIVAL_SAVER_KEY``,
+``state.FATIGUE_POOL``, ``state.BODY_POOL``). Thirteen events changed in
+five battles (duel-mages on seed 2, teams-mages on seeds 2 and 4,
+teams-mages-lifted on seeds 1 and 2): nine survival rolls, five of them
+fatal, and the four "clings to life" lines of the saves made. Each changed
+in its payload alone, by those three keys: with them taken out, every
+battle logs what the recording before it holds, event for event, and ends
+in the same state, with the STR term on and held at 0 alike.
+
 Re-recorded for tarmar-engine #89's price for DODGE, which counts each
 enemy with a shot at the figure by what its shots forecast, in full at 2 a
 turn and by its share under that, where it counted 0.300 for each whatever
