@@ -165,8 +165,8 @@ REARM_OPTIONS: tuple[str, str, str] = ("e", "m", "q")
 
 # The options that ready a new weapon: the three above and DRAW DAGGER. A held
 # figure takes none of them; hand-to-hand-and-grappling.md says it cannot
-# "ready a new weapon", and a figure grappled after choosing one in Initial
-# Movement is refused it when it acts (tarmar-engine #102).
+# "ready a new weapon" (tarmar-engine #102), and the engine's refusal of one
+# chosen before the grapple took hold says so in those words.
 NEW_WEAPON_OPTIONS: frozenset[str] = frozenset({*REARM_OPTIONS, "u"})
 
 # The grappler's own turn choices, same gap, same convention.
@@ -195,6 +195,30 @@ MAGIC_ACTIONS: dict[str, str] = {
     COUNTER_OPTION: "COUNTER SPELL",
     CRAFT_OPTION: "CRAFT WORKING",
 }
+# Anchoring a Runaway (tarmar-engine #30) is keyed the same way again: a whole
+# action, like a cast, that stands still. ``policy.ANCHOR_OPTION`` names the
+# same key.
+ANCHOR_OPTION = "anchor"
+
+# The magic a grapple leaves either side: a cast of a spell known at Spell
+# Mastery 3, under either CAST SPELL letter (the engine checks the spell
+# again when it is cast), and the counter and the anchor, which Spencer ruled
+# count as casting (2026-12-08). Not a working: a grapple ends a craft and
+# none begins in one (house reading ``craft_begins_where_a_cast_may``).
+GRAPPLE_MAGIC_OPTIONS: frozenset[str] = frozenset(
+    {*CAST_OPTIONS, COUNTER_OPTION, ANCHOR_OPTION}
+)
+
+# The whole menu of each side of a live grapple, as hand-to-hand-and-
+# grappling.md gives it, with the magic above. Anything else a figure chose
+# before the grapple took hold is refused when it acts, its turn lost
+# (tarmar-engine #122): an option added later is refused by default.
+HELD_MENU: frozenset[str] = frozenset({*GRAPPLED_ACTIONS, *GRAPPLE_MAGIC_OPTIONS})
+HOLDING_MENU: frozenset[str] = frozenset({*GRAPPLER_ACTIONS, *GRAPPLE_MAGIC_OPTIONS})
+# The side a refused choice was made on, the ``stale_choice_refused`` value of the
+# refusal's payload: a consuming game words the line from it and the letter.
+REFUSED_WHILE_HELD = "held"
+REFUSED_WHILE_HOLDING = "holding"
 
 
 def legal_actions(

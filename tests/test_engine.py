@@ -56,6 +56,30 @@ class ScriptedRoller:
         )
 
 
+class PurposeRoller(ScriptedRoller):
+    """Scripted faces per roll purpose, so a full turn's other dice cannot
+    shift which faces the casting and control rolls get."""
+
+    def __init__(self, faces_by_purpose: dict[str, list[list[int]]]):
+        super().__init__()
+        self.faces_by_purpose = {
+            purpose: list(queue) for purpose, queue in faces_by_purpose.items()
+        }
+
+    def roll(
+        self, specification, *, purpose, modifier=0, target_number=None, outcome=None
+    ):
+        queue = self.faces_by_purpose.get(purpose, [])
+        self.faces_queue = [queue.pop(0)] if queue else []
+        return super().roll(
+            specification,
+            purpose=purpose,
+            modifier=modifier,
+            target_number=target_number,
+            outcome=outcome,
+        )
+
+
 class SeededStubRoller(ScriptedRoller):
     """Same interface, faces from a private seeded RNG — deterministic turns."""
 

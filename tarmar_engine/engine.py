@@ -1191,6 +1191,55 @@ class TurnRunner:
             self._acting = False
             self._off_balance_actor = None
 
+    def _refused_in_a_grapple(self, combatant: CombatantState, letter: str) -> bool:
+        """Refuse, in the log, an option outside the menu of the figure's side
+        of a live grapple, and say whether it was refused.
+
+        hand-to-hand-and-grappling.md gives each side its whole menu
+        (:data:`.actions.HELD_MENU`, :data:`.actions.HOLDING_MENU`). Neither
+        offers anything else, but a figure grappled after it chose in Initial
+        Movement still holds that choice when it acts: an attack, a shot, a
+        stance, a weapon to ready, a drop or a rise. It is refused and the
+        turn is lost (tarmar-engine #102, #122). The payload carries the
+        option's letter and the side (``stale_choice_refused``:
+        :data:`.actions.REFUSED_WHILE_HELD` or
+        :data:`.actions.REFUSED_WHILE_HOLDING`), so a consuming game words
+        the line itself, as it does attempt_grapple's refusals; the engine's
+        own line is plain prose that names no menu option.
+
+        A craft the grapple ended this turn is the one exception: it already
+        took the action, and :meth:`craft_working` says so in its own line,
+        so the loss is logged once, not twice.
+        """
+        if (
+            letter == actions.CRAFT_OPTION
+            and combatant.combatant_id in self._crafts_ended
+        ):
+            return False
+        if combatant.grappled_by is not None:
+            if letter in actions.HELD_MENU:
+                return False
+            side, words = actions.REFUSED_WHILE_HELD, "is held"
+        elif combatant.grappling is not None:
+            if letter in actions.HOLDING_MENU:
+                return False
+            side = actions.REFUSED_WHILE_HOLDING
+            words = f"is holding {self.state.by_id(combatant.grappling).name}"
+        else:
+            return False
+        refused = (
+            "ready a new weapon"
+            if letter in actions.NEW_WEAPON_OPTIONS
+            else "take the action chosen"
+        )
+        self.emit(
+            "info",
+            f"{combatant.name} {words} and cannot {refused}",
+            actor=combatant.name,
+            payload={"letter": letter, "stale_choice_refused": side},
+        )
+        return True
+
     def _action_roll_penalty(self, combatant: CombatantState) -> int:
         """The situational penalty a roll the figure makes as its action owes.
 
@@ -1225,17 +1274,12 @@ class TurnRunner:
 
     def _execute_option(self, combatant: CombatantState) -> None:
         letter = actions.base_option(combatant.chosen_letter)
-        if combatant.grappled_by is not None and letter in actions.NEW_WEAPON_OPTIONS:
-            # hand-to-hand-and-grappling.md: a held figure cannot "ready a
-            # new weapon". Its menu offers none of these, but a figure
-            # grappled after it chose one in Initial Movement still holds
-            # the choice when it acts (tarmar-engine #102).
-            self.emit(
-                "info",
-                f"{combatant.name} is held and cannot ready a new weapon",
-                actor=combatant.name,
-                payload={"letter": letter},
-            )
+        if letter in ("a", "sprint"):
+            # Movement only, and the movement is made in phase 3 or 4, before
+            # any grapple of this turn takes hold: there is no action left to
+            # refuse.
+            return
+        if self._refused_in_a_grapple(combatant, letter):
             return
         if letter in ("g", "p"):
             combatant.prone = False
@@ -1246,8 +1290,6 @@ class TurnRunner:
                 payload={"letter": letter},
             )
             return
-        if letter in ("a", "sprint"):
-            return  # movement only
         if letter == "c":
             combatant.dodging = True
             self.emit(
@@ -2375,12 +2417,11 @@ class TurnRunner:
         A held figure draws nothing: hand-to-hand-and-grappling.md says it
         cannot "ready a new weapon", and strikes back with a dagger only "if
         already drawn" (tarmar-engine #102). Its menu does not offer the
-        draw, and :meth:`_execute_option` refuses it in the log, as it
-        refuses every option that readies a new weapon
-        (:data:`.actions.NEW_WEAPON_OPTIONS`). Which dagger, and whether there
-        is one to draw, is :func:`.weapons.dagger_to_draw`'s reading, the
-        menu's own. A failed roll leaves the dagger where it is carried and
-        the hand as it was.
+        draw, and :meth:`_refused_in_a_grapple` refuses it in the log, as
+        it refuses every option outside a held figure's menu. Which dagger,
+        and whether there is one to draw, is
+        :func:`.weapons.dagger_to_draw`'s reading, the menu's own. A failed
+        roll leaves the dagger where it is carried and the hand as it was.
         """
         dagger = weapons.dagger_to_draw(combatant)
         if dagger is None:

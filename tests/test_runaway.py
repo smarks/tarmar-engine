@@ -31,9 +31,8 @@ from .test_borrowing import (
     borrower,
     borrowing_magic_rules,
 )
-from .test_engine import ScriptedRoller, events_of_type, rolls_of
+from .test_engine import PurposeRoller, ScriptedRoller, events_of_type, rolls_of
 from .test_magic import (
-    PurposeRoller,
     cast,
     control_payload,
     example_magic_rules,

@@ -938,6 +938,16 @@ class WholeTurnTest(TestCase):
         self.assertEqual([lost["ending"] for lost in losses(events)], ["grappled"])
         self.assertEqual(status_order(events), ["hold", "craft_lost", "drain"])
         self.assertEqual(len(self.lost_action(events, caster)), 1)
+        # The lost craft explains the lost action once: the grapple's refusal
+        # of a stale choice (#122) does not log it a second time.
+        self.assertEqual(
+            [
+                event["message"]
+                for event in events_of_type(events, "info")
+                if event["actor"] == caster.name and "is held" in event["message"]
+            ],
+            [],
+        )
         self.assertEqual(craft_actions(events), [])
         self.assertNotIn("concentration", roll_purposes(events))
 

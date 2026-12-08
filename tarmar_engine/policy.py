@@ -163,8 +163,6 @@ BREAK_AWAY_STALL_EDGE = 0.05
 # The die each figure rolls for its place in a turn's movement order
 # (turn-sequence.md: "1d6 + adjDEX modifier").
 INITIATIVE_DIE_SIDES = 6
-# The options that put a weapon in hand (:data:`.actions.REARM_OPTIONS`).
-REARM_OPTIONS = actions.REARM_OPTIONS
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
@@ -185,9 +183,9 @@ PLAYER_ONLY_SCORE = 0.0
 # engine #30): flat, above every flat score here, and the AI's choice
 # whatever else scores (house reading ``ai_anchors_only_itself``).
 OWN_RUNAWAY_ANCHOR_SCORE = 10.0
-#: The menu key of the anchor option (tarmar-engine #30): a whole action,
-#: like a cast, that stands still.
-ANCHOR_OPTION = "anchor"
+#: The menu key of the anchor option (tarmar-engine #30), kept here for the
+#: callers that read it from the policy: :data:`.actions.ANCHOR_OPTION`.
+ANCHOR_OPTION = actions.ANCHOR_OPTION
 #: What the name of a cast offered as a True cast adds to the cast's own
 #: (tarmar-engine #77).
 TRUE_CAST_MARK = "TRUE CAST"
@@ -2119,7 +2117,7 @@ def _rearm_choices(
     carried, PICK UP WEAPON (q) the best in reach on the ground
     (:func:`best_weapon`), the same pick the engine makes when it plays the
     option. ``None`` leaves the option off the menu (tarmar-engine #69)."""
-    ready, change, pick_up = REARM_OPTIONS
+    ready, change, pick_up = actions.REARM_OPTIONS
     return {
         ready: best_weapon(actor, weapons.carried_weapons(actor)),
         change: best_weapon(actor, weapons.carried_hand_weapons(actor)),
@@ -2392,7 +2390,7 @@ def _menu_play(
         rate = 0.0
     elif option == "f":
         damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
-    elif option in REARM_OPTIONS and foes:
+    elif option in actions.REARM_OPTIONS and foes:
         rate, blows = _rearmed_rate(board, figure, option, foes[0])
     strike = next(
         (

@@ -32,7 +32,7 @@ from tarmar_engine.profile import TARMAR, TarmarProfile
 from tarmar_engine.spells import get_spell
 from tarmar_engine.state import BattleState
 
-from .test_engine import ScriptedRoller, events_of_type, roll_purposes
+from .test_engine import PurposeRoller, ScriptedRoller, events_of_type, roll_purposes
 from .test_state import make_combatant
 
 WOBBLE = ControlBand(
@@ -779,30 +779,6 @@ class PushMenuTest(TestCase):
 
     def test_no_push_rules_no_pushed_variants(self):
         self.assertEqual(self.pushed(wizard_state(), MagicRules(push=None)), [])
-
-
-class PurposeRoller(ScriptedRoller):
-    """Scripted faces per roll purpose, so a full turn's other dice cannot
-    shift which faces the casting and control rolls get."""
-
-    def __init__(self, faces_by_purpose: dict[str, list[list[int]]]):
-        super().__init__()
-        self.faces_by_purpose = {
-            purpose: list(queue) for purpose, queue in faces_by_purpose.items()
-        }
-
-    def roll(
-        self, specification, *, purpose, modifier=0, target_number=None, outcome=None
-    ):
-        queue = self.faces_by_purpose.get(purpose, [])
-        self.faces_queue = [queue.pop(0)] if queue else []
-        return super().roll(
-            specification,
-            purpose=purpose,
-            modifier=modifier,
-            target_number=target_number,
-            outcome=outcome,
-        )
 
 
 class MagicTurnPhaseTest(TestCase):

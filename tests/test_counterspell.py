@@ -33,6 +33,7 @@ from tarmar_engine.state import (
 from .replay_scenarios import SCENARIOS
 from .test_borrowing import borrowing_magic_rules
 from .test_engine import (
+    PurposeRoller,
     ScriptedRoller,
     SeededStubRoller,
     events_of_type,
@@ -40,7 +41,6 @@ from .test_engine import (
     rolls_of,
 )
 from .test_magic import (
-    PurposeRoller,
     example_magic_rules,
     status_payloads,
     with_casting_failure,

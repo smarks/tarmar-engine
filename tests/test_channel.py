@@ -25,9 +25,8 @@ from tarmar_engine.profile import TarmarProfile
 from tarmar_engine.spells import get_spell
 from tarmar_engine.state import BattleState, WeaponState
 
-from .test_engine import events_of_type, roll_purposes
+from .test_engine import PurposeRoller, events_of_type, roll_purposes
 from .test_magic import (
-    PurposeRoller,
     cast,
     control_payload,
     example_magic_rules,

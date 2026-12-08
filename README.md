@@ -1680,6 +1680,46 @@ For a consuming game:
 - **Payloads.** No key is new. `Forecast.to_payload()` carries the fields it
   did; a caller that wants the flag reads the property.
 
+## Next release (v0.9.31, unreleased)
+
+The release's own notes are written when its last change lands. What a
+consuming game needs to know so far:
+
+- **A held figure draws no dagger (#102).** hand-to-hand-and-grappling.md
+  gives a held figure no DRAW DAGGER, so it is no longer offered one:
+  `actions.GRAPPLED_EXTRA_ACTIONS` is now `{"r": "CAST SPELL"}`. A held
+  figure that chose to ready a weapon before the grapple took hold is
+  refused when it acts (below).
+- **A stale choice in a grapple is refused (#122).** A figure chooses in
+  Initial Movement and acts in the Actions phase, so a grapple can take hold
+  in between. Each side of a live grapple has one menu
+  (hand-to-hand-and-grappling.md): the held figure Struggle Free, Strike
+  Back or Hold still; the grappler Maintain, Squeeze or Release; either a
+  cast, a counter or an anchor. Any other option a held figure or a
+  grappler chose is refused when it acts, with one `info` event, and its
+  turn is lost: an attack, a shot, a DEFEND or DODGE (so no "+4 TN" line
+  for a held figure), a DROP or STAND UP, a weapon to ready, a craft. An
+  option added later is refused by default. MOVE and SPRINT are not, since
+  their movement is made before any grapple takes hold; nor is a craft the
+  grapple ended that turn, whose "lost their craft" line already says the
+  action is gone.
+- **The refusal's payload.** `{"letter": <the option's key>,
+  "stale_choice_refused": "held" | "holding"}`, the side being
+  `actions.REFUSED_WHILE_HELD` or `actions.REFUSED_WHILE_HOLDING`, so the
+  game can word the line itself, as it words `attempt_grapple`'s
+  refusals. The engine's own line names no menu option: "Fighter 1 is held
+  and cannot take the action chosen", "Fighter 2 is holding Fighter 1 and
+  cannot take the action chosen", or "… cannot ready a new weapon" for
+  READY WEAPON, CHANGE WEAPON, PICK UP WEAPON and DRAW DAGGER.
+- **Names added.** `actions.HELD_MENU` and `actions.HOLDING_MENU`, each
+  side's whole menu; `actions.GRAPPLE_MAGIC_OPTIONS`, the magic either side
+  keeps; `actions.ANCHOR_OPTION`; `actions.REARM_OPTIONS` and
+  `actions.NEW_WEAPON_OPTIONS`; `actions.REFUSED_WHILE_HELD` and
+  `actions.REFUSED_WHILE_HOLDING`.
+- **Names moved.** `policy.REARM_OPTIONS` (added in v0.9.29) is removed:
+  read `actions.REARM_OPTIONS`. `policy.ANCHOR_OPTION` is still exported,
+  now the same value as `actions.ANCHOR_OPTION`.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
