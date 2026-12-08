@@ -87,6 +87,12 @@ def menu_forecasts(
     ]
 
 
+def incoming_threat(state: BattleState, actor: CombatantState) -> float:
+    """The melee threat DEFEND and DISENGAGE are priced by: the blows the
+    enemies beside ``actor`` would aim at it, added as the menu adds them."""
+    return policy._threat_damage(policy._incoming_melee_blows(state, actor))
+
+
 def actor_and(*others: CombatantState, **actor_fields: object) -> BattleState:
     """The Actor (id 1) at the centre facing east, on the "near" team, and
     the figures given."""
@@ -327,7 +333,7 @@ class DefendThreatTest(TestCase):
                 state = duel_state()
                 state.by_id(2).weapon = weapon
                 actor = state.by_id(1)
-                self.assertEqual(policy._incoming_melee_threat(state, actor), 0.0)
+                self.assertEqual(incoming_threat(state, actor), 0.0)
                 defend = option(state, DEFEND)
                 self.assertEqual(defend.score, 0.0)
                 self.assertIn("(0.000 expected incoming damage / 2", defend.rationale)
@@ -364,9 +370,7 @@ class DefendThreatTest(TestCase):
                     for enemy in state.enemies_of(actor)
                     if policy.combat_math.figures_adjacent(actor, enemy)
                 )
-                self.assertAlmostEqual(
-                    policy._incoming_melee_threat(state, actor), expected
-                )
+                self.assertAlmostEqual(incoming_threat(state, actor), expected)
 
     def test_the_boards_show_each_kind_of_blow_and_each_kind_of_none(self):
         """What the two tests above cover: which enemy on which board has a
@@ -402,7 +406,7 @@ class DefendThreatTest(TestCase):
         self.assertIsNone(policy._melee_blow_at(state, bare_handed, actor))
         swing = policy._melee_blow_at(state, swordsman, actor)
         assert swing is not None
-        self.assertEqual(policy._incoming_melee_threat(state, actor), swing.score)
+        self.assertEqual(incoming_threat(state, actor), swing.score)
 
     def test_a_strike_in_close_is_priced_as_the_strike(self):
         """Bare hands are priced by the HTH strike's own forecast (the HTH
@@ -410,7 +414,7 @@ class DefendThreatTest(TestCase):
         state = melee_boards()["bare hands that may close"]
         actor, enemy = state.combatants
         strike = policy._hth_strike_forecast(state, enemy, actor)[0]
-        self.assertEqual(policy._incoming_melee_threat(state, actor), strike.score)
+        self.assertEqual(incoming_threat(state, actor), strike.score)
         self.assertGreater(strike.score, 0.0)
 
     def test_a_dagger_that_may_close_threatens_its_better_blow(self):
@@ -419,9 +423,7 @@ class DefendThreatTest(TestCase):
         swing = policy._attack_forecast(enemy, actor, ranged=False)[0].score
         strike = policy._hth_strike_forecast(state, enemy, actor)[0].score
         self.assertNotEqual(swing, strike)
-        self.assertEqual(
-            policy._incoming_melee_threat(state, actor), max(swing, strike)
-        )
+        self.assertEqual(incoming_threat(state, actor), max(swing, strike))
 
     def test_an_archer_in_close_with_an_ally_may_strike_the_actor(self):
         """In hand-to-hand the menu is the HTH table whatever is in hand, so
@@ -431,7 +433,7 @@ class DefendThreatTest(TestCase):
         state = melee_boards()[label]
         actor, enemy = state.by_id(1), state.by_id(2)
         strike = policy._hth_strike_forecast(state, enemy, actor)[0]
-        self.assertEqual(policy._incoming_melee_threat(state, actor), strike.score)
+        self.assertEqual(incoming_threat(state, actor), strike.score)
         self.assertGreater(option(state, DEFEND).score, 0.0)
 
     def test_a_charger_not_yet_beside_the_actor_is_left_out_of_the_threat(self):
@@ -446,7 +448,7 @@ class DefendThreatTest(TestCase):
         self.assertIsNone(policy._melee_blow_at(state, charger, actor))
         swing = policy._melee_blow_at(state, beside, actor)
         assert swing is not None
-        self.assertEqual(policy._incoming_melee_threat(state, actor), swing.score)
+        self.assertEqual(incoming_threat(state, actor), swing.score)
 
     def test_a_swordsman_beside_an_archer_is_the_whole_threat(self):
         """Two adjacent enemies, one with a sword and one with a bow: the
@@ -460,11 +462,9 @@ class DefendThreatTest(TestCase):
             ],
         )
         sword_alone = duel_state()
-        threat = policy._incoming_melee_threat(both, both.by_id(1))
+        threat = incoming_threat(both, both.by_id(1))
         self.assertGreater(threat, 0.0)
-        self.assertEqual(
-            threat, policy._incoming_melee_threat(sword_alone, sword_alone.by_id(1))
-        )
+        self.assertEqual(threat, incoming_threat(sword_alone, sword_alone.by_id(1)))
 
 
 class WoundedBeastGuardTest(TestCase):
@@ -563,9 +563,9 @@ class DodgeThreatTest(TestCase):
             with self.subTest(board=label):
                 actor = state.by_id(1)
                 read = tuple(
-                    forecast
+                    loosed[0]
                     for enemy in state.enemies_of(actor)
-                    if (forecast := policy._shots_at(state, enemy, actor)) is not None
+                    if (loosed := policy._shots_at(state, enemy, actor)) is not None
                 )
                 self.assertEqual(read, shots[label])
                 scale = sum(
