@@ -239,6 +239,19 @@ it printed 3.113, in the MISSILE ATTACK of 27 decisions in 10 battles, and
 ``test_event_stream_regression`` holds every battle run with the term at 0
 to the hash of that recording.
 
+Re-recorded for tarmar-engine #97, which names where a move ended by its
+bearing from the start, as every far hex is now named, and counts its steps
+as every distance is counted: "Spear jogs 4 hexes toward Mage, ending 4
+hexes south-west of its start" where it logged "Spear jogs 4 hex(es) toward
+Mage, ending 4 hex(es) from its start", and each such line's payload gains
+the ``bearing`` it names. 42 movement lines changed in 15 of the 22 battles,
+28 moves toward a target and 14 steps back from one; four of them end off
+the six lines and name both legs, and none ends at a compass point between
+two equal legs, so every recorded ``compass`` is null. No other event, no
+decision and no final state changed, and with the STR term held at 0 the
+same 42 lines change in the same battles and nothing else does. Each new
+bearing is ``hexes.bearing`` of the line's own ``from`` and ``to``.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

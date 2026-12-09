@@ -295,6 +295,19 @@ class ForcedRetreatDirectionTest(TestCase):
         self.assertEqual(pusher.position, (5, 0))
         self.assertNotIn("advances", events_of_type(events, "movement")[0]["message"])
 
+    def test_a_hex_the_rules_do_not_offer_is_refused_by_its_bearing(self):
+        """A chooser's hex outside the offered ones is a caller's error, named
+        by how far and which way it lies and by its coordinates (#97)."""
+
+        def too_far(state, pusher, victim, hexes, may_advance):
+            return policy.RetreatChoice(destination=(9, 0), advance=False)
+
+        with self.assertRaises(ValueError) as refused:
+            self.rim_push(choose_retreat=too_far)
+        self.assertEqual(
+            str(refused.exception), "Fighter 2 cannot be pushed 3 hexes east, to (9, 0)"
+        )
+
 
 class DroppedWeaponTest(TestCase):
     """#780 — attack-rolls.md "4–5 drop weapon"; action-options.md: "q |

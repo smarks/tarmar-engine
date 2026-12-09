@@ -1719,6 +1719,122 @@ consuming game needs to know so far:
 - **Names moved.** `policy.REARM_OPTIONS` (added in v0.9.29) is removed:
   read `actions.REARM_OPTIONS`. `policy.ANCHOR_OPTION` is still exported,
   now the same value as `actions.ANCHOR_OPTION`.
+- **A far hex is named by its bearing (#97).** The battle log and the
+  move refusals named a hex more than a step away by axial coordinates,
+  "(1, 0)", which the board never prints. It is now named by how far and
+  which way it lies, from the compass table #92's one-hex steps use: "3
+  hexes north-east". A hex off the six lines is named by the two legs that
+  reach it, longer first, "3 hexes (2 north-east, 1 east)", never rounded to
+  the nearer line; where the two legs are equal and run exactly at a
+  compass point together, the hex is named by that point: "2 hexes north"
+  and "2 hexes south" on the Tarmar board, "2 hexes east" and "2 hexes
+  west" on classic's flat-top one (every such hex within six is tested on
+  both). `hexes.bearing(origin, target)` is the one naming;
+  `hexes.COMPASS_POINTS` is the one table, and `hexes.DIRECTION_NAMES` (same
+  six words as before) is read from it.
+- **One wording for distance on every counted move (#97).** Each line that
+  counts a figure's steps writes the count as every other line does and
+  then where the move ended, by its bearing from the start:
+  - a placed move: "Fighter 1 jogs 9 hexes, ending 3 hexes north-east of its
+    start" (was "jogs 9 hex(es) to (3, -3), ending 3 hex(es) from its
+    start");
+  - a move toward a target (the CHARGE's and every target-derived mover's):
+    "Spear jogs 4 hexes toward Mage, ending 4 hexes south-west of its start"
+    (was "jogs 4 hex(es) toward Mage, ending 4 hex(es) from its start");
+  - a step back from the nearest enemy: "Aldo steps 1 hex back from Brin,
+    ending 1 hex west of its start" (was "steps 1 hex(es) back from Brin,
+    ending 1 hex(es) from its start");
+  - a move that comes back to its start: ", ending where it started".
+  Each of these three `movement` events gains `"bearing"` beside its
+  unchanged `from`, `to`, `gait`, `hexes` and `net_hexes`. The one-hex
+  moves count nothing and gain no bearing: a forced retreat ("forces X back
+  a hex"), a shift ("shifts one hex east", its step named as #92 names
+  one) and a disengage ("disengages one hex from X"). #116's charge goes through the same
+  `move_towards_target`, so once it merges its approach prints in this
+  form, "X jogs 4 hexes toward Y, ending 4 hexes east of its start" for
+  example, with no change of its own; its `charge_fell_short` line names the target and is not touched.
+- **Event streams re-recorded.** `tests/fixtures/event_streams/v0_9_21.json`
+  changes in 42 movement lines in 15 of its 22 battles (28 moves toward a
+  target, 14 steps back) and nowhere else: no decision, no other event, no
+  final state, in either mode. `RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256` is
+  re-measured and its chain notes the step. `test_replay`'s v0.9.4
+  baseline is not re-recorded: it sets the two new payload keys aside and
+  reads the recorded side's "hex(es)" count and old ending through the new
+  wording, so a changed decision still fails it.
+- **Refusals carry a reason code (#97).** "Fighter 1 cannot move 3 hexes
+  north-east: that hex is not clear" (was "cannot move to (3, -3): (3, -3)
+  is not clear"). `movement.move_refusal(state, combatant, key, hex)`
+  returns a `movement.MoveRefusal`: `code`, one of
+  `movement.MOVE_REFUSAL_CODES` (`no_placed_move`, `not_next_to`,
+  `not_clear`, `leaves_engagement`, `out_of_reach`), the option's `key`, its
+  `placement` kind, the facts the reason uses (`gait` and `allowance` for
+  `out_of_reach`; `instead_key`, DISENGAGE's `"n"`, for
+  `leaves_engagement`) and `text`, the engine's own fallback words.
+  `movement.refusal` still returns those words alone. The `info` event
+  gains `"from"`, `"bearing"` and `"refusal"` (the `MoveRefusal` without its
+  text) beside the unchanged `destination_refused` and `reason`, so a game
+  can word every reason from its own configuration. "CHARGE ATTACK takes no
+  placed move" keeps its words (#123 is open); its code is
+  `no_placed_move` and its key `"b"`. Every option in `MOVEMENT_GAITS` and
+  not in `PLACED_GAITS` gets the same code under its own key, which a test
+  holds, so #116's `charge_hth` is refused as `no_placed_move` with key
+  `"charge_hth"` once it merges.
+- **The bearing's payload.** `{"distance": 3, "direction": "north-east",
+  "direction_hexes": 2, "aside": "east", "aside_hexes": 1, "compass":
+  null}`, the compass points as keys: `"aside": null` on a line,
+  `"direction": null` for the same hex, and `"compass"` the point the hex
+  lies exactly at when its two legs are equal and meet at one (the legs
+  are still given, so the payload always says how to count the hex out).
+- **Exception text** names a hex by its bearing and by its coordinates, for
+  the developer who reads it: a forced retreat's hex the rules did not
+  offer ("cannot be pushed 3 hexes east, to (9, 0)"), a placed move with no
+  path, `hexes.direction_name` on a hex not next to the origin ("(2, 0)
+  lies 2 hexes east from (0, 0), not next to it"), and classic's
+  `IllegalAction`s for a path off the arena, a step not next to the one
+  before, a hex occupied, an enemy front passed, a flyer's landing ("A
+  cannot land 2 hexes north of its start (column 5, row 3): that hex is
+  occupied") and a disengage. Classic reads its flat-top board's points
+  through `classic.arena.Arena.bearing` (north, north-east, south-east,
+  south, south-west, north-west; a pointy-top arena's lines are east,
+  north-east, north-west, west, south-west and south-east, read from where
+  the offset map draws each hex, since the comment on hexarena's
+  `CUBE_DIRECTIONS` gives the pointy-top order one direction off). Its two
+  move-budget refusals count as every other line does: "A moved 1 hex this
+  turn — too far to attack with attack" and a cast's "moved 3 hexes this
+  turn" (were "hex(es)"); no recorded stream holds either. tarmar-studio never shows an
+  `IllegalAction`'s text to a player: `common/decorators.py`'s
+  `internal_errors_logged` logs it and answers with its own configured
+  `request_failed` refusal.
+- **Names added.** `hexes.COMPASS_POINTS`, `hexes.compass_point`,
+  `hexes.HexBearing`, `hexes.bearing`, `classic.arena.Arena.bearing`,
+  `movement.MoveRefusal`, `movement.move_refusal`,
+  `movement.MOVE_REFUSAL_CODES` and its five codes,
+  `movement.DISENGAGE_OPTION`. `hexes.hexes_text` now lives in `hexes`;
+  `combat_math.hexes_text` is the same function.
+- **tarmar-studio's side.** These pin the old wording and move with this
+  release:
+  - `e2e/battle-disarmed-move.spec.js:102`, the disarmed figure's run
+    ("runs 3 hex(es) to (-3, 0), ending 3 hex(es) from its start");
+  - `e2e/battle-hex-picker.spec.js:36`, the picker's "Moving to hex (q, r)."
+    line, and `:51`, the placed run's log line;
+  - `static/js/__tests__/battle.test.js` 4820, 4829 and 4842, refusal
+    messages mocked in the old form, and ~4720, ~4732 and ~4761, which pin
+    `hexLabel`, the picker's "Move to hex (q, r)" label and `moving_to`;
+  - `battle/tests/test_stalemate.py`'s Tarmar golden seed, whose hash
+    covers 11 movement lines (6 toward a target, 5 steps back) that change
+    in their wording and nothing else: no decision, die or other line
+    moves, and it still ends at turn 23 in 529 lines;
+  - `battle/tests/test_lobby.py`'s menu-against-log check, which sets the
+    menu's new `destination_bearings` aside as it does `destinations`.
+  The hex picker itself spells "(q, r)": `config/battle-rulings.toml`'s
+  `[turn_panel] moving_to = "Moving to hex {hex}."`, filled by `hexLabel`
+  in `static/js/battle.js`, and the label each hex button reads to a screen
+  reader. Spencer's ruling changes it the same way: the menu payload gains
+  `destination_bearings`, each listed hex's `hexes.bearing` from the figure,
+  and `moving_to` and a new `move_hex` take `{bearing}`. No battle-rulings
+  sentence quotes the engine's move lines or refusals; the refusal notice
+  shows the engine's text as it is, and a page that words it itself reads
+  the `refusal` and `bearing` payloads.
 
 ## What it sits on
 

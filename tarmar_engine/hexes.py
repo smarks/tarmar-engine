@@ -51,8 +51,10 @@ modelled here):
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
 
 from hexarena.axial import (
+    AXIAL_DIRECTIONS,
     AxialHex,
     axial_add,
     axial_direction_to,
@@ -80,18 +82,203 @@ HTH_TO_HIT_BONUS = 4
 
 Hex = tuple[int, int]
 
-#: The six neighbour directions, indexed as :func:`add` steps them, by the
-#: compass point each faces on the board as it is drawn: pointy-top, north at
-#: the top, ``q`` running east and ``r`` running south-east. The words a
-#: player reads for a one-hex step (tarmar-engine #92).
-DIRECTION_NAMES: tuple[str, ...] = (
+#: The eight points of the compass, counter-clockwise from east, 45 degrees
+#: apart: the one table every word for a hex direction is read from, on the
+#: Tarmar board and the classic one alike (tarmar-engine #92, #97). A hex
+#: direction takes the point nearest the bearing it is drawn at, which on
+#: either board is never halfway between two.
+COMPASS_POINTS: tuple[str, ...] = (
     "east",
     "north-east",
+    "north",
     "north-west",
     "west",
     "south-west",
+    "south",
     "south-east",
 )
+
+#: Degrees between neighbouring hex directions.
+_DEGREES_PER_DIRECTION = 60
+
+#: Degrees between neighbouring points of :data:`COMPASS_POINTS`.
+_DEGREES_PER_COMPASS_POINT = 45
+
+
+def compass_point(direction: int, *, zero_bearing: int = 0) -> str:
+    """The compass point a hex direction faces on the board as it is drawn.
+
+    Args:
+        direction: An axial direction index (0–5), as :func:`add` steps it.
+        zero_bearing: The bearing direction 0 is drawn at, in degrees
+            counter-clockwise from east. 0 on the Tarmar board; a board drawn
+            otherwise says its own (``classic.arena.Arena.bearing``).
+
+    Returns:
+        One of :data:`COMPASS_POINTS`, e.g. ``"north-west"``.
+    """
+    drawn_at = direction * _DEGREES_PER_DIRECTION + zero_bearing
+    return COMPASS_POINTS[
+        round(drawn_at / _DEGREES_PER_COMPASS_POINT) % len(COMPASS_POINTS)
+    ]
+
+
+def _compass_point_exactly_at(drawn_at: int) -> str | None:
+    """The compass point a bearing lies exactly on, or ``None`` between two."""
+    if drawn_at % _DEGREES_PER_COMPASS_POINT:
+        return None
+    return COMPASS_POINTS[drawn_at // _DEGREES_PER_COMPASS_POINT % len(COMPASS_POINTS)]
+
+
+#: The six neighbour directions, indexed as :func:`add` steps them, by the
+#: compass point each faces on the Tarmar board as it is drawn: pointy-top,
+#: north at the top, ``q`` running east and ``r`` running south-east, so
+#: east, north-east, north-west, west, south-west, south-east. The words a
+#: player reads for a one-hex step (tarmar-engine #92).
+DIRECTION_NAMES: tuple[str, ...] = tuple(
+    compass_point(direction) for direction in range(len(AXIAL_DIRECTIONS))
+)
+
+
+def hexes_text(distance: int) -> str:
+    """``"1 hex"`` / ``"8 hexes"`` — a distance that reads as English.
+
+    The AI's forecast and the engine's resolution log say the same thing
+    about reach through it (``combat_math`` re-exports it there), and
+    :class:`HexBearing` says how far a hex lies with it.
+    """
+    return f"{distance} hex" if distance == 1 else f"{distance} hexes"
+
+
+@dataclass(frozen=True)
+class HexBearing:
+    """Where a hex lies from another, as a player reads it off the board:
+    how far, and which way (tarmar-engine #97).
+
+    A hex on one of the six lines out of the first lies all one way. Any
+    other lies between two neighbouring lines, and is reached by going
+    some hexes along one and the rest along the other: ``direction`` is the
+    longer of those two legs (the first counter-clockwise of the pair when
+    they are equal) and ``aside`` the shorter. Two equal legs that run
+    exactly at a compass point together, as north does between the Tarmar
+    board's north-east and north-west lines, put the hex at that point:
+    ``compass`` names it, and the legs stay as they are, so the payload
+    still says how to count the hex out.
+
+    Attributes:
+        distance: Hexes between the two, :func:`distance`'s count.
+        direction: The compass point of the longer leg, or ``None`` for the
+            same hex.
+        direction_hexes: That leg's length.
+        aside: The compass point of the shorter leg, or ``None`` when the
+            hex lies on a line.
+        aside_hexes: That leg's length; 0 on a line.
+        compass: The compass point the hex lies exactly at when it is off
+            the six lines with two equal legs that run at one, else
+            ``None``.
+    """
+
+    distance: int
+    direction: str | None
+    direction_hexes: int
+    aside: str | None
+    aside_hexes: int
+    compass: str | None = None
+
+    @property
+    def text(self) -> str:
+        """The bearing in prose: ``"3 hexes north-east"``, or for a hex off
+        the six lines ``"3 hexes (2 north-east, 1 east)"`` (``"2 hexes
+        north"`` where the two legs are equal and run at a compass point),
+        or ``"0 hexes"`` for the same hex."""
+        if self.direction is None:
+            return hexes_text(self.distance)
+        if self.compass is not None:
+            return f"{hexes_text(self.distance)} {self.compass}"
+        if self.aside is None:
+            return f"{hexes_text(self.distance)} {self.direction}"
+        return (
+            f"{hexes_text(self.distance)} ({self.direction_hexes} "
+            f"{self.direction}, {self.aside_hexes} {self.aside})"
+        )
+
+    def payload(self) -> dict[str, object]:
+        """The bearing as an event payload carries it, so a reader can word
+        it from its own configuration: the compass points are
+        :data:`COMPASS_POINTS`' words, used as keys."""
+        return {
+            "distance": self.distance,
+            "direction": self.direction,
+            "direction_hexes": self.direction_hexes,
+            "aside": self.aside,
+            "aside_hexes": self.aside_hexes,
+            "compass": self.compass,
+        }
+
+
+def bearing(origin: Hex, target: Hex, *, zero_bearing: int = 0) -> HexBearing:
+    """How far ``target`` lies from ``origin``, and which way: the one way a
+    hex more than a step away is named (tarmar-engine #97).
+
+    A hex on one of the six lines is named by its distance and compass
+    point, ``"3 hexes north-east"``, as a one-hex step is
+    (:func:`step_text`). A hex off them is named by the two legs that reach
+    it along the neighbouring lines, longer first, so a player can count it
+    out on the board: ``"3 hexes (2 north-east, 1 east)"``. Two equal legs
+    that run exactly at a compass point are named by that point, ``"2 hexes
+    north"`` on the Tarmar board, ``"2 hexes east"`` on the classic one. The
+    words are never rounded to the nearer line, which would name a
+    different hex.
+
+    Args:
+        origin: The hex counted from, in this module's axial ``(q, r)``.
+        target: The hex named.
+        zero_bearing: As :func:`compass_point` takes it; 0 on the Tarmar
+            board.
+
+    Returns:
+        The :class:`HexBearing`.
+    """
+    span = distance(origin, target)
+    if span == 0:
+        return HexBearing(span, None, 0, None, 0)
+    offset = (target[0] - origin[0], target[1] - origin[1])
+    count = len(AXIAL_DIRECTIONS)
+    for first in range(count):
+        second = (first + 1) % count
+        first_q, first_r = AXIAL_DIRECTIONS[first]
+        second_q, second_r = AXIAL_DIRECTIONS[second]
+        # A hex between two neighbouring lines is reached by ``along`` hexes
+        # on the first and the rest of its distance on the second.
+        for along in range(1, span + 1):
+            rest = span - along
+            if (
+                along * first_q + rest * second_q,
+                along * first_r + rest * second_r,
+            ) != offset:
+                continue
+            first_word = compass_point(first, zero_bearing=zero_bearing)
+            if rest == 0:
+                return HexBearing(span, first_word, along, None, 0)
+            second_word = compass_point(second, zero_bearing=zero_bearing)
+            if along == rest:
+                # Halfway between the two lines, which may be a compass point.
+                return HexBearing(
+                    span,
+                    first_word,
+                    along,
+                    second_word,
+                    rest,
+                    _compass_point_exactly_at(
+                        first * _DEGREES_PER_DIRECTION
+                        + _DEGREES_PER_DIRECTION // 2
+                        + zero_bearing
+                    ),
+                )
+            if along > rest:
+                return HexBearing(span, first_word, along, second_word, rest)
+            return HexBearing(span, second_word, rest, first_word, along)
+    raise AssertionError(f"no two neighbouring lines reach {offset}")
 
 
 def _to_axial(position: Hex) -> AxialHex:
@@ -153,7 +340,10 @@ def direction_name(origin: Hex, target: Hex) -> str:
         ValueError: ``target`` is not next to ``origin``.
     """
     if distance(origin, target) != 1:
-        raise ValueError(f"{target} is not next to {origin}")
+        raise ValueError(
+            f"{target} lies {bearing(origin, target).text} from {origin}, not "
+            "next to it"
+        )
     return DIRECTION_NAMES[direction_towards(origin, target)]
 
 

@@ -181,13 +181,34 @@ EventSink = Callable[[dict], None]
 
 
 def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
-    """The ground a move covered, for a movement line that counts its steps.
+    """The ground a move covered, for a movement line that counts its steps:
+    where it ended, by its bearing from the start (tarmar-engine #97).
 
     Steps taken and ground covered differ when a figure goes round or is
     turned aside: a line that read "jogs 9 hex(es)" for nine steps ending a
     hex from the start was read as nine hexes covered (tarmar-engine #37).
     """
-    return f", ending {hexes.distance(start, end)} hex(es) from its start"
+    ended = hexes.bearing(start, end)
+    if ended.distance == 0:
+        return ", ending where it started"
+    return f", ending {ended.text} of its start"
+
+
+def _movement_payload(
+    start: tuple[int, int], end: tuple[int, int], gait: str, steps: int
+) -> dict[str, object]:
+    """A counted move's payload: where it began and ended, at what gait,
+    the steps it took, the ground it covered, and the bearing it ended at
+    (tarmar-engine #97), so a game can word the line itself."""
+    ended = hexes.bearing(start, end)
+    return {
+        "from": list(start),
+        "to": list(end),
+        "gait": gait,
+        "hexes": steps,
+        "net_hexes": ended.distance,
+        "bearing": ended.payload(),
+    }
 
 
 #: Chooses a forced retreat's hex and whether the pusher advances:
@@ -843,7 +864,9 @@ class TurnRunner:
         )
         if choice.destination not in destinations:
             raise ValueError(
-                f"{choice.destination} is not a hex {victim.name} can be pushed into"
+                f"{victim.name} cannot be pushed "
+                f"{hexes.bearing(victim.position, choice.destination).text}, to "
+                f"{choice.destination}"
             )
         destination = choice.destination
         victim.position = destination
@@ -933,17 +956,24 @@ class TurnRunner:
         destination = combatant.chosen_destination
         if destination is None:
             return None
-        reason = movement.refusal(
+        refusal = movement.move_refusal(
             self.state, combatant, combatant.chosen_letter, destination
         )
-        if reason is None:
+        if refusal is None:
             return destination
         combatant.chosen_destination = None
+        refused = hexes.bearing(combatant.position, destination)
         self.emit(
             "info",
-            f"{combatant.name} cannot move to {destination}: {reason}",
+            f"{combatant.name} cannot move {refused.text}: {refusal.text}",
             actor=combatant.name,
-            payload={"destination_refused": list(destination), "reason": reason},
+            payload={
+                "from": list(combatant.position),
+                "destination_refused": list(destination),
+                "bearing": refused.payload(),
+                "reason": refusal.text,
+                "refusal": refusal.payload(),
+            },
         )
         return None
 
@@ -970,8 +1000,9 @@ class TurnRunner:
         path = movement.path_to(self.state, combatant, key, destination)
         if path is None:
             raise ValueError(
-                f"{combatant.name} has no path to {destination}; "
-                "_placed_destination checks it first"
+                f"{combatant.name} has no path to go "
+                f"{hexes.bearing(combatant.position, destination).text}, to "
+                f"{destination}; _placed_destination checks it first"
             )
         start = combatant.position
         steps = 0
@@ -987,15 +1018,11 @@ class TurnRunner:
             return
         self.emit(
             "movement",
-            f"{combatant.name} {gait}s {steps} hex(es) to {combatant.position}"
+            f"{combatant.name} {gait}s {hexes.hexes_text(steps)}"
             f"{_net_text(start, combatant.position)}",
             actor=combatant.name,
             payload={
-                "from": list(start),
-                "to": list(combatant.position),
-                "gait": gait,
-                "hexes": steps,
-                "net_hexes": hexes.distance(start, combatant.position),
+                **_movement_payload(start, combatant.position, gait, steps),
                 "destination": list(destination),
             },
         )
@@ -1058,16 +1085,10 @@ class TurnRunner:
             return
         self.emit(
             "movement",
-            f"{combatant.name} {gait}s {steps} hex(es) toward {target.name}"
-            f"{_net_text(start, combatant.position)}",
+            f"{combatant.name} {gait}s {hexes.hexes_text(steps)} toward "
+            f"{target.name}{_net_text(start, combatant.position)}",
             actor=combatant.name,
-            payload={
-                "from": list(start),
-                "to": list(combatant.position),
-                "gait": gait,
-                "hexes": steps,
-                "net_hexes": hexes.distance(start, combatant.position),
-            },
+            payload=_movement_payload(start, combatant.position, gait, steps),
         )
         self._pay_gait_fatigue(combatant, gait)
 
@@ -1113,16 +1134,12 @@ class TurnRunner:
             combatant.moved_this_turn = True
             self.emit(
                 "movement",
-                f"{combatant.name} steps {steps} hex(es) back from {nearest.name}"
-                f"{_net_text(start, combatant.position)}",
+                f"{combatant.name} steps {hexes.hexes_text(steps)} back from "
+                f"{nearest.name}{_net_text(start, combatant.position)}",
                 actor=combatant.name,
-                payload={
-                    "from": list(start),
-                    "to": list(combatant.position),
-                    "gait": "walk (slow)",
-                    "hexes": steps,
-                    "net_hexes": hexes.distance(start, combatant.position),
-                },
+                payload=_movement_payload(
+                    start, combatant.position, "walk (slow)", steps
+                ),
             )
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:

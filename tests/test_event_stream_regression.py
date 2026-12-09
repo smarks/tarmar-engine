@@ -5,7 +5,8 @@ working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
 threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
-DISENGAGE scores, and #115's MOVE for a figure with no weapon in hand);
+DISENGAGE scores, #115's MOVE for a figure with no weapon in hand, and
+#97's moves ending at a bearing);
 each is run here on the current engine and compared event for event, a
 decision's whole menu included, and by the state it ends in.
 """
@@ -39,12 +40,15 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: tarmar-engine #89's DODGE, priced by the shots it guards against
 #: (806c4330f3f791524080569e74410d91b077e916202c6e3ac2b5c5032e681f71); then
 #: the expected damage of a hit worked exactly, which moved the one figure
-#: that is a tie at the third decimal. The last six were measured against
+#: that is a tie at the third decimal
+#: (15ba52a67e9c7b1758351681e46162f62933d7dda9d275f79c9ca5391a1ee3d7); then
+#: tarmar-engine #97's moves ending at a bearing, whose 42 movement lines
+#: are the only events that changed. The last seven were measured against
 #: the recording before them with the term held at 0. (The #90 recording
 #: itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "15ba52a67e9c7b1758351681e46162f62933d7dda9d275f79c9ca5391a1ee3d7"
+    "dfccd8a303f2e48583682619dd2d3b5177af8a30785eacacbaf5af583bf10b43"
 )
 
 
@@ -86,8 +90,8 @@ class EventStreamRegressionTest(TestCase):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
         # before the bonus holds once #88's, #115's, #65's and #89's scores
-        # are in it (the constant says how that is known), event for event,
-        # and ends as it did.
+        # and #97's movement lines are in it (the constant says how that is
+        # known), event for event, and ends as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(
