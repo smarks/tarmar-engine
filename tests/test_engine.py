@@ -12,7 +12,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from tarmar_engine import combat_math, engine, policy
-from tarmar_engine.state import BattleState, WeaponState
+from tarmar_engine.state import BODY_POOL, FATIGUE_POOL, BattleState, WeaponState
 
 from .test_state import make_combatant
 
@@ -528,6 +528,93 @@ def _box_in(state, *cells):
         state.combatants.append(
             make_combatant(90 + offset, q=cell[0], r=cell[1], team="walls")
         )
+
+
+class SurvivalSavePayloadTest(TestCase):
+    """tarmar-studio #248: a survival save's events name the figure by
+    ``combatant_id`` and give the pools it rolled at, so a game reads who
+    saved from the log, not from the figure's name or the state it ends in."""
+
+    @staticmethod
+    def deep_twins() -> BattleState:
+        """Two unconscious figures of one name, each deep enough to save."""
+        state = duel_state()
+        for combatant, (fatigue, body) in zip(
+            state.combatants, ((-25, 20), (-30, -14)), strict=True
+        ):
+            combatant.name = "Twin"
+            combatant.conscious = False
+            combatant.fatigue = fatigue
+            combatant.body = body
+        return state
+
+    def test_two_figures_of_one_name_are_told_apart(self):
+        state, events = self.deep_twins(), []
+        # Fighter 1 rolls 6 and saves; Fighter 2 rolls 18 and dies.
+        runner = engine.TurnRunner(
+            state, ScriptedRoller([[2, 2, 2], [6, 6, 6]]), events.append
+        )
+        runner.survival_saves()
+        saves = rolls_of(events, "survival")
+        self.assertEqual([save["actor"] for save in saves], ["Twin", "Twin"])
+        self.assertEqual(
+            [
+                {
+                    key: save["payload"][key]
+                    for key in (engine.SURVIVAL_SAVER_KEY, FATIGUE_POOL, BODY_POOL)
+                }
+                for save in saves
+            ],
+            [
+                {engine.SURVIVAL_SAVER_KEY: 1, FATIGUE_POOL: -25, BODY_POOL: 20},
+                {engine.SURVIVAL_SAVER_KEY: 2, FATIGUE_POOL: -30, BODY_POOL: -14},
+            ],
+        )
+        made = events_of_type(events, "info")
+        self.assertEqual(
+            [event["message"] for event in made],
+            ["Twin clings to life (survival save made)"],
+        )
+        self.assertEqual(
+            made[0]["payload"],
+            {engine.SURVIVAL_SAVER_KEY: 1, FATIGUE_POOL: -25, BODY_POOL: 20},
+        )
+        self.assertEqual([state.by_id(1).alive, state.by_id(2).alive], [True, False])
+
+    def test_the_save_that_kills_names_the_figure_and_its_pools(self):
+        state, events = duel_state(), []
+        defender = state.by_id(2)
+        defender.conscious = False
+        defender.fatigue = -22
+        defender.body = 5
+        runner = engine.TurnRunner(state, ScriptedRoller([[6, 6, 6]]), events.append)
+        runner.survival_saves()
+        self.assertFalse(defender.alive)
+        (save,) = rolls_of(events, "survival")
+        self.assertEqual(save["payload"]["outcome"], "dies")
+        self.assertEqual(save["payload"][engine.SURVIVAL_SAVER_KEY], 2)
+        self.assertEqual(
+            (save["payload"][FATIGUE_POOL], save["payload"][BODY_POOL]), (-22, 5)
+        )
+        # The roll's own keys are all still there beside the figure's.
+        self.assertEqual(save["payload"]["purpose"], "survival")
+        self.assertEqual(save["payload"]["total"], 18)
+        self.assertEqual(save["message"].split(" — ")[-1], "dies")
+        (death,) = events_of_type(events, "death")
+        self.assertEqual(death["payload"]["fatal_chain"][-1], save["sequence"])
+        self.assertEqual(events_of_type(events, "info"), [])
+
+    def test_a_key_the_roll_already_has_is_refused(self):
+        state, events = duel_state(), []
+        runner = engine.TurnRunner(state, ScriptedRoller(), events.append)
+        with self.assertRaisesRegex(ValueError, "total"):
+            runner.roll(
+                "3d6",
+                purpose="survival",
+                actor="Fighter 1",
+                extra_payload={"total": 3},
+            )
+        self.assertEqual(events, [])
 
 
 class ForcedRetreatTest(TestCase):
