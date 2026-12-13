@@ -298,7 +298,9 @@ class OneCastingFailureTest(TestCase):
             "_cast_candidates": partial(
                 policy._cast_candidates, free, free.by_id(1), "h"
             ),
-            "_hth_casts": partial(policy._hth_casts, close, close.by_id(1)),
+            "_cast_candidates in close": partial(
+                policy._cast_candidates, close, close.by_id(1), "r"
+            ),
             "_mastery_three_casts": partial(
                 policy._mastery_three_casts, gripped, gripped.by_id(1)
             ),
@@ -728,25 +730,31 @@ class WhereACraftMayBeginTest(TestCase):
                 [candidate.name for candidate in decision.candidates], ["STAND UP"]
             )
 
-    def test_in_hand_to_hand_only_empty_hands_are_offered_them(self):
+    def test_in_hand_to_hand_they_are_offered_with_a_weapon_in_hand_or_not(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): a weapon in
+        hand is dropped, free, to cast or craft in close."""
         for prone in (False, True):
             with self.subTest(prone=prone):
                 armed = hand_to_hand(crafter_beside(prone=prone))
-                self.assertEqual(self.offered(armed), (0, 0))
                 bare = hand_to_hand(crafter_beside(prone=prone, weapon=WeaponState()))
+                self.assertEqual(self.offered(armed), self.offered(bare))
                 true_cast_count, craft_count = self.offered(bare)
                 self.assertGreater(true_cast_count, 0)
                 self.assertGreater(craft_count, 0)
 
-    def test_with_a_weapon_in_hand_only_a_no_gesture_spell_is_true_cast(self):
-        # Shield known without gestures: its True cast is allowed, and no
-        # working or unstudied sibling has a mastery to be.
+    def test_with_a_weapon_in_hand_each_needing_hands_says_it_is_dropped(self):
+        # Shield known without gestures needs no hands; no working or
+        # unstudied sibling has a mastery to spare them.
         state = hand_to_hand(crafter_beside(spell_mastery={"shield": 2}))
         candidates = menu(state, every_target=True).candidates
-        self.assertEqual(
-            {candidate.spell_key for candidate in true_casts(candidates)}, {"shield"}
-        )
-        self.assertEqual(crafts(candidates), [])
+        dropped = "The Broadsword dropped first, free: "
+        for candidate in [*true_casts(candidates), *crafts(candidates)]:
+            with self.subTest(candidate=candidate.name):
+                self.assertEqual(
+                    candidate.rationale.startswith(dropped),
+                    candidate.spell_key != "shield",
+                )
+        self.assertTrue(crafts(candidates))
 
     def test_neither_is_offered_in_a_grapple_but_a_mastered_true_cast(self):
         gripped = held(crafter_beside(weapon=WeaponState()))
@@ -1199,11 +1207,14 @@ class ContinuationTest(TestCase):
             ["STAND UP", "CRAFT WORKING Scorch (tier 2)"],
         )
 
-    def test_in_hand_to_hand_it_is_withheld_from_a_weapon_in_hand(self):
+    def test_in_hand_to_hand_it_is_offered_with_a_weapon_in_hand_or_without(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): in
+        hand-to-hand a crafting mage with a weapon in hand drops it, free, at
+        its craft action and crafts on, so the continuation is offered."""
         for prone in (False, True):
             with self.subTest(prone=prone):
                 armed = hand_to_hand(steady_craft(2, state=crafter_beside(prone=prone)))
-                self.assertEqual(self.continuation(armed), [])
+                self.assertEqual(len(self.continuation(armed)), 1)
                 bare = hand_to_hand(
                     steady_craft(
                         2, state=crafter_beside(prone=prone, weapon=WeaponState())

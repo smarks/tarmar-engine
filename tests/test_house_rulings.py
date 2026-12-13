@@ -12,9 +12,18 @@ from unittest import TestCase
 
 import tarmar_rules
 
-from tarmar_engine import actions, engine, hexes, policy, spells
-from tarmar_engine.house_rulings import HOUSE_RULINGS, PAGE, RULING, TACTIC, ruling
+from tarmar_engine import actions, engine, hexes, movement, policy, spells
+from tarmar_engine.house_rulings import (
+    HOUSE_RULINGS,
+    PAGE,
+    RULING,
+    SPENCER,
+    TACTIC,
+    ruling,
+)
 from tarmar_engine.state import BattleState
+
+from .test_engine import events_of_type
 
 
 class HouseRulingsRecordTest(TestCase):
@@ -24,7 +33,10 @@ class HouseRulingsRecordTest(TestCase):
         for entry in HOUSE_RULINGS:
             with self.subTest(key=entry.key):
                 self.assertTrue(
-                    any(mark in entry.authority for mark in (PAGE, RULING, TACTIC))
+                    any(
+                        mark in entry.authority
+                        for mark in (PAGE, RULING, TACTIC, SPENCER)
+                    )
                 )
                 self.assertTrue(entry.issue.startswith("#"))
 
@@ -539,14 +551,49 @@ class HandToHandAndDestinationRulingsTest(TestCase):
                     can_grapple=True,
                     in_hth=True,
                     can_draw_dagger=True,
+                    swings_in_close=True,
                 )
             ),
             ruling("hth_table_is_the_menu").value,
         )
 
     def test_hth_casting_hands_free(self):
+        """Ruling 13 on tarmar-engine #116: each way a figure casts in close
+        (h chosen before the pair closed, r, a craft begun, a craft crafted
+        on) drops a weapon in hand, free, and casts."""
+        from .test_cast_pieces import hand_to_hand, runner_on
+        from .test_craft import (
+            CRAFT_PROFILE,
+            choose_craft,
+            crafter_beside,
+            steady_craft,
+        )
+
         self.assertEqual(
             policy.HTH_NO_GESTURE_MASTERY, ruling("hth_casting_hands_free").value
+        )
+        dropped_by = {}
+        for letter in ("h", "r"):
+            state = hand_to_hand(crafter_beside(spells=["shield"]))
+            caster = state.by_id(1)
+            caster.chosen_letter, caster.chosen_spell = letter, "shield"
+            turn_runner, events = runner_on(state, [[3, 3, 3]])
+            turn_runner.execute_action(caster)
+            dropped_by[letter] = events[0]["payload"].get(engine.DROPPED_TO_CAST)
+        state = hand_to_hand(crafter_beside())
+        choose_craft(state, "salve", 1)
+        turn_runner, events = runner_on(state, (), CRAFT_PROFILE)
+        turn_runner.craft_working(state.by_id(1))
+        dropped_by["craft begun"] = events[0]["payload"].get(engine.DROPPED_TO_CRAFT)
+        state = hand_to_hand(steady_craft(1, state=crafter_beside()))
+        turn_runner, events = runner_on(state, (), CRAFT_PROFILE)
+        turn_runner.craft_working(state.by_id(1))
+        dropped_by["craft crafted on"] = events[0]["payload"].get(
+            engine.DROPPED_TO_CRAFT
+        )
+        self.assertEqual(
+            dropped_by,
+            {"h": True, "r": True, "craft begun": True, "craft crafted on": True},
         )
 
     def test_hth_disengage_leaves_every_partner(self):
@@ -593,6 +640,212 @@ class HandToHandAndDestinationRulingsTest(TestCase):
         figure = state.by_id(1)
         self.assertFalse(movement.keeps_engagement(state, figure, (-1, 0)))
         self.assertTrue(movement.keeps_engagement(state, figure, (0, 1)))
+
+    def test_charge_ends_in_hth_strike(self):
+        """tarmar-engine #116: row b's two endings are the record's, the HTH
+        one named under b, and the agreement it makes is read as one."""
+        from tarmar_engine import movement
+
+        self.assertEqual(
+            set(ruling("charge_ends_in_hth_strike").value), set(actions.CHARGE_OPTIONS)
+        )
+        self.assertEqual(ruling("charge_ends_in_hth_strike").issue, "#116")
+        self.assertIn(actions.CHARGE_HTH_OPTION, actions.MOVE_VARIANTS)
+        self.assertFalse(actions.CHARGE_OPTIONS & set(movement.PLACED_GAITS))
+        self.assertIn(actions.CHARGE_HTH_OPTION, actions.CLOSING_INTO_HTH_OPTIONS)
+        self.assertIn("they close in too", ruling("hth_by_agreement").value)
+
+    def test_hand_to_hand_needs_free_hands(self):
+        """tarmar-engine #116: the options that close into hand-to-hand drop
+        a weapon in hand that is no dagger, free, and say so."""
+        from .test_battle_rules_pass import duel_state, runner_for
+
+        entry = ruling("hand_to_hand_needs_free_hands")
+        self.assertEqual(entry.issue, "#116")
+        self.assertEqual(set(entry.value), {"o", "t", actions.CHARGE_HTH_OPTION})
+        state = duel_state()
+        striker, target = state.by_id(1), state.by_id(2)
+        target.movement_modifier = -1
+        sword = striker.weapon
+        striker.chosen_letter, striker.chosen_target = "t", 2
+        events: list[dict] = []
+        runner_for(state, [[1]], events).execute_action(striker)
+        dropped = events[0]
+        self.assertTrue(dropped["payload"][engine.DROPPED_TO_CLOSE])
+        self.assertEqual(dropped["payload"]["weapon"], sword.name)
+        self.assertEqual(striker.weapon.item_id, "")
+        self.assertEqual(striker.hth_with, [2])
+
+    def test_a_held_figure_strikes_back_bare_handed_its_weapon_dropped(self):
+        """Ruling 11 on tarmar-engine #116: Strike Back drops a weapon that
+        is no dagger, free, and is made bare-handed at the HTH +4; a dagger
+        in hand strikes as it is."""
+        from .test_battle_rules_pass import DAGGER, duel_state, runner_for
+        from .test_hth_table_and_destinations import in_hand_to_hand
+
+        for weapon_name in ("Broadsword", "Dagger"):
+            with self.subTest(weapon=weapon_name):
+                state = in_hand_to_hand(duel_state())
+                held_figure, captor = state.by_id(1), state.by_id(2)
+                if weapon_name == "Dagger":
+                    held_figure.weapon = replace(DAGGER)
+                held_figure.grappled_by, captor.grappling = 2, 1
+                held_figure.chosen_letter, held_figure.chosen_target = "t", 2
+                events: list[dict] = []
+                runner_for(state, [[10], [3]], events).execute_action(held_figure)
+                dropped = [
+                    event
+                    for event in events
+                    if (event.get("payload") or {}).get(engine.DROPPED_TO_CLOSE)
+                ]
+                self.assertEqual(len(dropped), weapon_name == "Broadsword")
+                (attack,) = [
+                    event for event in events if event["event_type"] == "action"
+                ]
+                self.assertIn("strikes back at", attack["message"])
+                self.assertEqual(
+                    held_figure.weapon.name,
+                    "Dagger" if weapon_name == "Dagger" else "bare hands",
+                )
+                roll = next(event for event in events if event["event_type"] == "roll")
+                self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, attack["payload"])
+                self.assertGreaterEqual(roll["payload"]["modifier"], 4)
+        decision = policy.choose_option(state, state.by_id(1))
+        self.assertNotIn("dropped first", decision.candidates[1].rationale)
+
+    def test_weapon_kept_in_close_swings_at_range_zero(self):
+        """tarmar-engine #116: the one constant, and no HTH +4 on the swing."""
+        from tarmar_engine import combat_math
+
+        from .test_battle_rules_pass import duel_state
+        from .test_hth_table_and_destinations import in_hand_to_hand
+
+        self.assertEqual(
+            ruling("weapon_kept_in_close_swings_at_range_zero").value,
+            hexes.RANGE_ZERO_TO_HIT,
+        )
+        state = in_hand_to_hand(duel_state())
+        swinger, partner = state.by_id(1), state.by_id(2)
+        close = combat_math.attack_numbers(swinger, partner, ranged=False)
+        apart = combat_math.attack_numbers(
+            replace(swinger, hth_with=[]), partner, ranged=False
+        )
+        self.assertTrue(close.at_range_zero)
+        self.assertEqual(close.bonus, apart.bonus + hexes.RANGE_ZERO_TO_HIT)
+
+    def test_shot_chosen_before_hand_to_hand_is_refused(self):
+        """tarmar-engine #116, ruling 8: the shots the entry names are the
+        engine's, and each is refused in close."""
+        from .test_battle_rules_pass import SMALL_BOW
+        from .test_hth_table_and_destinations import stale_choice_in_close
+
+        entry = ruling("shot_chosen_before_hand_to_hand_is_refused")
+        self.assertEqual(set(entry.value), actions.SHOT_OPTIONS)
+        for letter in entry.value:
+            with self.subTest(letter=letter):
+                _state, (refusal,) = stale_choice_in_close(letter, SMALL_BOW)
+                self.assertEqual(
+                    refusal["payload"]["stale_choice_refused"],
+                    actions.REFUSED_SHOT_IN_HAND_TO_HAND,
+                )
+
+    def test_weapon_readied_before_hand_to_hand_is_taken_up(self):
+        """tarmar-engine #116, ruling 9: the entry names the rearming options,
+        none of which is refused in close."""
+        from .test_battle_rules_pass import BROADSWORD, DAGGER
+        from .test_hth_table_and_destinations import stale_choice_in_close
+
+        entry = ruling("weapon_readied_before_hand_to_hand_is_taken_up")
+        self.assertEqual(entry.value, actions.REARM_OPTIONS)
+        state, events = stale_choice_in_close(
+            "e", DAGGER, spare_weapons=[replace(BROADSWORD)]
+        )
+        self.assertEqual(state.by_id(1).weapon.name, "Broadsword")
+        self.assertFalse(
+            any(
+                (event.get("payload") or {}).get("stale_choice_refused")
+                for event in events
+            )
+        )
+
+    def test_disengage_chosen_before_hand_to_hand_is_the_hth_one(self):
+        """Ruling 17 on tarmar-engine #116: the stale n is made as v."""
+        from .test_hth_table_and_destinations import StaleDisengageAndTheRecordsTest
+
+        entry = ruling("disengage_chosen_before_hand_to_hand_is_the_hth_one")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.value, actions.HTH_DISENGAGE_OPTION)
+        _state, _striker, leaver, events = (
+            StaleDisengageAndTheRecordsTest().stale_disengage([[3, 3, 3, 3]])
+        )
+        self.assertEqual(
+            events_of_type(events, "info")[0]["payload"][engine.STALE_CHOICE_BECAME],
+            entry.value,
+        )
+        self.assertEqual(leaver.hth_with, [])
+
+    def test_hand_to_hand_records_agree_with_the_board(self):
+        from .test_battle_rules_pass import duel_state
+        from .test_hth_table_and_destinations import in_hand_to_hand
+
+        entry = ruling("hand_to_hand_records_agree_with_the_board")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.value, engine.HTH_ENDED)
+        state = in_hand_to_hand(duel_state())
+        state.by_id(2).position = (3, 0)
+        self.assertTrue(state.hand_to_hand_record_faults())
+        state.part_hand_to_hand_out_of_reach(state.by_id(2))
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def test_ai_keeps_its_weapon_out_of_close(self):
+        """Spencer's ruling 10 on tarmar-engine #116: out of close, the
+        strikes that drop its sword are offered and scored nothing."""
+        from .test_battle_rules_pass import duel_state
+
+        entry = ruling("ai_keeps_its_weapon_out_of_close")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        state = duel_state()
+        state.by_id(2).movement_modifier = -1
+        decision = policy.choose_option(state, state.by_id(1))
+        kept = [
+            candidate
+            for candidate in decision.candidates
+            if candidate.letter in entry.value
+        ]
+        self.assertTrue(kept)
+        for candidate in kept:
+            self.assertEqual(candidate.score, policy.PLAYER_ONLY_SCORE)
+            self.assertIn(policy.AI_KEEPS_ITS_WEAPON_NOTE, candidate.rationale)
+
+    def test_sheathe_weapon(self):
+        """Ruling 14 on tarmar-engine #116: the weapon slung, hands free."""
+        from .test_battle_rules_pass import duel_state, runner_for
+
+        entry = ruling("sheathe_weapon")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(set(entry.value), actions.SHEATHE_OPTIONS)
+        self.assertIn("w", movement.SHIFT_OPTIONS)
+        state = duel_state()
+        figure = state.by_id(1)
+        sword = figure.weapon
+        figure.chosen_letter = "w"
+        events: list[dict] = []
+        runner_for(state, [], events).execute_action(figure)
+        self.assertTrue(events[-1]["payload"][engine.SHEATHED])
+        self.assertIn(sword, figure.spare_weapons)
+        self.assertEqual(figure.weapon.item_id, "")
+
+    def test_ai_does_not_sheathe(self):
+        from .test_battle_rules_pass import duel_state
+
+        self.assertTrue(ruling("ai_does_not_sheathe").authority.startswith(SPENCER))
+        state = duel_state()
+        decision = policy.choose_option(state, state.by_id(1))
+        (sheathe,) = [
+            candidate for candidate in decision.candidates if candidate.letter == "w"
+        ]
+        self.assertEqual(sheathe.score, policy.PLAYER_ONLY_SCORE)
+        self.assertIn(policy.AI_DOES_NOT_SHEATHE_NOTE, sheathe.rationale)
 
     def test_hth_agreement_by_game_master(self):
         from tarmar_engine import combat_math
@@ -1458,7 +1711,9 @@ class TrueMagicRulingsTest(TestCase):
                 hand_to_hand(crafter_beside(weapon=empty_handed)),
                 True,
             ),
-            "hand-to-hand, weapon in hand": (hand_to_hand(crafter_beside()), False),
+            # Its weapon dropped, free (Spencer's ruling of 2026-12-08,
+            # tarmar-engine #116).
+            "hand-to-hand, weapon in hand": (hand_to_hand(crafter_beside()), True),
             "in a grapple": (held(crafter_beside(weapon=empty_handed)), False),
             # The menu withholds a prone figure's craft, as it does its
             # cast; the engine does not check it again.
@@ -1489,9 +1744,14 @@ class TrueMagicRulingsTest(TestCase):
                 events.clear()
                 turn_runner.craft_working(caster)
                 self.assertEqual(caster.crafting is not None, begins)
+                begun = (
+                    ["status", "action"]
+                    if situation == "hand-to-hand, weapon in hand"
+                    else ["action"]
+                )
                 self.assertEqual(
                     [event["event_type"] for event in events],
-                    ["action"] if begins else ["info"],
+                    begun if begins else ["info"],
                 )
 
     def test_working_aimed_by_its_last_craft_action(self):
@@ -1848,9 +2108,7 @@ class TrueMagicRulingsTest(TestCase):
         from .test_craft import (
             craft,
             craft_actions,
-            loss_events,
             losses,
-            run_turn,
             standing_craft,
         )
         from .test_craft_broken import (
@@ -1868,7 +2126,7 @@ class TrueMagicRulingsTest(TestCase):
             value,
             {
                 "grapple": CastingEnding.GRAPPLED.value,
-                "hand-to-hand, weapon in hand": CastingEnding.BLOCKED.value,
+                "hand-to-hand, weapon in hand": None,
                 "fall": None,
                 "unconsciousness": CastingEnding.UNCONSCIOUS.value,
             },
@@ -1884,17 +2142,27 @@ class TrueMagicRulingsTest(TestCase):
         self.assertEqual(endings(events), [value["grapple"]])
         self.assertEqual(concentration_rolls(events), [])
         # An enemy in hand-to-hand with a caster who has a weapon in hand:
-        # the working is lost at the caster's next craft action, to the
-        # guard a cast answers to, and again no roll is made.
+        # nothing is refused, and the craft action drops the weapon, free,
+        # and the working goes on (Spencer's rulings of 2026-12-08,
+        # tarmar-engine #116), with no roll made.
         state = beside()
         self.assertEqual(endings(grapple(state, [SLIPS])), [])
         turn_runner, events = runner_on(state, (), BROKEN_PROFILE)
-        self.assertTrue(
+        self.assertFalse(
             turn_runner._cast_blocked(state.by_id(1), spells.get_spell("heal"))
         )
         events = craft(state, BROKEN_PROFILE)
-        self.assertEqual(endings(events), [value["hand-to-hand, weapon in hand"]])
+        self.assertIsNone(value["hand-to-hand, weapon in hand"])
+        self.assertEqual(endings(events), [])
         self.assertEqual(concentration_rolls(events), [])
+        self.assertTrue(
+            any(
+                event["payload"].get(engine.DROPPED_TO_CRAFT)
+                for event in events
+                if event["event_type"] == "status"
+            )
+        )
+        self.assertEqual(len(craft_actions(events)), 1)
 
         def offered(state) -> policy.Decision:
             return policy.choose_option(state, state.by_id(1), BROKEN_PROFILE.magic)
@@ -1904,21 +2172,12 @@ class TrueMagicRulingsTest(TestCase):
 
         continuation = "CRAFT WORKING Scorch (tier 2) (PUSH 2 MANA)"
         # When the enemy closed after the caster's craft action instead, the
-        # craft stands into the next turn, whose menu withholds the
-        # continuation. Whatever the caster takes from it, the working is
-        # lost the same way, where the choice is recorded.
+        # craft stands into the next turn, whose menu offers the
+        # continuation, weapon in hand or not.
         state = beside()
         grapple(state, [SLIPS])
-        without = offered(state)
-        self.assertNotIn(continuation, names(without))
-        events = run_turn(state, without.chosen, BROKEN_PROFILE)
-        (lost,) = loss_events(events)
-        self.assertEqual(
-            (lost["phase"], lost["payload"]["ending"]),
-            (3, value["hand-to-hand, weapon in hand"]),
-        )
-        self.assertEqual(concentration_rolls(events), [])
-        # With empty hands the caster crafts on, and is offered the
+        self.assertIn(continuation, names(offered(state)))
+        # With empty hands the caster crafts on too, and is offered the
         # continuation.
         state = beside(weapon=WeaponState())
         grapple(state, [SLIPS])

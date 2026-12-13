@@ -329,10 +329,12 @@ class DefaultApproachTest(TestCase):
                 "sprint": "sprint",
                 "b": "jog",
                 "c": "jog",
+                "charge_hth": "jog",
                 "a_yield": "run",
                 "sprint_yield": "sprint",
                 "b_yield": "jog",
                 "c_yield": "jog",
+                "charge_hth_yield": "jog",
             },
         )
         for key in ("f", "d", "n", ""):

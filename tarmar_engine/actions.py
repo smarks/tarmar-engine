@@ -27,6 +27,14 @@ those real letters; the rest are keyed by their own tokens rather than a
 minted letter.
 """
 
+# The two DISENGAGE keys, one a table (tarmar-engine #116): n on the Engaged
+# Figures table, a one-hex step, and v on the Hand-to-Hand Combat table,
+# 4d6 ≤ DEX. A held figure's Struggle Free reuses v's key and roll
+# (:data:`GRAPPLED_ACTIONS`). Spencer's ruling 17 of 2026-12-09 makes an n
+# chosen before an enemy came into hand-to-hand with the figure the v.
+DISENGAGE_OPTION = "n"
+HTH_DISENGAGE_OPTION = "v"
+
 # Letter -> option name, exactly as action-options.md prints them.
 DISENGAGED_OPTIONS: dict[str, str] = {
     "a": "MOVE",
@@ -45,19 +53,27 @@ ENGAGED_OPTIONS: dict[str, str] = {
     "k": "DEFEND",
     "l": "ONE LAST SHOT",
     "m": "CHANGE WEAPON",
-    "n": "DISENGAGE",
+    DISENGAGE_OPTION: "DISENGAGE",
     "o": "ATTEMPT HTH",
     "p": "STAND UP",
     "q": "PICK UP WEAPON",
     "r": "CAST SPELL",
     "s": "DISBELIEVE",
+    "w": "SHEATHE WEAPON",
 }
 
 HTH_OPTIONS: dict[str, str] = {
     "t": "HTH ATTACK",
     "u": "DRAW DAGGER",
-    "v": "DISENGAGE",
+    HTH_DISENGAGE_OPTION: "DISENGAGE",
+    "x": "SHEATHE WEAPON",
 }
+
+# SHEATHE WEAPON (Spencer's ruling of 2026-12-08, tarmar-engine #116): "Sling
+# weapon in hand; hands free (takes turn)", w on the Engaged Figures table
+# and x on the Hand-to-Hand Combat table, as n and v are both DISENGAGE. The
+# weapon is slung, still carried, to be readied later.
+SHEATHE_OPTIONS: frozenset[str] = frozenset({"w", "x"})
 
 ALL_OPTIONS: dict[str, str] = {**DISENGAGED_OPTIONS, **ENGAGED_OPTIONS, **HTH_OPTIONS}
 
@@ -82,14 +98,16 @@ IMPLEMENTED: frozenset[str] = frozenset(
         "k",
         "l",
         "m",
-        "n",
+        DISENGAGE_OPTION,
         "o",
         "p",
         "q",
         "r",
         "t",
         "u",
-        "v",
+        HTH_DISENGAGE_OPTION,
+        "w",
+        "x",
     }
 )
 
@@ -97,15 +115,38 @@ IMPLEMENTED: frozenset[str] = frozenset(
 # Sprint", action-options.md). The letter is one; the gaits are two, and a
 # figure chooses between them (tarmar-studio #818). "sprint" is option a at
 # the Sprint gait, keyed by its own token as the grapple vocabularies are.
-MOVE_VARIANTS: dict[str, str] = {"sprint": "MOVE (SPRINT)"}
+# Row b, CHARGE ATTACK, is "Jog or less" ending in a "Melee attack, or
+# CHARGE ATTACK (HTH): strike with bare hands or dagger".
+# The melee attack is b; the HTH is a strike with bare hands or a dagger,
+# under the entry conditions an HTH ATTACK (t) needs, not a grapple
+# (Spencer's rulings of 2026-12-08, tarmar-engine #116). A figure holding
+# another weapon drops it first, as for t. It is option b's other ending,
+# keyed by its own token as "sprint" is option a's other gait.
+CHARGE_HTH_OPTION = "charge_hth"
+# The variants of a lettered option keyed by their own token, by name. Each
+# is its row's option; a game that shows the row's letter shows "sprint" as a
+# and CHARGE ATTACK (HTH) as b.
+MOVE_VARIANTS: dict[str, str] = {
+    "sprint": "MOVE (SPRINT)",
+    CHARGE_HTH_OPTION: "CHARGE ATTACK (HTH)",
+}
+# The two endings of a CHARGE ATTACK: both jog at their target and take no
+# placed hex.
+CHARGE_OPTIONS: frozenset[str] = frozenset({"b", CHARGE_HTH_OPTION})
+# The options whose chooser closes into hand-to-hand with the enemy it aims
+# at: ATTEMPT HTH, an HTH ATTACK and a CHARGE ATTACK into hand-to-hand. An
+# enemy that chose one at a figure agrees to hand-to-hand with it ("they
+# close in too", ``combat_math.hth_entry_reason``).
+CLOSING_INTO_HTH_OPTIONS: frozenset[str] = frozenset({"o", "t", CHARGE_HTH_OPTION})
 
 # turn-sequence.md: "any combatant may hold their Initial Movement and move
 # in Final Movement instead" (tarmar-studio #819). A yielded option is the
 # same option with its movement taken in phase 4; its key is the option's
 # key plus this suffix. Offered for the options whose movement the engine
-# derives toward a target: MOVE (both gaits), CHARGE ATTACK and DODGE.
+# derives toward a target: MOVE (both gaits), CHARGE ATTACK (both endings)
+# and DODGE. A key added later comes last, so a menu keeps its historic order.
 YIELD_SUFFIX = "_yield"
-YIELDABLE: tuple[str, ...] = ("a", "sprint", "b", "c")
+YIELDABLE: tuple[str, ...] = ("a", "sprint", "b", "c", CHARGE_HTH_OPTION)
 
 
 def yield_key(key: str) -> str:
@@ -144,7 +185,7 @@ def option_name(key: str) -> str:
 # the letter gap); "Struggle Free"/"Strike Back" keep the real "v"/"t"
 # letters since the page explicitly says they reuse those rolls.
 GRAPPLED_ACTIONS: dict[str, str] = {
-    "v": "STRUGGLE FREE",
+    HTH_DISENGAGE_OPTION: "STRUGGLE FREE",
     "t": "STRIKE BACK",
     "hold_still": "HOLD STILL",
 }
@@ -220,6 +261,17 @@ HOLDING_MENU: frozenset[str] = frozenset({*GRAPPLER_ACTIONS, *GRAPPLE_MAGIC_OPTI
 REFUSED_WHILE_HELD = "held"
 REFUSED_WHILE_HOLDING = "holding"
 
+# The options that loose a shot: MISSILE ATTACK (f), with a bow, sling or
+# crossbow or a weapon thrown, and ONE LAST SHOT (l). Neither is on the
+# Hand-to-Hand Combat table, and one chosen before an enemy came into
+# hand-to-hand with the shooter is refused when it acts, its turn lost
+# (Spencer's ruling of 2026-12-08, tarmar-engine #116): the refusal's
+# ``stale_choice_refused`` is :data:`REFUSED_SHOT_IN_HAND_TO_HAND`, the
+# close-range shot's, not a grapple side's. A weapon to ready, change or pick
+# up chosen before then is not refused; the figure readies it.
+SHOT_OPTIONS: frozenset[str] = frozenset({"f", "l"})
+REFUSED_SHOT_IN_HAND_TO_HAND = "shot_in_hand_to_hand"
+
 
 def legal_actions(
     *,
@@ -242,6 +294,9 @@ def legal_actions(
     in_hth: bool = False,
     can_draw_dagger: bool = False,
     can_disengage: bool = True,
+    can_charge_hth: bool = False,
+    swings_in_close: bool = False,
+    can_sheathe: bool = False,
 ) -> list[str]:
     """The implemented option keys legal for an actor's situation.
 
@@ -264,12 +319,20 @@ def legal_actions(
     * ``has_last_shot`` — l ONE LAST SHOT, engaged with a missile weapon
       "ready before engaged" (#776).
     * ``can_strike_hth`` — t HTH ATTACK against an enemy an HTH entry
-      condition admits, bare-handed or with a dagger (#815/#823).
+      condition admits, bare-handed or with a dagger (#815/#823); a figure
+      holding another weapon drops it first, free (tarmar-engine #116).
     * ``can_pick_up`` / ``can_change_weapon`` / ``can_ready_weapon`` — q, m
       and e (#780).
     * ``can_drop`` — d DROP, disengaged and standing.
     * ``with_yields`` — append the yielded variant of every movement option
       on the menu (#819).
+
+    ``can_charge_hth`` (tarmar-engine #116): :data:`CHARGE_HTH_OPTION`, row
+    b's CHARGE ATTACK ending in an HTH strike, for a disengaged figure with
+    hands and an enemy in charge reach that an HTH entry condition would
+    admit from the hex the charge ends in. Hand-to-hand needs free hands or
+    a dagger in hand: a figure holding another weapon drops it, free, as it
+    closes (Spencer's rulings of 2026-12-08), as it does for o and t.
 
     ``can_disengage`` (default True, tarmar-engine #85): n DISENGAGE, "Move 1
     hex any direction instead of attack", is offered only while a hex beside
@@ -277,13 +340,24 @@ def legal_actions(
     would give up the attack and stand still.
 
     ``in_hth`` (tarmar-engine #19): a figure in hand-to-hand is offered
-    action-options.md's Hand-to-Hand Combat table and nothing else, standing
-    or down: t HTH ATTACK ("Bare hands or dagger"), u DRAW DAGGER when
-    ``can_draw_dagger`` (a dagger carried, not in hand), v DISENGAGE ("stand,
-    move to adjacent"), and r for "CAST SPELL — If hands free or no-gesture
-    spell" when it has a spell (the caller offers only the casts that meet
-    the condition). No j, against a partner or a third enemy beside it
-    (coordinator's ruling under the standing rule; Spencer may overrule).
+    action-options.md's Hand-to-Hand Combat table, standing or down: t HTH
+    ATTACK ("Bare hands or dagger"; a figure holding another weapon drops it
+    first, free), u DRAW DAGGER when ``can_draw_dagger`` (a dagger carried,
+    not in hand), v DISENGAGE ("stand, move to adjacent"), and r for "CAST
+    SPELL — Hands free (a weapon in hand drops, free) or no-gesture spell"
+    when it has a spell (Spencer's ruling of 2026-12-08, tarmar-engine
+    #116). With
+    ``swings_in_close``, a hand weapon in hand that is no dagger (a bow or
+    crossbow makes no melee attack), j ATTACK comes
+    last: the weapon kept in close swings at its partner at range zero, −4
+    to hit (Spencer's rulings of 2026-12-08, tarmar-engine #116). No j at a
+    third enemy beside it (coordinator's ruling under the standing rule;
+    Spencer may overrule).
+
+    ``can_sheathe`` (a weapon in hand, Spencer's ruling of 2026-12-08,
+    tarmar-engine #116): SHEATHE WEAPON comes last, w to an engaged figure
+    that is standing and x in hand-to-hand. A disengaged figure is not
+    offered it, nor a held one (its menu is the hold's, #122).
 
     New keys are appended after the historic ones, so a menu scored as
     before ties the way it did before.
@@ -297,14 +371,18 @@ def legal_actions(
         letters = ["t"]
         if can_draw_dagger:
             letters.append("u")
-        letters.append("v")
+        letters.append(HTH_DISENGAGE_OPTION)
         if has_spells:
             letters.append("r")
+        if swings_in_close:
+            letters.append("j")
+        if can_sheathe:
+            letters.append("x")
         return letters
     if prone:
         return ["p" if engaged else "g"]
     if engaged:
-        letters = ["k", "n"] if can_disengage else ["k"]
+        letters = ["k", DISENGAGE_OPTION] if can_disengage else ["k"]
         if has_melee_weapon:
             letters.insert(0, "j")
         if has_spells:
@@ -319,6 +397,8 @@ def legal_actions(
             letters.append("m")
         if can_pick_up:
             letters.append("q")
+        if can_sheathe:
+            letters.append("w")
         return letters
     letters = ["c"]
     if can_run:
@@ -339,6 +419,8 @@ def legal_actions(
         letters.append("e")
     if can_pick_up:
         letters.append("q")
+    if can_charge_hth:
+        letters.append(CHARGE_HTH_OPTION)
     if with_yields:
         letters += [yield_key(key) for key in YIELDABLE if key in letters]
     return letters

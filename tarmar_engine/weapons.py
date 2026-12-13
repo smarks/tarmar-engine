@@ -221,6 +221,22 @@ def dagger_to_draw(combatant: CombatantState) -> WeaponState | None:
     return next((spare for spare in combatant.spare_weapons if spare.hth_usable), None)
 
 
+def holds_weapon_unusable_in_close(combatant: CombatantState) -> bool:
+    """Has the figure a weapon in hand that is no dagger, one hand-to-hand
+    has no use for?
+
+    Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand
+    needs free hands or a dagger in hand. A figure holding another weapon
+    drops it, free, the same turn, to make ATTEMPT HTH (o), an HTH ATTACK
+    (t) or a CHARGE ATTACK into hand-to-hand (``actions.CHARGE_HTH_OPTION``);
+    kept in close, it swings at range zero, −4 to hit
+    (``combat_math.swings_at_range_zero``). A beast has no hands, and its
+    natural weapons are neither dropped nor swung at range zero.
+    """
+    weapon = combatant.weapon
+    return not combatant.is_beast and weapon.item_id != "" and not weapon.hth_usable
+
+
 def has_melee_weapon(combatant: CombatantState) -> bool:
     """Can make option j/b's "Melee attack (non-missile)".
 

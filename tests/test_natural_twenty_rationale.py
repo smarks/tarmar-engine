@@ -234,8 +234,9 @@ def heavy(stops: int) -> dict:
 
 def knife_and_sword_in_close() -> BattleState:
     """The knife fighter (id 1) and the swordsman (id 2) in hand-to-hand, both
-    in plate of 6 stops: the swordsman's fists and the dagger both land only
-    on a natural 20, the broadsword on ordinary hits."""
+    in plate of 6 stops: the swordsman's fists, the dagger and the broadsword
+    swung at range zero in close (tarmar-engine #116) land only on a natural
+    20, the broadsword free on ordinary hits."""
     return held_pair({**KNIFE_FIGHTER, **heavy(6)}, {**SWORDSMAN, **heavy(6)})
 
 
@@ -260,19 +261,21 @@ class FightForecastTest(TestCase):
 
     def test_drawing_a_dagger_through_plate(self):
         """Bare hands and the dagger both land only on a natural 20 through
-        6 stops, and so does the rate of the fight the draw opens."""
+        6 stops, and so does the rate of the fight the draw opens. The
+        partner's Broadsword, swung at range zero in close at -4 to hit
+        (tarmar-engine #116), gets through only on a natural 20 too."""
         state = held_pair({"spare_weapons": [DAGGER], **heavy(6)}, {**heavy(6)})
         draw = option(state, DRAW_DAGGER).rationale
         self.assertIn(
-            "struck 0.068 a turn in close, only on a natural 20, until then. "
+            "struck 0.468 a turn in close, only on a natural 20, until then. "
             "Then the Dagger strikes Partner for 0.100 a turn, only on a "
             "natural 20, where bare hands strike for 0.068, only on a natural "
             "20. So",
             draw,
         )
         self.assertIn(
-            "40 damage over 401.350 turns = 0.100 a turn, only on a natural 20. "
-            "Striking bare-handed deals 40 in 588.235 turns",
+            "8.412 damage over 85.470 turns = 0.098 a turn, only on a natural "
+            "20. Striking bare-handed deals 5.812 in 85.470 turns",
             draw,
         )
 
@@ -280,7 +283,10 @@ class FightForecastTest(TestCase):
         """The swordsman is struck by the dagger alone in close, and once
         free the knife fighter's blows that take it back are the dagger's:
         both rates say so. What the swordsman deals free is the broadsword's,
-        which gets through on ordinary hits, and says nothing."""
+        which gets through on ordinary hits, and says nothing. The knife
+        fighter charges back into hand-to-hand the turn it is free
+        (tarmar-engine #116), so the sword has one free turn to a stretch of
+        rolling; DEX 13 to the knife fighter's 12, it swings first."""
         state = knife_and_sword_in_close()
         swordsman = option(state, BREAK_AWAY, actor_id=2).rationale
         self.assertIn(
@@ -288,23 +294,28 @@ class FightForecastTest(TestCase):
             swordsman,
         )
         self.assertIn(
-            "so 0.282 dealt and 0.098 taken a turn (the 0.098 only on a natural "
+            "so 0.224 dealt and 0.100 taken a turn (the 0.100 only on a natural "
             "20). So",
             swordsman,
         )
-        self.assertIn("= 0.282 a turn. Striking in close", swordsman)
+        self.assertIn("= 0.224 a turn. Striking in close", swordsman)
 
     def test_the_knife_fighters_own_plays_and_trade(self):
+        """Free, the knife fighter's own menu charges straight back into
+        hand-to-hand (tarmar-engine #116), which the forecast reads as the
+        pair closing again, not as a figure free that then defends."""
         knife = option(knife_and_sword_in_close(), BREAK_AWAY).rationale
         self.assertIn(
-            "Once free, Figure's own menu plays CHARGE ATTACK (0.085, only on "
-            "a natural 20), then DEFEND (0.000 a turn); Partner plays CHARGE "
-            "ATTACK (0.730), then ATTACK (0.730 a turn).",
+            "Once free, Figure's own menu plays CHARGE ATTACK (HTH) (0.100, only "
+            "on a natural 20), which takes it back into hand-to-hand, or where "
+            "Partner moves before it, 0.583 of the time, DEFEND beside Partner: "
+            "1.000 free turns, 0.042 dealt and 0.730 taken in them",
             knife,
         )
         self.assertIn(
-            "Figure trades worse blows (0.000 for 0.730 a turn) than in close "
-            "(0.100 for 0.068, both only on a natural 20)",
+            "Figure trades worse blows (0.011 for 0.534 a turn, the 0.011 only "
+            "on a natural 20) than in close (0.100 for 0.468, both only on a "
+            "natural 20)",
             knife,
         )
 
@@ -313,12 +324,12 @@ class FightForecastTest(TestCase):
         the strike's rate it is scaled by says so; through 3 they do not."""
         self.assertIn(
             "so its strike's 0.161 a turn, only on a natural 20, counts for as "
-            "much more as breaking away deals: 0.161 x 1.201 = 0.193",
+            "much more as breaking away deals: 0.161 x 1.095 = 0.176",
             option(archer_held_by_a_knife(4), BREAK_AWAY).rationale,
         )
         self.assertIn(
             "so its strike's 0.287 a turn counts for as much more as breaking "
-            "away deals: 0.287 x 1.540 = 0.442",
+            "away deals: 0.287 x 1.404 = 0.403",
             option(archer_held_by_a_knife(3), BREAK_AWAY).rationale,
         )
 
@@ -328,14 +339,17 @@ class FightForecastTest(TestCase):
         over that cycle is its bow's alone, which lands only on a natural
         20, and what it takes is the dagger's, which gets through."""
         self.assertIn(
-            "so 0.043 dealt and 1.300 taken a turn (the 0.043 only on a "
+            "so 0.043 dealt and 1.426 taken a turn (the 0.043 only on a "
             "natural 20). So",
             option(archer_held_by_a_knife(6), BREAK_AWAY).rationale,
         )
 
     def test_an_ordinary_fight_is_unchanged(self):
         """Two swordsmen in plate whose broadswords get through on ordinary
-        hits: the break-away's plays and rate read as they did."""
+        hits: the break-away's plays and rate read as they did. In close
+        each swings its sword at range zero, -4 to hit (tarmar-engine #116),
+        where its fists once struck: 85.470 turns to fell the partner where
+        they took 588.235."""
         state = held_pair({"spare_weapons": [DAGGER], **heavy(6)}, {**heavy(6)})
         away = option(state, BREAK_AWAY).rationale
         self.assertIn(
@@ -344,7 +358,7 @@ class FightForecastTest(TestCase):
             "ATTACK (0.730 a turn). So Partner (40 Fatigue) falls in 56.584 "
             "turns and Figure (40 Fatigue) falls in 56.584 turns: 40 damage "
             "over 56.584 turns = 0.707 a turn. Striking in close deals 40 in "
-            "588.235 turns, no more, so the rate stands: 0.707",
+            "85.470 turns, no more, so the rate stands: 0.707",
             away,
         )
         self.assertNotIn(policy.NATURAL_TWENTY_ONLY, away)
@@ -360,6 +374,7 @@ def play(damage: float, rate: float, blows: tuple) -> policy._Play:
         kites=False,
         strikes_in_close=False,
         strike_offered=None,
+        damage_in_close=damage,
         blows=blows,
     )
 

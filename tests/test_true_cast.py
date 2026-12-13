@@ -26,7 +26,7 @@ from tarmar_engine.spells import ELEMENTS
 from tarmar_engine.state import BODY_POOL, BattleState, CombatantState
 
 from .test_borrowing import example_borrowing_rules
-from .test_cast_pieces import adjacent_pair, hand_to_hand, runner_on
+from .test_cast_pieces import adjacent_pair, hand_to_hand, held, runner_on
 from .test_channel import cast_payload
 from .test_counterspell import (
     CASTER_LOW,
@@ -301,9 +301,9 @@ class TrueCastRefusedTest(TestCase):
         self.assert_refused(state, "with 5 mana.*Channel for it is 4")
 
     def test_where_no_cast_may_be_made_the_refusal_is_logged_not_raised(self):
-        # A sibling has no mastery entry and reads at level 1: in
-        # hand-to-hand with a weapon in hand it is refused, as a cast is.
-        state = hand_to_hand(
+        # A sibling has no mastery entry and reads at level 1: in a grapple
+        # it is refused, as a cast is.
+        state = held(
             adjacent_pair(
                 spells=["fire_missile"], skill_levels={KNOT_SKILL: KNOTWORK_LEVEL}
             )
@@ -311,10 +311,22 @@ class TrueCastRefusedTest(TestCase):
         caster = choose(state, "water_missile")
         events = cast(state, [CAST_SUCCEEDS])
         self.assertEqual([event["event_type"] for event in events], ["info"])
-        self.assertEqual(
-            events[0]["payload"], {"hth_cast_refused": True, "spell": "water_missile"}
-        )
+        self.assertIn("locked in a grapple", events[0]["message"])
         self.assertEqual(caster.mana, 10)
+
+    def test_in_hand_to_hand_the_weapon_is_dropped_and_the_true_cast_made(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): a sibling,
+        read at level 1, needs the caster's hands, so the weapon falls."""
+        state = hand_to_hand(
+            adjacent_pair(
+                spells=["fire_missile"], skill_levels={KNOT_SKILL: KNOTWORK_LEVEL}
+            )
+        )
+        caster = choose(state, "water_missile")
+        events = cast(state, [CAST_SUCCEEDS, AIM_HITS, DAMAGE])
+        self.assertTrue(events[0]["payload"][engine.DROPPED_TO_CAST])
+        self.assertEqual(caster.weapon.item_id, "")
+        self.assertLess(caster.mana, 10)
 
 
 class DeeperTrueCastTest(TestCase):

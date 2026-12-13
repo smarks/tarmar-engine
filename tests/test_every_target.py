@@ -12,7 +12,7 @@ from copy import deepcopy
 from dataclasses import replace
 from unittest import TestCase
 
-from tarmar_engine import engine, policy, weapons
+from tarmar_engine import actions, engine, policy, weapons
 from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.state import BattleState, WeaponState
 
@@ -264,6 +264,30 @@ class AttacksAtEveryTargetTest(TestCase):
             [charge.forecast for charge in aimed(widened, "b_yield")],
             [charge.forecast for charge in charges],
         )
+
+    def test_charge_into_close_at_each_enemy_an_entry_admits_where_it_ends(self):
+        """tarmar-engine #116: a dagger fighter's CHARGE ATTACK into
+        hand-to-hand is offered at each enemy its jog ends beside with an
+        entry condition holding there, the AI's best first, the yielded copy
+        at the same ones. The swordsman whose flank it would come up on is
+        left out: no condition holds there."""
+        state = BattleState(
+            arena_radius=12,
+            combatants=[
+                make_combatant(1, q=0, r=0, weapon=DAGGER),
+                make_combatant(2, q=4, r=0, facing=0),  # its rear toward 1
+                make_combatant(3, q=-5, r=0, facing=3),  # its rear toward 1
+                make_combatant(4, q=0, r=4, facing=4),  # 1 comes up on its flank
+            ],
+        )
+        charge = actions.CHARGE_HTH_OPTION
+        widened = wide(state)
+        charges = aimed(widened, charge)
+        self.assertEqual(sorted(targets(charges)), [2, 3])
+        self.assertEqual(charges[0].score, max(each.score for each in charges))
+        self.assertEqual(targets(aimed(plain(state), charge)), targets(charges[:1]))
+        yielded = aimed(widened, actions.yield_key(charge))
+        self.assertEqual(targets(yielded), targets(charges))
 
     def test_a_charge_reaching_no_one_is_offered_once(self):
         state = BattleState(

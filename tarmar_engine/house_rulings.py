@@ -27,6 +27,7 @@ from typing import Any
 PAGE = "page"
 RULING = "ruling — marked for Spencer"
 TACTIC = "AI tactic, not a rule — marked for Spencer"
+SPENCER = "Spencer's ruling"
 
 #: What each reading on the generic counters rests on (tarmar-engine #77).
 _WHILE_COUNTERS_ARE_FIVE_SPELLS = (
@@ -284,8 +285,9 @@ HOUSE_RULINGS += (
     HouseRuling(
         "hth_by_agreement",
         "'or they simply agree' is read off the board: an enemy that has "
-        "itself chosen ATTEMPT HTH or an HTH strike at the actor this turn, "
-        "or two bare-handed figures, enter hand-to-hand; bare hands against "
+        "itself chosen ATTEMPT HTH, an HTH strike or a CHARGE ATTACK into "
+        "hand-to-hand at the actor this turn, or two bare-handed figures, "
+        "enter hand-to-hand; bare hands against "
         "an armed figure keep the entry conditions. Once in, the pair need no "
         "condition until they part, and both strike (t) at the HTH +4. "
         "Agreement beyond these two cases is a Game Master's call, made in the "
@@ -295,6 +297,201 @@ HOUSE_RULINGS += (
         "tarmar_engine/combat_math.py hth_entry_reason; engine.py _enter_hth",
         RULING,
         "#867",
+    ),
+    HouseRuling(
+        "charge_ends_in_hth_strike",
+        "CHARGE ATTACK (b) is 'Jog or less' ending in a 'Melee attack, or "
+        "CHARGE ATTACK (HTH): strike with bare hands or dagger'. "
+        "The HTH ending is its own option, CHARGE ATTACK (HTH), shown under "
+        "b: a jog at the target, then a strike with bare hands or a dagger in "
+        "hand under the entry conditions an HTH ATTACK (t) needs, not a "
+        "grapple; a weapon in hand that is no dagger is dropped first, free "
+        "(hand_to_hand_needs_free_hands). It is offered to a figure with "
+        "hands when the jog ends beside an enemy and a condition holds from "
+        "the hex it ends in, and checked again when the figure acts: a charge "
+        "that ends short says so, and one no condition admits finds no way "
+        "in close. It makes no strike at a disengaging figure, which is a "
+        "melee attack's.",
+        ("b", "charge_hth"),
+        "tarmar_engine/actions.py CHARGE_HTH_OPTION; engine.py "
+        "charge_into_hand_to_hand; policy.py _charges_into_hand_to_hand",
+        PAGE + ": action-options.md, row b (Spencer's ruling of 2026-12-08 on "
+        "tarmar-engine #116); "
+        + RULING
+        + " (no strike at a disengaging figure: a reading under "
+        "the standing rule)",
+        "#116",
+    ),
+    HouseRuling(
+        "hand_to_hand_needs_free_hands",
+        "Hand-to-hand needs free hands or a dagger in hand. ATTEMPT HTH (o), "
+        "an HTH ATTACK (t) and a CHARGE ATTACK into hand-to-hand are offered "
+        "to a figure holding any other weapon too, as dropping it, free, the "
+        "same turn, then closing: the weapon falls to the figure's hex when "
+        "the figure acts and the strike or grapple is not refused, and the "
+        "line's payload says so (dropped_to_close). This replaces #19's "
+        "reading, under which a figure entered upon kept its sword and "
+        "punched beside it. A held figure's Strike Back (t) is made the same "
+        "way: a weapon in hand that is no dagger is dropped, free, and the "
+        "figure strikes bare-handed at the HTH +4 (ruling 11); the menu's "
+        "rationale says the weapon would be dropped.",
+        ("o", "t", "charge_hth"),
+        "tarmar_engine/weapons.py holds_weapon_unusable_in_close; engine.py "
+        "_free_hands_to_close (hth_strike, attempt_grapple, "
+        "charge_into_hand_to_hand, grapple_strike_back); policy.py "
+        "_attack_facts, _charges_into_hand_to_hand, _hth_strike_forecast, "
+        "_grappled_decision",
+        PAGE + ": action-options.md, Hand-to-Hand Combat 'Bare hands or "
+        "dagger' (" + SPENCER + "s of 2026-12-08 on tarmar-engine #116, "
+        "rulings 1 and 11)",
+        "#116",
+    ),
+    HouseRuling(
+        "weapon_kept_in_close_swings_at_range_zero",
+        "A weapon kept in hand-to-hand, any but a dagger, swings at the "
+        "figure's partner at range zero, -4 to hit overall: the HTH +4 is "
+        "for bare hands and a dagger and is not added to the swing. In close "
+        "a figure holding such a weapon chooses between ATTACK (j) at range "
+        "zero and dropping it to strike (t). Any melee attack a figure in "
+        "hand-to-hand makes is made so, whoever it is aimed at: an ATTACK or "
+        "CHARGE ATTACK chosen before an enemy's strike put the pair in close "
+        "swings at range zero at its partner or at a figure beside it that is "
+        "no partner, and with a dagger in hand it is a dagger strike at the "
+        "HTH +4. Not at a figure no longer beside it: a strike at a figure "
+        "that has stepped away with DISENGAGE, made by a figure in "
+        "hand-to-hand with another, is an ordinary melee attack, with no -4 "
+        "and no HTH +4, and its line gives the distance (ruling 16). The log "
+        "line says 'range zero (-4 to hit)' and its payload "
+        "carries range_zero_to_hit. A held figure swings nothing; its menu is "
+        "the hold's (#122).",
+        -4,
+        "tarmar_engine/hexes.py RANGE_ZERO_TO_HIT; combat_math.py in_close, "
+        "blow_lands_in_close, swings_at_range_zero, "
+        "strikes_with_a_dagger_in_close "
+        "(attack_numbers); actions.py legal_actions (swings_in_close); "
+        "engine.py resolve_attack, _blow_lands_in_close, "
+        "_melee_bonus_in_close (melee_attack, "
+        "_strike_at_disengager); policy.py _blow_in_close, _made_in_close",
+        PAGE + ": Spencer's rulings of 2026-12-08 on tarmar-engine #116, and "
+        "his ruling 16 of 2026-12-09 for the strike at a disengaging figure",
+        "#116",
+    ),
+    HouseRuling(
+        "shot_chosen_before_hand_to_hand_is_refused",
+        "A MISSILE ATTACK (f) or ONE LAST SHOT (l), with a bow, sling or "
+        "crossbow or a weapon thrown, chosen before an enemy came into "
+        "hand-to-hand with the shooter is refused when it acts, and the turn "
+        "is lost: one info line, its payload {letter, stale_choice_refused: "
+        "'shot_in_hand_to_hand'}, the shape a grapple's refusal has (#122) "
+        "with a reason of its own. Engaged but out of close, a MISSILE ATTACK "
+        "still becomes One Last Shot where the weapon was ready (#776). A "
+        "shooter held in a grapple is refused as held. The AI's break-away "
+        "forecast counts a shot chosen as the pair close again as dealing "
+        "nothing.",
+        ("f", "l"),
+        "tarmar_engine/actions.py SHOT_OPTIONS, REFUSED_SHOT_IN_HAND_TO_HAND; "
+        "engine.py _shot_refused_in_hand_to_hand (_execute_option); "
+        "policy.py _menu_play (refused_in_close)",
+        PAGE + ": Spencer's ruling of 2026-12-08 on tarmar-engine #116",
+        "#116",
+    ),
+    HouseRuling(
+        "weapon_readied_before_hand_to_hand_is_taken_up",
+        "A READY WEAPON (e), CHANGE WEAPON (m) or PICK UP WEAPON (q) chosen "
+        "before an enemy came into hand-to-hand with the figure (not a "
+        "grapple, whose held side may ready nothing, #102) is not refused: the "
+        "figure takes the weapon up, and on later turns may swing it at range "
+        "zero (weapon_kept_in_close_swings_at_range_zero) or drop it, free, "
+        "to strike (hand_to_hand_needs_free_hands).",
+        ("e", "m", "q"),
+        "tarmar_engine/engine.py ready_weapon, change_weapon, pick_up_weapon",
+        PAGE + ": Spencer's ruling of 2026-12-08 on tarmar-engine #116",
+        "#116",
+    ),
+    HouseRuling(
+        "disengage_chosen_before_hand_to_hand_is_the_hth_one",
+        "A DISENGAGE (n) chosen while engaged, before an enemy came into "
+        "hand-to-hand with the figure, is made as the HTH DISENGAGE (v): 4d6 "
+        "<= DEX, stepping clear and out of hand-to-hand with every partner on "
+        "a success, staying in close on a failure. One info line says so "
+        "first, its payload {letter: 'n', stale_choice_became: 'v'}. Like v it "
+        "gives a slower figure no strike as it goes. Before this ruling the "
+        "step was made with no roll and left both records naming each other.",
+        "v",
+        "tarmar_engine/engine.py disengage_step, hth_disengage, STALE_CHOICE_BECAME",
+        SPENCER + " of 2026-12-09 on tarmar-engine #116 (ruling 17)",
+        "#116",
+    ),
+    HouseRuling(
+        "hand_to_hand_records_agree_with_the_board",
+        "Two figures' hand-to-hand records (hth_with) always name each other "
+        "and only a partner beside the figure. Every move the turn makes parts "
+        "a figure from a partner it leaves, on both records, with one status "
+        "line after the move's own line, its payload {hth_ended: [ids]}: a "
+        "step or shift, a placed move, a walk-slow step, a DISENGAGE, a push "
+        "and the pusher's advance, a turn of a body more than a hex long. The "
+        "retreat helper's push (retreat.force_retreat) parts the records the "
+        "same way but writes no line, having no event sink. The turn "
+        "checks the records after each movement phase, each action and the "
+        "Forced Retreat, and raises HandToHandRecordError where they "
+        "disagree. A felled partner is neither parted nor reported: it may "
+        "stay named until the next turn's start prunes it, and nothing reads "
+        "it meanwhile. No True Magic working moves a figure.",
+        "hth_ended",
+        "tarmar_engine/state.py BattleState.part_hand_to_hand_out_of_reach, "
+        "hand_to_hand_record_faults; engine.py _part_those_left_behind, "
+        "_check_hand_to_hand_records, HandToHandRecordError; retreat.py "
+        "force_retreat",
+        SPENCER + " of 2026-12-09 on tarmar-engine #116 (ruling 17)",
+        "#116",
+    ),
+    HouseRuling(
+        "ai_keeps_its_weapon_out_of_close",
+        "The AI never drops a weapon that is no dagger to start hand-to-hand "
+        "out of close. It does not take an HTH ATTACK (t) or a CHARGE ATTACK "
+        "into hand-to-hand that would drop the weapon in its hand "
+        "(hand_to_hand_needs_free_hands): both are offered and scored 0, the "
+        "rationale saying the AI keeps the weapon, and a player may still take "
+        "them. ATTEMPT HTH (o) the AI scores 0 whatever it holds. In close the "
+        "AI weighs the strike against the swing at range zero "
+        "(weapon_kept_in_close_swings_at_range_zero) blow for blow.",
+        ("t", "charge_hth"),
+        "tarmar_engine/policy.py _ai_keeps_its_weapon, AI_KEEPS_ITS_WEAPON_NOTE",
+        SPENCER + " of 2026-12-08 on tarmar-engine #116 (ruling 10)",
+        "#116",
+    ),
+    HouseRuling(
+        "sheathe_weapon",
+        "SHEATHE WEAPON slings the weapon in hand: it stays carried, at the "
+        "skill the figure has with it, to be readied later, the figure's hands "
+        "are free, and the option takes the action. It is w on the Engaged "
+        "Figures table (Shift/still) and x on the Hand-to-Hand Combat table, "
+        "offered to a figure standing engaged or in hand-to-hand with a weapon "
+        "in hand, and never to one in a hold, whose menu is the hold's (#122). "
+        "A w chosen engaged sheathes as well when an enemy has since come into "
+        "hand-to-hand with the figure. The line's payload carries the letter, "
+        "the weapon and sheathed.",
+        ("w", "x"),
+        "tarmar_engine/actions.py SHEATHE_OPTIONS, legal_actions (can_sheathe); "
+        "movement.py SHIFT_OPTIONS; engine.py sheathe_weapon, SHEATHED",
+        SPENCER
+        + " of 2026-12-08 on tarmar-engine #116 (ruling 14); "
+        + PAGE
+        + ": action-options.md, rows w and x",
+        "#116",
+    ),
+    HouseRuling(
+        "ai_does_not_sheathe",
+        "The AI never sheathes (Spencer's ruling 15): SHEATHE WEAPON is "
+        "offered and scored 0, the rationale saying so. What it buys, hands "
+        "free for a strike or a cast on a later turn, is a price the AI's "
+        "one-turn scoring does not make, and the strike and the cast already "
+        "drop the weapon free when they need the hands. A player may "
+        "sheathe.",
+        ("w", "x"),
+        "tarmar_engine/policy.py AI_DOES_NOT_SHEATHE_NOTE (_menu)",
+        SPENCER + " of 2026-12-08 on tarmar-engine #116 (ruling 15)",
+        "#116",
     ),
     HouseRuling(
         "hth_agreement_by_game_master",
@@ -315,17 +512,21 @@ HOUSE_RULINGS += (
         "hth_table_is_the_menu",
         "A figure in hand-to-hand is offered the Hand-to-Hand Combat table and "
         "nothing else, standing or down: t (bare hands, or the dagger in "
-        "hand), u (a carried dagger not in hand), v DISENGAGE, and the casts "
-        "the table allows. It has no j, against a partner or against a third "
-        "enemy beside it it is not in hand-to-hand with. The menu is fixed "
-        "when the option is chosen: a figure drawn into hand-to-hand later in "
-        "the turn takes the action it chose, except that a cast is checked "
-        "again when it is cast, as a grappled cast is. A beast, with no hands, "
-        "keeps its own menu.",
-        ("t", "u", "v", "r"),
+        "hand; any other weapon dropped first, hand_to_hand_needs_free_hands), "
+        "u (a carried dagger not in hand), v DISENGAGE, the casts "
+        "the table allows, and for a figure holding a weapon that is no "
+        "dagger j at a partner at range zero "
+        "(weapon_kept_in_close_swings_at_range_zero). It has no j against a "
+        "third enemy beside it it is not in hand-to-hand with. The menu is "
+        "fixed when the option is chosen: a figure drawn into hand-to-hand "
+        "later in the turn takes the action it chose, a swing at its partner "
+        "made at range zero, and a cast is checked again when it is cast, as "
+        "a grappled cast is. A beast, with no hands, keeps its own menu.",
+        ("t", "u", "v", "r", "j"),
         "tarmar_engine/actions.py legal_actions (in_hth); policy.py _score_options",
         PAGE + ": action-options.md, Hand-to-Hand Combat (Spencer's ruling of "
-        "2026-10-09 on tarmar-studio #867); "
+        "2026-10-09 on tarmar-studio #867, and of 2026-12-08 on "
+        "tarmar-engine #116); "
         + RULING
         + " (the third enemy, a figure down, the menu fixed at the choice: "
         "coordinator's ruling under the standing rule)",
@@ -333,25 +534,40 @@ HOUSE_RULINGS += (
     ),
     HouseRuling(
         "hth_casting_hands_free",
-        "The table's 'If hands free or no-gesture spell': hands are free with "
-        "no weapon in hand (a shield is a standing fact of the snapshot, not a "
-        "held item); a no-gesture spell is one known at Spell Mastery 2.",
+        "The table's 'Hands free (a weapon in hand drops, free) or "
+        "no-gesture spell': hands are free with "
+        "no weapon in hand (a dagger is a weapon; a shield is a standing fact "
+        "of the snapshot, not a held item); a no-gesture spell is one known "
+        "at Spell Mastery 2. Spencer's ruling of 2026-12-08 (tarmar-engine "
+        "#116): in hand-to-hand a figure with a weapon in hand that casts a "
+        "spell needing its hands, begins a working or crafts on drops the "
+        "weapon, free, to its hex, and casts; the line's payload says "
+        "dropped_to_cast (dropped_to_craft for a working), and the menu's "
+        "rationale begins 'The <weapon> dropped first, free:'. Nothing in "
+        "hand-to-hand refuses a cast; a grapple still does (#821). A cast "
+        "refused or not paid for drops nothing.",
         2,
-        "tarmar_engine/policy.py _hth_allows_casting (_hth_casts, "
-        "_score_options); engine.py _cast_blocked (cast_spell, craft_working, "
-        "_begin_craft, _settle_craft_choice)",
-        RULING,
-        "#19",
+        "tarmar_engine/policy.py casting_drops_the_weapon, "
+        "_note_the_weapon_dropped_to_cast (_menu); engine.py "
+        "_free_hands_to_cast (cast_spell, _begin_craft, craft_working)",
+        SPENCER
+        + " of 2026-12-08 on tarmar-engine #116 (ruling 13); "
+        + PAGE
+        + ": action-options.md, Hand-to-Hand Combat, CAST SPELL",
+        "#19, #116",
     ),
     HouseRuling(
         "hth_disengage_leaves_every_partner",
         "A successful v DISENGAGE, or a Struggle Free ('the same roll as a "
         "plain HTH Disengage'), leaves hand-to-hand with every partner, even "
         "with no clear hex to step to; a slower partner gets no parting strike "
-        "(the page gives v none, unlike n).",
+        "(the page gives v none, unlike n). A partner's ATTACK (j) chosen at "
+        "the figure finds it out of reach and says so, 'could not reach ... "
+        "to attack', payload attack_out_of_reach; a j is no charge, so it is "
+        "not said to fall short.",
         True,
         "tarmar_engine/engine.py _leave_hand_to_hand (hth_disengage, "
-        "grapple_struggle_free)",
+        "grapple_struggle_free), _attack_out_of_reach (melee_attack)",
         RULING,
         "#19",
     ),
@@ -901,7 +1117,7 @@ HOUSE_RULINGS += (
         "no element." + _WHILE_COUNTERS_ARE_FIVE_SPELLS,
         "learned, never cast",
         "tarmar_engine/spells.py Spell.generic_counter; "
-        "tarmar_engine/policy.py _cast_candidates (_score_options, _hth_casts, "
+        "tarmar_engine/policy.py _cast_candidates (_score_options, "
         "_mastery_three_casts), _has_castings (_may_cast, "
         "_borrow_candidates), _is_generic_counter "
         "(_has_castings); "
@@ -1048,7 +1264,8 @@ HOUSE_RULINGS += (
     HouseRuling(
         "craft_begins_where_a_cast_may",
         "A craft is begun exactly where a cast may be made: disengaged or "
-        "engaged, in hand-to-hand with empty hands, and never in a grapple. "
+        "engaged, in hand-to-hand (a weapon in hand dropped, free, "
+        "hth_casting_hands_free), and never in a grapple. "
         "A working has no Spell Mastery level, so it reads at level 1 under "
         "the one guard a cast answers to. As for a cast, a prone figure "
         "outside hand-to-hand has STAND UP alone on its menu, so no craft "
@@ -1058,7 +1275,7 @@ HOUSE_RULINGS += (
         "where a cast may be made",
         "tarmar_engine/engine.py _begin_craft (craft_working), _cast_blocked "
         "(cast_spell, craft_working, _begin_craft, _settle_craft_choice); "
-        "tarmar_engine/policy.py _cast_candidates (_score_options, _hth_casts, "
+        "tarmar_engine/policy.py _cast_candidates (_score_options, "
         "_mastery_three_casts), _craft_candidates (_cast_candidates)",
         RULING,
         "#208 (tarmar-engine #77)",
@@ -1155,34 +1372,29 @@ HOUSE_RULINGS += (
         "Three things besides a hit can reach a crafting caster. A grapple "
         "that takes hold ends the working with no roll, since a held figure "
         "casts only at a Spell Mastery a working has none of. An enemy "
-        "entering hand-to-hand with a caster who has a weapon in hand ends "
-        "it with no roll, where the one guard a cast answers to refuses it; "
-        "a caster with empty hands crafts on, and the blow that opened the "
-        "hand-to-hand forces the usual roll if it lands. The working is lost "
-        "the same way, as blocked, whenever the enemy closed. One who acts "
-        "before the caster that turn makes the caster's craft action the "
-        "refusal. One who acts after it leaves the craft standing into the "
-        "next turn, whose menu withholds the continuation; the working is "
-        "then lost where the caster's choice is recorded, whatever it "
-        "chooses, and is no abandonment, since no continuation was on offer "
-        "to pass over. A fall does not end it: a prone caster is offered the "
-        "continuation beside STAND UP, and its craft action goes on. "
-        "Unconsciousness ends it, which is no choice. The alternative "
-        "reading for the grapple and the hand-to-hand is that they force the "
-        "roll a hit does.",
+        "entering hand-to-hand does not end it: a caster with a weapon in "
+        "hand drops it, free, at its craft action and crafts on (Spencer's "
+        "ruling of 2026-12-08 on tarmar-engine #116; the line's payload "
+        "says dropped_to_craft), so the continuation stays on its menu and "
+        "passing it over abandons the working; the blow that opened the "
+        "hand-to-hand forces the usual roll if it lands. A fall does not end "
+        "it: a prone caster is offered the continuation beside STAND UP, and "
+        "its craft action goes on. Unconsciousness ends it, which is no "
+        "choice. The alternative reading for the grapple is that it forces "
+        "the roll a hit does.",
         {
             "grapple": "grappled",
-            "hand-to-hand, weapon in hand": "blocked",
+            "hand-to-hand, weapon in hand": None,
             "fall": None,
             "unconsciousness": "unconscious",
         },
         "tarmar_engine/engine.py _establish_grapple (attempt_grapple), "
-        "craft_working, _settle_craft_choice (phase_initial_movement), "
+        "craft_working (_free_hands_to_cast, _drop_weapon_free), "
+        "_settle_craft_choice (phase_initial_movement), "
         "_cast_blocked (cast_spell, craft_working, _begin_craft, "
         "_settle_craft_choice), _fall_unconscious (check_unconsciousness, "
         "_feed_runaway); tarmar_engine/policy.py _score_options "
-        "(_menu, _borrow_candidates), _hth_allows_casting "
-        "(_hth_casts, _score_options)",
+        "(_menu, _borrow_candidates)",
         RULING,
         "#208 (tarmar-engine #77)",
     ),

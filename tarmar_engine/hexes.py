@@ -78,6 +78,12 @@ DEFEND_DODGE_TN_BONUS = 4
 # figure's Strike Back, and a grappler's Squeeze (all HTH-range rolls).
 HTH_TO_HIT_BONUS = 4
 
+# Spencer's rulings of 2026-12-08 (tarmar-engine #116): a weapon kept in
+# hand-to-hand, any but a dagger, swings at the figure's partner there at
+# range zero, −4 to hit. The HTH +4 above is the Hand-to-Hand Combat
+# table's, for bare hands or a dagger, and is not added to it.
+RANGE_ZERO_TO_HIT = -4
+
 Hex = tuple[int, int]
 
 #: The six neighbour directions, indexed as :func:`add` steps them, by the

@@ -640,7 +640,7 @@ class GrappleAttemptTest(TestCase):
         self.assertFalse(attacker.prone)
         self.assertIn(
             "overextends and is off-balance",
-            events_of_type(events, "status")[0]["message"],
+            events_of_type(events, "status")[-1]["message"],
         )
 
     def test_natural_one_drop_weapon_becomes_prone(self):
@@ -650,7 +650,12 @@ class GrappleAttemptTest(TestCase):
         self.assertFalse(attacker.off_balance)
         self.assertIn(
             "overextends and ends up prone",
-            events_of_type(events, "status")[0]["message"],
+            events_of_type(events, "status")[-1]["message"],
+        )
+        # The sword was dropped, free, before the attempt: hand-to-hand needs
+        # free hands (tarmar-engine #116), so the fumble's line comes second.
+        self.assertEqual(
+            events_of_type(events, "status")[0]["payload"]["weapon"], "Broadsword"
         )
 
     def test_natural_one_weapon_stress_becomes_off_balance(self):
@@ -660,7 +665,7 @@ class GrappleAttemptTest(TestCase):
         self.assertFalse(attacker.weapon_stressed)  # no weapon to stress
         self.assertIn(
             "overextends and is off-balance",
-            events_of_type(events, "status")[0]["message"],
+            events_of_type(events, "status")[-1]["message"],
         )
 
     def test_the_injury_band_applies_to_the_grapple_roll(self):
@@ -827,8 +832,12 @@ class GrappleTurnChoicesTest(TestCase):
         action = events_of_type(events, "action")[0]
         self.assertIn("strikes back at", action["message"])
         self.assertIn("bare hands", action["message"])
-        # The grapplee's own real weapon is untouched by a bare-handed swing.
-        self.assertEqual(grapplee.weapon.item_id, "broadsword")
+        # Spencer's ruling 11 on tarmar-engine #116: the Broadsword in hand
+        # is dropped, free, first, and lies in the grapplee's hex.
+        self.assertEqual(grapplee.weapon.item_id, "")
+        (lying,) = state.ground_weapons
+        self.assertEqual(lying.weapon.item_id, "broadsword")
+        self.assertEqual((lying.q, lying.r), grapplee.position)
 
     def test_squeeze_ignores_the_targets_shield_dodge_and_defend(self):
         state = duel_state()

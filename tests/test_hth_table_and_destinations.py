@@ -21,6 +21,7 @@ from tarmar_engine import (
     hexes,
     movement,
     policy,
+    retreat,
     weapons,
 )
 from tarmar_engine.dice import with_added_modifier
@@ -28,6 +29,7 @@ from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.state import BattleState, GroundWeapon, WeaponState
 
 from .test_battle_rules_pass import (
+    BROADSWORD,
     DAGGER,
     SMALL_BOW,
     THROWN_ROCK,
@@ -73,12 +75,15 @@ class HthTableIsTheMenuTest(TestCase):
     """#19 — action-options.md's Hand-to-Hand Combat table is the whole menu
     once a figure is in hand-to-hand."""
 
-    def test_the_page_lists_t_u_v_and_the_cast(self):
+    def test_the_page_lists_t_u_v_x_and_the_cast(self):
         for row in (
             "| t      | HTH ATTACK  | Bare hands or dagger. Both get +4 to hit |",
             "| u      | DRAW DAGGER | Roll 3d6 ≤ DEX to ready dagger           |",
             "| v      | DISENGAGE   | Roll 4d6 ≤ DEX → stand, move to adjacent |",
-            "|        | CAST SPELL  | If hands free or no-gesture spell        |",
+            "| x      | SHEATHE WEAPON | Sling weapon in hand; hands free "
+            "(takes turn) |",
+            "|        | CAST SPELL  | Hands free (a weapon in hand drops, free) or "
+            "no-gesture spell |",
         ):
             self.assertIn(row, OPTIONS_PAGE)
 
@@ -106,16 +111,30 @@ class HthTableIsTheMenuTest(TestCase):
             ),
             ["t", "v"],
         )
+        self.assertEqual(
+            actions.legal_actions(
+                engaged=True,
+                prone=False,
+                has_missile=False,
+                has_spells=False,
+                has_melee_target=True,
+                in_hth=True,
+                swings_in_close=True,
+            ),
+            ["t", "v", "j"],
+        )
 
-    def test_an_armed_figure_strikes_with_bare_hands_not_its_sword(self):
+    def test_an_armed_figure_drops_its_sword_to_strike_or_swings_it(self):
+        """Spencer's rulings on #116 (2026-12-08): to punch, a figure drops
+        its sword first (free); otherwise it swings the sword at range zero,
+        -4 to hit. Both are on its menu, and SHEATHE WEAPON (x) last."""
         state = in_hand_to_hand(duel_state())
-        self.assertEqual(letters(state, 1), ["t", "v"])
+        self.assertEqual(letters(state, 1), ["t", "v", "j", "x"])
         decision = policy.choose_option(state, state.by_id(1))
-        # The strike is the only blow on the menu, and it is bare-handed. (The
-        # AI no longer takes it here: its sword is worth breaking away for,
-        # tarmar-engine #64.)
-        self.assertIn("bare hands", scores_rationale(decision, "t"))
-        self.assertNotIn("Broadsword", scores_rationale(decision, "t"))
+        strike = scores_rationale(decision, "t")
+        self.assertIn("bare hands", strike)
+        self.assertIn("the Broadsword dropped first", strike)
+        self.assertIn("range zero (-4 to hit)", scores_rationale(decision, "j"))
 
     def test_a_dagger_in_hand_is_the_strike(self):
         state = in_hand_to_hand(duel_state())
@@ -127,7 +146,7 @@ class HthTableIsTheMenuTest(TestCase):
         state = in_hand_to_hand(duel_state())
         figure = state.by_id(1)
         figure.spare_weapons = [DAGGER]
-        self.assertEqual(letters(state, 1), ["t", "u", "v"])
+        self.assertEqual(letters(state, 1), ["t", "u", "v", "j", "x"])
         figure.chosen_letter = "u"
         events = []
         runner_for(state, [[3, 3, 3]], events).execute_action(figure)
@@ -147,10 +166,14 @@ class HthTableIsTheMenuTest(TestCase):
         first.chosen_target = 2
         runner_for(state, [[2]]).hth_strike(first)
         self.assertEqual(second.hth_with, [1])
-        self.assertEqual(letters(state, 2), ["t", "v"])  # its broadsword is out
+        # Its broadsword is no HTH weapon: it strikes bare-handed once it has
+        # dropped it, or swings it at range zero (#116).
+        self.assertEqual(letters(state, 2), ["t", "v", "j", "x"])
         second.chosen_target = 1
         events = []
         runner_for(state, [[10], [3]], events).hth_strike(second)
+        dropped = events_of_type(events, "status")[0]
+        self.assertTrue(dropped["payload"][engine.DROPPED_TO_CLOSE])
         plain = combat_math.attack_numbers(
             second,
             first,
@@ -163,7 +186,12 @@ class HthTableIsTheMenuTest(TestCase):
             plain.bonus + 4,
         )
 
-    def test_casting_needs_free_hands_or_a_no_gesture_spell(self):
+    def test_casting_in_close_drops_a_weapon_for_a_spell_needing_hands(self):
+        """'Hands free (a weapon in hand drops, free) or no-gesture spell':
+        Spencer's ruling of
+        2026-12-08 (tarmar-engine #116) has a weapon in hand dropped, free,
+        for a cast that needs the caster's hands, so every cast is offered
+        and the ones that need hands say so."""
         state = in_hand_to_hand(duel_state())
         caster = state.by_id(1)
         caster.intelligence = caster.wisdom = 14
@@ -171,39 +199,47 @@ class HthTableIsTheMenuTest(TestCase):
         caster.spells = ["shield", "blur"]
         caster.spell_mastery = {"blur": 2}
 
-        def casts(chosen):
+        def casts():
             decision = policy.choose_option(state, caster)
-            # The cast is offered, not chosen: a buff's 1.088 loses to the
-            # strike in close, 1.100 once its expected damage counts a
-            # natural 20's extra roll as the engine rolls it (tarmar-engine
-            # #56; on v0.9.19 the strike forecast 1.000 and Blur, then
-            # Shield, won). With the broadsword in hand both lose to breaking
-            # away to use it (tarmar-engine #64).
-            self.assertEqual(decision.chosen.letter, chosen)
-            return [c.spell_key for c in decision.candidates if c.letter == "r"]
+            return {
+                candidate.spell_key: candidate.rationale.startswith(
+                    "The Broadsword dropped first, free: "
+                )
+                for candidate in decision.candidates
+                if candidate.letter == "r"
+            }
 
-        self.assertEqual(casts("v"), ["blur"])  # the broadsword fills a hand
+        self.assertEqual(casts(), {"shield": True, "blur": False})
         caster.weapon = WeaponState(damage="1d6-2")
-        self.assertEqual(casts("t"), ["shield", "blur"])  # hands free
+        self.assertEqual(casts(), {"shield": False, "blur": False})  # hands free
 
     def test_no_weapon_attack_at_a_third_enemy_beside_it(self):
         """The open question on #19: a figure in hand-to-hand with one enemy
         is offered no j at a third. Coordinator's ruling under the standing
         rule (the page as written governs: the HTH table is the menu);
-        Spencer may overrule."""
+        Spencer may overrule. The swing at range zero that #116 adds is aimed
+        at its partner alone."""
         state = in_hand_to_hand(duel_state())
         state.combatants.append(make_combatant(3, q=0, r=1, facing=5))
         self.assertTrue(combat_math.figures_adjacent(state.by_id(1), state.by_id(3)))
+        decision = policy.choose_option(state, state.by_id(1))
+        self.assertEqual(
+            {c.target_id for c in decision.candidates if c.letter == "j"}, {2}
+        )
+        state.by_id(1).weapon = DAGGER
         self.assertNotIn("j", letters(state, 1))
 
     def test_down_in_hand_to_hand_the_table_still_rules(self):
         state = in_hand_to_hand(duel_state())
         state.by_id(1).prone = True
-        self.assertEqual(letters(state, 1), ["t", "v"])
+        self.assertEqual(letters(state, 1), ["t", "v", "j", "x"])
 
-    def test_a_cast_that_bypasses_the_menu_is_refused_when_cast(self):
-        """'CAST SPELL — If hands free or no-gesture spell', held by the
-        engine as well as the menu: a supplied choice cannot get round it."""
+    def test_a_cast_in_close_drops_the_weapon_first(self):
+        """'CAST SPELL — Hands free (a weapon in hand drops, free) or no-gesture
+        spell', held by the
+        engine as well as the menu: a weapon in hand is dropped, free, and
+        the spell cast (Spencer's ruling of 2026-12-08, tarmar-engine #116);
+        a no-gesture spell drops nothing."""
         state = in_hand_to_hand(duel_state())
         caster = state.by_id(1)
         caster.intelligence = caster.wisdom = 14
@@ -215,18 +251,19 @@ class HthTableIsTheMenuTest(TestCase):
             2,
         )
         events = []
-        runner_for(state, events=events).execute_action(caster)
-        self.assertEqual(caster.mana, 10)
-        self.assertEqual(events_of_type(events, "roll"), [])
-        self.assertIn(
-            "cannot cast Fire Missile", events_of_type(events, "info")[0]["message"]
-        )
-        caster.spell_mastery = {"fire_missile": 2}
-        events = []
         runner_for(state, [[3, 3, 3]], events).execute_action(caster)
+        self.assertTrue(events[0]["payload"][engine.DROPPED_TO_CAST])
+        self.assertEqual(caster.weapon.item_id, "")
         self.assertEqual(
             events_of_type(events, "roll")[0]["payload"]["purpose"], "casting"
         )
+        caster.weapon = replace(BROADSWORD)
+        caster.mana = 10
+        caster.spell_mastery = {"fire_missile": 2}
+        events = []
+        runner_for(state, [[3, 3, 3]], events).execute_action(caster)
+        self.assertEqual(events[0]["payload"]["purpose"], "casting")
+        self.assertEqual(caster.weapon.name, "Broadsword")
 
     def test_a_beast_keeps_its_own_menu(self):
         state = in_hand_to_hand(duel_state())
@@ -420,11 +457,20 @@ PLATE = {"armour_tier": "Heavy", "stops": 5}
 
 def holding_to(letter):
     """A choose_option whose Fighter (id 1) takes ``letter`` whenever it is in
-    hand-to-hand, every other choice the AI's own."""
+    hand-to-hand with its Broadsword in hand, every other choice the AI's
+    own. Once the sword is lost the Fighter plays as the AI does: a held
+    course is a course with the weapon it is a choice about, and a Fighter
+    held to rolling free with nothing to free for, or to punching once it
+    may draw or charge in with a dagger, would measure the hold, not the
+    course (tarmar-engine #116)."""
 
     def choose(state, actor):
         decision = policy.choose_option(state, actor)
-        if actor.combatant_id == 1 and actor.hth_with:
+        if (
+            actor.combatant_id == 1
+            and actor.hth_with
+            and weapons.holds_weapon_unusable_in_close(actor)
+        ):
             held = next(c for c in decision.candidates if c.letter == letter)
             return Decision(chosen=held, candidates=decision.candidates)
         return decision
@@ -456,34 +502,39 @@ def mean_turns_to_fell_the_archer(archer_fatigue, letter):
     return sum(turns_taken) / len(turns_taken), len(turns_taken)
 
 
-def armed_strike_runs(build, seeds, turn_limit=SEEDED_FIGHT_TURNS):
+def swing_runs_in_close(build, seeds, turn_limit=SEEDED_FIGHT_TURNS):
     """Whole seeded fights of the pair ``build`` makes, the AI on both sides:
-    the longest run of turns either figure strikes bare-handed in
-    hand-to-hand with a weapon in hand that is no dagger, the symptom
-    tarmar-engine #64 names; and the most turns a fight took."""
+    the longest run of turns either figure swings a weapon in hand-to-hand,
+    the blow it made carrying :data:`.engine.RANGE_ZERO_TO_HIT_KEY` (a
+    weapon that is no dagger swung at range zero, −4); and the most turns a
+    fight took.
+
+    Spencer's ruling 12 of 2026-12-08 on tarmar-engine #116 accepts long
+    runs of such swings, so the callers pin today's longest rather than
+    none: a run that grows past it is the AI swinging on where it once
+    struck or broke away. Before the ruling this counted bare-handed
+    strikes made with a weapon in hand (tarmar-engine #64's symptom), which
+    hand-to-hand's free hands (rulings 1 and 2) made impossible, so it
+    passed by construction."""
     longest_run = most_turns = 0
     for seed in range(seeds):
         state = build()
         first, second = state.by_id(1), state.by_id(2)
         roller = SeededStubRoller(seed)
-        runs = {1: 0, 2: 0}
-
-        def choose(board, actor):
-            nonlocal longest_run
-            decision = policy.choose_option(board, actor)
-            weapon = actor.weapon
-            armed = bool(weapon.item_id) and not weapon.hth_usable
-            if decision.chosen.letter == "t" and actor.hth_with and armed:
-                runs[actor.combatant_id] += 1
-                longest_run = max(longest_run, runs[actor.combatant_id])
-            else:
-                runs[actor.combatant_id] = 0
-            return decision
-
+        runs = {first.name: 0, second.name: 0}
         turns = 0
         while first.active and second.active and turns < turn_limit:
             turns += 1
-            engine.run_turn(state, roller, lambda _event: None, choose)
+            events = []
+            engine.run_turn(state, roller, events.append, policy.choose_option)
+            swung = {
+                event["actor"]
+                for event in events_of_type(events, "action")
+                if engine.RANGE_ZERO_TO_HIT_KEY in (event.get("payload") or {})
+            }
+            for name in runs:
+                runs[name] = runs[name] + 1 if name in swung else 0
+                longest_run = max(longest_run, runs[name])
         most_turns = max(most_turns, turns)
     return longest_run, most_turns
 
@@ -520,8 +571,10 @@ class HthBreakAwayTest(TestCase):
         # DEX 10: P(4d6 ≤ 10) = 206/1296, printed 0.159. The archer's 40
         # Fatigue fall to the Broadsword's 2.255 a turn (2d6 and STR 12's +1,
         # tarmar-rules#4) after the 6.289 turns rolling (6.289 + 40 / 2.255 =
-        # 24.027), where the bare-handed strike's 0.466, which takes no STR
-        # bonus, takes 85.837. The archer's Small Bow gains the same +1
+        # 24.027), where its blow in close, the Broadsword swung at range zero
+        # at -4 to hit (0.985, Spencer's rulings on tarmar-engine #116), takes
+        # 40.609; the bare-handed strike's 0.466 took 85.837. The archer's
+        # Small Bow gains the same +1
         # (1d6), and its own menu now looses ONE LAST SHOT (0.445) where it
         # defended. Free, that menu looses at once, where it ran back at the
         # swordsman until MOVE was priced for a missile weapon
@@ -541,7 +594,7 @@ class HthBreakAwayTest(TestCase):
             "turn). So "
             "Archer (40 Fatigue) falls in 24.027 turns and Fighter (40 Fatigue) "
             "never falls: 40 damage over 24.027 turns = 1.665 a turn. Striking "
-            "in close deals 40 in 85.837 turns, no more, so the rate stands: "
+            "in close deals 40 in 40.609 turns, no more, so the rate stands: "
             "1.665",
         )
 
@@ -585,52 +638,43 @@ class HthBreakAwayTest(TestCase):
                 self.assertLessEqual(mean_turns, 1 / chance + 3 * spread)
 
     def test_a_partner_close_to_falling_is_struck_not_escaped(self):
-        """The weaker the partner, the sooner striking in close fells it, and
-        the less the turns rolling to get free are worth. The forecast draws
-        the line between an archer with 3 Fatigue and one with 4 (at 4,
-        8.584 turns striking against 8.063 breaking away), and the AI
-        strikes the one and breaks away from the other. The line stood
-        between 2 and 3 while the swordsman's fists were forecast at 0.316 a
-        turn; with the natural 20 counted for its whole share of the hits
-        they are worth 0.466, which the fights always measured, and the
-        Broadsword gains less by it (tarmar-engine #65).
+        """The weaker the partner, the sooner the blow in close fells it, and
+        the less the turns rolling to get free are worth. The swordsman's
+        blow in close is its Broadsword swung at range zero, -4 to hit
+        (0.985 a turn; Spencer's rulings of 2026-12-08, tarmar-engine #116),
+        and against an archer with 3, 4 or 8 Fatigue the AI swings it rather
+        than break away (at 8, 8.122 turns swinging against a break-away
+        scored 0.813 to the swing's 0.985).
 
-        Whole fights on both courses bear out the near side: over 100 seeds
-        a DEX 10 swordsman holding to t fells an archer with 2 Fatigue in
-        7.58 turns and holding to v in 12.04, and one with 3 in 9.85 and
-        13.29. Past the line they do not tell the courses apart: with 4, 5
-        and 8 Fatigue, 12.47, 14.16 and 17.89 turns holding to t against
-        13.11, 14.25 and 18.34 holding to v, the swordsman felling the
-        archer in 98 fights in 100 or more on each. The forecast has
-        breaking away much the faster there (9.837 turns at 8 Fatigue),
-        because it has the freed swordsman land a blow every turn on an
-        archer that in the fights steps back as it looses. So from 4 up the
-        AI's break away rests on a forecast the fights do not bear out, and
-        they are held to its costing under a turn."""
-        struck, struck_fights = mean_turns_to_fell_the_archer(3, "t")
-        escaped, escaped_fights = mean_turns_to_fell_the_archer(3, "v")
-        self.assertLess(struck, escaped)
-        self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
-        # Past the line, at the first Fatigue it leaves at and well beyond it.
-        for fatigue in (4, 8):
+        Whole fights bear it out at all three: over 100 seeds a DEX 10
+        swordsman holding to its swing (j) fells the archer in 9.62, 10.27
+        and 13.18 turns, and holding to breaking away (v) in 12.95, 13.51 and
+        16.33, felling it in every fight on each course. Dropping the sword
+        to punch (t) is no better than the swing at 3 and 4 Fatigue (9.59,
+        10.92) and the slowest of the three at 8 (18.66).
+
+        The swordsman is held to its course only while its Broadsword is in
+        hand (:func:`holding_to`): once it has lost it, a fumble's drop or
+        the archer's taking it up, it plays as the AI does."""
+        for fatigue in (3, 4, 8):
             with self.subTest(fights_at_fatigue=fatigue):
-                struck, struck_fights = mean_turns_to_fell_the_archer(fatigue, "t")
+                struck, struck_fights = mean_turns_to_fell_the_archer(fatigue, "j")
                 escaped, escaped_fights = mean_turns_to_fell_the_archer(fatigue, "v")
-                self.assertLess(abs(escaped - struck), 1.0)
+                self.assertLess(struck, escaped)
                 self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
-        for fatigue, chosen in ((3, "t"), (4, "v"), (8, "v")):
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
                 state.by_id(2).fatigue = fatigue
                 decision = policy.choose_option(state, state.by_id(1))
-                self.assertEqual(decision.chosen.letter, chosen)
+                self.assertEqual(decision.chosen.letter, "j")
 
     def test_the_archer_strikes_while_the_swordsman_rolls_free(self):
         """Breaking away frees the Broadsword, and the swordsman closes
         again at once, so the forecast credits the archer two shots, the one
         it looses the turn it is free and its one last shot, and next to
-        nothing after: 0.89 against the 23.176 its strikes would deal in
-        the 86 turns the fight in close would last.
+        nothing after: 0.89 against the 10.964 its strikes would deal in
+        the 40.609 turns the fight in close would last, the swordsman
+        swinging its Broadsword at range zero there (tarmar-engine #116).
 
         It rolled all the same, on the bound alone, while its bow's 0.288 a
         turn was forecast at over twice its strike's 0.136 (tarmar-engine
@@ -668,7 +712,7 @@ class HthBreakAwayTest(TestCase):
         )
         self.assertFalse(forecast.better_weapon_to_free)
         self.assertFalse(forecast.stalls_in_close)
-        self.assertIn("0.89 / 85.837 = 0.010", scores_rationale(decision, "v"))
+        self.assertIn("0.89 / 40.609 = 0.022", scores_rationale(decision, "v"))
         self.assertEqual(forecast.score, forecast.forecast_score)
         archer.spare_weapons = [make_combatant().weapon]
         slung = break_away_forecast(state, 2)
@@ -695,7 +739,7 @@ class HthBreakAwayTest(TestCase):
         stretch where one was counted. The dagger also deals it five times
         what its fists return, so in close it falls first, with under two
         thirds of the knife fighter's Fatigue dealt; getting free it stands
-        twice as long and deals more. The forecast counts both now, and the
+        nearly twice as long and deals more. The forecast counts both now, and the
         archer breaks away: its rate once free is no less than its strike's,
         and scaled up by how much further it gets.
 
@@ -703,8 +747,10 @@ class HthBreakAwayTest(TestCase):
         rolls 1d6-1 with its Small Bow and keeps up less than its fists do,
         0.346 a turn against 0.499. It gets further all the same, so its
         strike's rate is the one scaled up, and it leaves too. Over 200
-        seeds the STR 12 archer now wins 142 fights (91 held to its strike,
-        141 held to breaking away) and the STR 11 archer 95 (80 and 100)."""
+        seeds the STR 12 archer won 142 fights (91 held to its strike, 141
+        held to breaking away) and the STR 11 archer 95 (80 and 100),
+        measured before the knife fighter could charge back into
+        hand-to-hand (tarmar-engine #116)."""
         knife_fighter = {
             "weapon": DAGGER,
             "armour_tier": "Light",
@@ -714,7 +760,7 @@ class HthBreakAwayTest(TestCase):
         }
         for strength, kept_up, share, score in (
             (12, 0.499, 1.541, 0.769),
-            (11, 0.346, 1.367, 0.682),
+            (11, 0.346, 1.246, 0.622),
         ):
             with self.subTest(strength=strength):
                 state = held_pair(
@@ -744,14 +790,16 @@ class HthBreakAwayTest(TestCase):
                 )
                 self.assertEqual(forecast.steady_dealt, kept_up)
                 self.assertEqual(forecast.strike_in_close, 0.499)
-                # In close it falls first, in 15.601 turns; free, in 30.771.
+                # In close it falls first, in 15.601 turns; free, in 28.052:
+                # the knife fighter's closing blow is its CHARGE ATTACK into
+                # hand-to-hand (tarmar-engine #116).
                 self.assertEqual(forecast.fight_turns_in_close, 15.601)
                 self.assertEqual(forecast.damage_dealt_in_close, 7.785)
-                self.assertEqual(forecast.turns_until_felled, 30.771)
+                self.assertEqual(forecast.turns_until_felled, 28.052)
                 self.assertTrue(forecast.gets_further)
                 self.assertEqual(forecast.share, share)
                 self.assertEqual(forecast.scored_rate, 0.499)
-                self.assertEqual(scores(decision), {"t": 0.499, "v": score})
+                self.assertEqual(scores(decision), {"t": 0.499, "v": score, "x": 0.0})
 
     def test_a_crossbow_gets_its_shots_until_its_partner_moves_first(self):
         """A loaded crossbow is worth loosing the turn its holder is free,
@@ -805,18 +853,23 @@ class HthBreakAwayTest(TestCase):
     def test_a_partner_who_may_close_again_is_taken_to(self):
         """tarmar-engine #64 review: an unarmoured DEX 10 swordsman held by a
         bare-handed partner. A faster partner has an entry condition ("has a
-        lower movement modifier than you") and may strike in close again the
-        swordsman is free and it moves before it, so breaking away buys
-        1.583 free turns of swings for every stretch of rolling, a little
-        less a turn than its strike, and the swordsman strikes. A partner no
-        faster has none, stays out, and is broken away from."""
+        lower movement modifier than you"): it charges back into
+        hand-to-hand the turn the swordsman is free, and DEX 12 to its 10 it
+        acts first, so the swing the swordsman chose is made at range zero,
+        -4 to hit (Spencer's rulings of 2026-12-08, tarmar-engine #116).
+        Breaking away buys one free turn and that swing for every stretch of
+        rolling, and the swordsman swings at range zero in close instead.
+        (Before #116 the partner closed only on a turn it moved first, and
+        the forecast gave the sword 1.583 free turns of swings, 0.454 a
+        turn.) A partner no faster has none, stays out, and is broken away
+        from."""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
             "stops": 2,
             "fatigue": 12,
         }
-        for modifier, resumes, chosen in ((1, True, "t"), (0, False, "v")):
+        for modifier, resumes, chosen in ((1, True, "j"), (0, False, "v")):
             with self.subTest(movement_modifier=modifier):
                 state = held_pair(
                     {"dexterity": 10}, {**brawler, "movement_modifier": modifier}
@@ -834,31 +887,44 @@ class HthBreakAwayTest(TestCase):
             resuming.partner_resuming_blows, resuming.partner_blows_in_close
         )
         self.assertIn(
-            # The Broadsword's 2d6 with STR 12's +1 (tarmar-rules#4).
+            # The Broadsword's 2d6 with STR 12's +1 (tarmar-rules#4), swung at
+            # range zero: 0.985 a turn.
             "Once free, Figure's own menu plays CHARGE ATTACK (2.255), then "
             "CHARGE ATTACK, until Partner takes it back into hand-to-hand, "
-            "which moves before it 0.583 of the time: 1.583 free turns, 3.570 "
-            "dealt and 1.271 taken in them, in every 1.583 + 6.289 = 7.872, so "
-            "0.454 dealt and 1.177 taken a turn",
+            "which moves before it 0.583 of the time, and Partner acts before "
+            "it, so a swing it has chosen as the pair close again is made at "
+            "range zero, -4 to hit: 1.000 free turns, 0.985 dealt and 1.271 "
+            "taken in them, in every 1.000 + 6.289 = 7.289, so 0.135 dealt and "
+            "1.271 taken a turn",
             resuming.rationale("Break away"),
         )
 
-    def test_a_fight_in_close_that_would_drag_on_is_left(self):
+    def test_a_swordsman_in_plate_swings_in_close_rather_than_roll(self):
         """A DEX 10 swordsman in plate held by a faster bare-handed partner
-        whose fists scarcely touch plate. The partner may take it back into
-        hand-to-hand, and does on a turn it moves before the swordsman, so
-        the forecast gives the sword 1.722 free turns for each stretch of
-        rolling: 0.485 a turn, a little more than its strike in close. That
-        strike takes 86 turns to fell the partner, and an armed figure
-        punching for dozens of turns is the defect tarmar-engine #64 names
-        (held to it, the swordsman won 290 fights of 300 and took 91 turns
-        over each). Past BREAK_AWAY_STALL_TURNS it breaks away, just above
-        its strike, and in whole seeded fights no armed figure strikes
-        bare-handed for as many turns running as the bound.
+        whose fists scarcely touch plate. The partner charges back into
+        hand-to-hand the turn the swordsman is free (tarmar-engine #116), and
+        DEX 12 to its 10 acts first, so a swing chosen that turn is made at
+        range zero. Its Broadsword swung at range zero, -4 to hit, deals
+        0.985 a turn in close (Spencer's rulings of 2026-12-08), more than
+        breaking away buys (0.652) and twice its fists (0.466), and it swings.
 
-        (The forecast once gave the sword one swing a stretch, 0.261 a
-        turn, under a strike forecast at 0.316 and a fight in close of 127
-        turns: tarmar-engine #65 and #89 moved all three.)"""
+        The bound that once sent it rolling (BREAK_AWAY_STALL_TURNS) guards
+        against a weapon left idle while its holder punches (tarmar-engine
+        #64); a figure swinging its weapon in close is using it, and the
+        forecast alone weighs getting free. Over 100 seeds of whole fights
+        to 150 turns, the AI on both sides, the swordsman wins 88 and loses
+        12, every fight ends inside 150 turns (mean 51.9), and it rolls 0.8
+        turns a fight; at v0.9.30, punching beside its sword, it won 75,
+        lost 25, one fight ran to 150 (mean 51.5), and it rolled 5.5 turns a
+        fight and punched with its sword in hand for up to 36 turns running.
+
+        Over 30 seeds the longest run of swings in close is 73 turns
+        (measured for v4 on 2026-12-08), a run Spencer's ruling 12 accepts.
+        It is pinned at no more than 80: a fight dragged on by the AI
+        swinging where it once broke away or struck would pass it, and a
+        swing that never ended would run to the 150-turn bound. It must also
+        be above 0, so a metric that stopped seeing swings fails too.
+        """
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
@@ -868,55 +934,90 @@ class HthBreakAwayTest(TestCase):
         state = held_pair({**PLATE, "dexterity": 10}, brawler)
         decision = policy.choose_option(state, state.by_id(1))
         forecast = break_away_forecast(state)
+        self.assertTrue(forecast.swings_in_close)
+        self.assertEqual(forecast.strike_in_close, 0.985)
         self.assertEqual(forecast.partner_later_plays[0].option, "DEFEND")
         self.assertTrue(forecast.resumes)
-        self.assertFalse(forecast.first_play.kites)
-        self.assertEqual(
-            forecast.free_turns_before_resuming,
-            policy.round_score(1 + forecast.partner_moves_first_chance),
-        )
-        self.assertLess(forecast.forecast_score, forecast.stall_score)
-        self.assertGreater(
-            forecast.fight_turns_in_close, 2 * policy.BREAK_AWAY_STALL_TURNS
-        )
-        self.assertTrue(forecast.stalls_in_close)
-        self.assertEqual(decision.chosen.letter, "v")
-        self.assertEqual(
-            decision.chosen.score,
-            policy.round_score(forecast.strike_in_close + policy.BREAK_AWAY_STALL_EDGE),
-        )
-        # The swing's rate is the Broadsword's 2d6 with STR 12's +1
-        # (tarmar-rules#4); the bare-handed strike takes no bonus.
-        self.assertIn(
-            "so the rate stands: 0.485. But the fight in close would last "
-            "85.837 turns, past 40, and Figure has a weapon worth twice its "
-            "strike or more a turn, so breaking away is put just above its "
-            "strike: 0.466 + 0.050 = 0.516",
-            decision.chosen.rationale,
-        )
-        longest_run, most_turns = armed_strike_runs(
+        self.assertTrue(forecast.partner_strikes_first)
+        self.assertEqual(forecast.free_turns_before_resuming, 1.0)
+        self.assertEqual(forecast.play_before_resuming, 0.985)
+        self.assertGreater(forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS)
+        self.assertFalse(forecast.stalls_in_close)
+        self.assertEqual(forecast.score, forecast.forecast_score)
+        self.assertLess(forecast.score, forecast.strike_in_close)
+        self.assertEqual(decision.chosen.letter, "j")
+        self.assertEqual(decision.chosen.score, 0.985)
+        longest_run, most_turns = swing_runs_in_close(
             lambda: held_pair({**PLATE, "dexterity": 10}, brawler), 30, 150
         )
-        self.assertLess(longest_run, policy.BREAK_AWAY_STALL_TURNS)
+        self.assertGreater(longest_run, 0)
+        self.assertLessEqual(longest_run, 80)
         self.assertLess(most_turns, 150)
 
-    def test_the_bound_is_the_turns_the_fight_in_close_would_last(self):
-        """The same swordsman strikes for 0.466 a turn: a partner with 18
-        Fatigue falls in 39 turns, inside the bound, and the forecast's own
-        figure stands, so it strikes; one with 19 takes 41, past it, and the
-        swordsman breaks away. (12 and 13 Fatigue at the 0.316 a turn its
-        fists were forecast before tarmar-engine #65.)"""
+    def test_a_fight_in_close_that_would_drag_on_is_left(self):
+        """The same pair, the swordsman's Broadsword slung and its hands
+        empty: it has no swing in close, and its fists take 86 turns to
+        fell the partner. A partner that charges back in the turn it is free
+        leaves the forecast nothing for each stretch of rolling (it readies
+        the sword the turn it is free). Past BREAK_AWAY_STALL_TURNS, with a
+        weapon worth twice its strike to get free for, it breaks away all
+        the same, just above its strike: a figure punching for dozens of
+        turns with a sword to hand is the defect tarmar-engine #64 names."""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
             "stops": 2,
             "movement_modifier": 1,
         }
+        slung = {"weapon": WeaponState(), "spare_weapons": [make_combatant().weapon]}
+        state = held_pair({**PLATE, "dexterity": 10, **slung}, brawler)
+        decision = policy.choose_option(state, state.by_id(1))
+        forecast = break_away_forecast(state)
+        self.assertFalse(forecast.swings_in_close)
+        self.assertTrue(forecast.resumes)
+        self.assertEqual(forecast.first_play.option, "READY WEAPON")
+        self.assertEqual(forecast.free_turns_before_resuming, 1.0)
+        self.assertEqual(forecast.play_before_resuming, 0.0)
+        self.assertLess(forecast.forecast_score, forecast.stall_score)
+        self.assertGreater(
+            forecast.fight_turns_in_close, 2 * policy.BREAK_AWAY_STALL_TURNS
+        )
+        self.assertTrue(forecast.better_weapon_to_free)
+        self.assertTrue(forecast.stalls_in_close)
+        self.assertEqual(decision.chosen.letter, "v")
+        self.assertEqual(
+            decision.chosen.score,
+            policy.round_score(forecast.strike_in_close + policy.BREAK_AWAY_STALL_EDGE),
+        )
+        # The bare-handed strike takes no STR bonus (tarmar-rules#4).
+        self.assertIn(
+            "Figure deals nothing = 0.000. But the fight in close would last "
+            "85.837 turns, past 40, and Figure has a weapon worth twice its "
+            "strike or more a turn, so breaking away is put just above its "
+            "strike: 0.466 + 0.050 = 0.516",
+            decision.chosen.rationale,
+        )
+
+    def test_the_bound_is_the_turns_the_fight_in_close_would_last(self):
+        """The same bare-handed figure, its sword slung, strikes for 0.466 a
+        turn: a partner with 18 Fatigue falls in 39 turns, inside the bound,
+        so it strikes; one with 19 takes 41, past it, and it breaks away.
+        (12 and 13 Fatigue at the 0.316 a turn its fists were forecast
+        before tarmar-engine #65; a swordsman with its sword in hand, which
+        it swings in close since #116, is no longer held by the bound.)"""
+        brawler = {
+            "weapon": WeaponState(),
+            "armour_tier": "Light",
+            "stops": 2,
+            "movement_modifier": 1,
+        }
+        slung = {"weapon": WeaponState(), "spare_weapons": [make_combatant().weapon]}
         self.assertEqual(policy.BREAK_AWAY_STALL_TURNS, 40)
         for fatigue, stalls, chosen in ((18, False, "t"), (19, True, "v")):
             with self.subTest(partner_fatigue=fatigue):
                 state = held_pair(
-                    {**PLATE, "dexterity": 10}, {**brawler, "fatigue": fatigue}
+                    {**PLATE, "dexterity": 10, **slung},
+                    {**brawler, "fatigue": fatigue},
                 )
                 forecast = break_away_forecast(state)
                 self.assertEqual(
@@ -933,9 +1034,11 @@ class HthBreakAwayTest(TestCase):
                 self.assertEqual("past 40" in scores_rationale(decision, "v"), stalls)
 
     def test_the_bound_never_lowers_a_forecast_that_already_pays(self):
-        # The #38 swordsman: the fight in close would drag, and breaking
-        # away scores what the forecast makes it, far above the strike.
-        state = fighter_and_archer(fighter_dexterity=10)
+        # The #38 fighter with its Broadsword slung and its hands empty: the
+        # fight in close would drag, and breaking away scores what the
+        # forecast makes it, far above the strike.
+        state = fighter_and_archer(fighter_dexterity=10, fighter_weapon=WeaponState())
+        state.by_id(1).spare_weapons = [make_combatant().weapon]
         forecast = break_away_forecast(state)
         self.assertTrue(forecast.stalls_in_close)
         self.assertGreater(forecast.forecast_score, forecast.stall_score)
@@ -1032,24 +1135,33 @@ class HthBreakAwayTest(TestCase):
         self.assertLess(partings / fights, 2)
 
     def test_a_weapon_is_worth_rolling_for_at_twice_the_strike(self):
-        """The #38 swordsman strikes for 0.466 in close. A weapon whose blow
-        at the archer forecasts 0.837 a turn, short of twice that, is not one the
-        bound sends it rolling for; one that forecasts 0.940 is. (Both
-        forecasts pay on their own account here: this is the bound's test of
-        the weapon, not the choice.) The clubs are one lower than the blows
-        they roll: the swordsman's STR 12 adds +1 (tarmar-rules#4), so they
-        roll 1d8-1 and 2d4-1."""
+        """The #38 fighter, its hands empty, strikes for 0.466 in close. A
+        club slung whose blow at the archer forecasts 0.837 a turn once free,
+        short of twice that, is not one the bound sends it rolling for; one
+        that forecasts 0.940 is. (Both forecasts pay on their own account
+        here: this is the bound's test of the weapon, not the choice.) The
+        clubs are one lower than the blows they roll: the fighter's STR 12
+        adds +1 (tarmar-rules#4), so they roll 1d8-1 and 2d4-1. The clubs are
+        slung, not in hand: a club in hand swings at range zero in close
+        (tarmar-engine #116), and a figure swinging its weapon is not held
+        by the bound at all."""
         self.assertEqual(policy.BREAK_AWAY_BETTER_WEAPON_FACTOR, 2.0)
         for damage, blow, better in (("1d8-2", 0.837, False), ("2d4-2", 0.94, True)):
             with self.subTest(damage=damage):
                 club = WeaponState(
                     item_id="club", name="Club", weapon_class="Striking", damage=damage
                 )
-                state = fighter_and_archer(fighter_dexterity=10, fighter_weapon=club)
+                state = fighter_and_archer(
+                    fighter_dexterity=10, fighter_weapon=WeaponState()
+                )
                 fighter, archer = state.by_id(1), state.by_id(2)
+                fighter.spare_weapons = [club]
                 self.assertEqual(
                     policy._attack_forecast(
-                        fighter, archer, ranged=False, next_turn=True
+                        replace(fighter, weapon=club, hth_with=[]),
+                        archer,
+                        ranged=False,
+                        next_turn=True,
                     )[0].score,
                     blow,
                 )
@@ -1074,7 +1186,7 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(forecast.fight_turns_in_close, math.inf)
         self.assertFalse(forecast.better_weapon_to_free)
         decision = policy.choose_option(state, state.by_id(1))
-        self.assertEqual(scores(decision), {"t": 0.0, "v": 0.0})
+        self.assertEqual(scores(decision), {"t": 0.0, "v": 0.0, "j": 0.0, "x": 0.0})
         self.assertEqual(decision.chosen.letter, "t")
 
     def test_a_crossbow_and_a_bow_held_in_close_break_away_to_shoot(self):
@@ -1166,13 +1278,18 @@ class HthBreakAwayTest(TestCase):
 
     def test_a_figure_that_would_fall_before_it_is_free_is_not_sent_rolling(self):
         """DEX 5 gets free on five rolls in 1,296: the archer's fists fell
-        the swordsman long before, so however long the fight in close would
+        the fighter long before, so however long the fight in close would
         last, it strikes. At DEX 6 it lives to get free, and rolls. (The
         line was between DEX 4 and 5 while the archer's fists forecast half
-        what they deal, tarmar-engine #65.)"""
+        what they deal, tarmar-engine #65.) The fighter's Broadsword is
+        slung and its hands empty: with the sword in hand it swings at range
+        zero in close (tarmar-engine #116) and the bound does not apply."""
         for dexterity, lives, chosen in ((5, False, "t"), (6, True, "v")):
             with self.subTest(dexterity=dexterity):
-                state = fighter_and_archer(fighter_dexterity=dexterity)
+                state = fighter_and_archer(
+                    fighter_dexterity=dexterity, fighter_weapon=WeaponState()
+                )
+                state.by_id(1).spare_weapons = [make_combatant().weapon]
                 forecast = break_away_forecast(state)
                 self.assertGreater(
                     forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS
@@ -1187,15 +1304,20 @@ class HthBreakAwayTest(TestCase):
         each. Fists do next to nothing through plate, and free, each one's
         own menu stepped away rather than swing, so the forecast made
         breaking away worth nothing and both stayed: 101 turns a fight,
-        every fight with a run of a dozen bare-handed strikes. The fight in
-        close would last hundreds of turns, so both roll, and no seeded
-        fight has an armed figure strike bare-handed twelve turns running.
+        every fight with a run of a dozen bare-handed strikes.
 
         Free, each one's menu now charges and then swings (tarmar-engine
-        #88). The quicker of the two fells the other first, and its break
-        away is worth those swings. The slower trades worse blows free than
-        in close, so its forecast stays under its strike and it rolls on the
-        bound, as both did."""
+        #88). In close each swings its Broadsword at range zero, -4 to hit
+        (Spencer's rulings of 2026-12-08, tarmar-engine #116): 0.517 a turn
+        through plate against fists' 0.082, and the fight in close lasts 23
+        turns, inside the bound. The quicker of the two fells the other
+        first free, and breaks away on that forecast; the slower trades
+        worse blows free than in close and swings. Every seeded fight ends.
+        Over 30 seeds the longest run of swings in close is 14 turns
+        (measured for v4 on 2026-12-08; Spencer's ruling 12 accepts such
+        runs), pinned at no more than 18: 23 turns is the forecast's fight in
+        close, so a pair that stopped breaking away and swung it out would
+        pass the pin."""
 
         def build():
             return held_pair(
@@ -1204,26 +1326,34 @@ class HthBreakAwayTest(TestCase):
             )
 
         state = build()
-        for figure in state.combatants:
+        for figure, chosen in zip(state.combatants, ("j", "v"), strict=True):
             forecast = break_away_forecast(state, figure.combatant_id)
             self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
             self.assertEqual(forecast.later_play.option, "ATTACK")
             self.assertGreater(forecast.later_play.rate, 0.0)
-            self.assertTrue(forecast.stalls_in_close)
+            self.assertTrue(forecast.swings_in_close)
+            self.assertEqual(forecast.strike_in_close, 0.517)
+            self.assertLess(
+                forecast.fight_turns_in_close, policy.BREAK_AWAY_STALL_TURNS
+            )
+            self.assertFalse(forecast.stalls_in_close)
             decision = policy.choose_option(state, figure)
-            self.assertEqual(decision.chosen.letter, "v")
+            self.assertEqual(decision.chosen.letter, chosen)
         slower, quicker = (
             break_away_forecast(state, figure_id) for figure_id in (1, 2)
         )
         self.assertTrue(quicker.fells_partner_first)
         self.assertEqual(quicker.score, quicker.forecast_score)
-        self.assertGreater(quicker.forecast_score, quicker.stall_score)
+        self.assertGreater(quicker.forecast_score, quicker.strike_in_close)
         self.assertTrue(slower.held_to_the_fight_in_close)
         self.assertLess(slower.forecast_score, slower.strike_in_close)
-        self.assertEqual(slower.score, slower.stall_score)
-        longest_run, most_turns = armed_strike_runs(build, 30)
-        self.assertLess(longest_run, 12)
-        self.assertLess(most_turns, SEEDED_FIGHT_TURNS)
+        self.assertEqual(slower.score, slower.forecast_score)
+        # Every fight ends; the longest over these seeds, 68 turns, is two
+        # swordsmen in plate trading swings out of close.
+        longest_run, most_turns = swing_runs_in_close(build, 30, LONG_FIGHT_TURNS)
+        self.assertGreater(longest_run, 0)
+        self.assertLessEqual(longest_run, 18)
+        self.assertLess(most_turns, LONG_FIGHT_TURNS)
 
     def test_a_swing_through_plate_counts_once_its_own_menu_makes_it(self):
         """tarmar-engine #64 review: a hurt swordsman in plate held by a
@@ -1232,11 +1362,16 @@ class HthBreakAwayTest(TestCase):
         made breaking away worth nothing and it left on the bound alone.
 
         Its menu now charges from the hex it steps to, hurt or not
-        (tarmar-engine #88). The knife fighter's menu offers the strike in
-        close again, so the forecast is its swings until the knife fighter
-        moves before it, 1.417 free turns for each stretch of rolling, and
-        that is more than fists that do next to nothing through plate: it
-        breaks away on the forecast's own figure."""
+        (tarmar-engine #88). The knife fighter charges back into
+        hand-to-hand the turn the swordsman is free (tarmar-engine #116), so
+        the forecast is one free turn for each stretch of rolling (1.417
+        before #116, when it closed only on a turn it moved first); DEX 13
+        to the knife fighter's 12, the swordsman swings first, and its swing
+        is made. That is more than fists that do next to nothing through
+        plate, and once it broke away on the forecast's own figure. Since
+        #116 its Broadsword swings in close too, at range zero, -4 to hit
+        (0.517 a turn through plate), more than breaking away buys, and it
+        swings there."""
         for fatigue in (12, 40):
             with self.subTest(fatigue=fatigue):
                 state = held_pair(
@@ -1253,23 +1388,26 @@ class HthBreakAwayTest(TestCase):
                 self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
                 self.assertGreater(forecast.first_play.damage, 0.0)
                 self.assertTrue(forecast.resumes)
+                self.assertTrue(forecast.partner_first_plays[0].strikes_in_close)
+                self.assertFalse(forecast.partner_strikes_first)
                 caught = forecast.partner_moves_first_chance
-                self.assertEqual(
-                    forecast.free_turns_before_resuming,
-                    policy.round_score(1 + caught),
-                )
+                self.assertEqual(forecast.free_turns_before_resuming, 1.0)
                 self.assertEqual(
                     forecast.play_before_resuming,
                     policy.round_score(
-                        forecast.first_play.damage
+                        policy.product_of(
+                            policy.round_score(1 - caught), forecast.first_play.damage
+                        )
                         + policy.product_of(caught, forecast.later_play.damage)
                     ),
                 )
                 self.assertTrue(forecast.fells_partner_first)
-                self.assertGreater(forecast.forecast_score, forecast.strike_in_close)
+                self.assertTrue(forecast.swings_in_close)
+                self.assertGreater(forecast.forecast_score, scores(decision)["t"])
+                self.assertLess(forecast.forecast_score, forecast.strike_in_close)
                 self.assertEqual(forecast.score, forecast.forecast_score)
-                self.assertTrue(forecast.stalls_in_close)
-                self.assertEqual(decision.chosen.letter, "v")
+                self.assertFalse(forecast.stalls_in_close)
+                self.assertEqual(decision.chosen.letter, "j")
 
     def test_shots_that_end_no_fight_still_count_for_what_they_deal(self):
         """A crossbow in plate held by an archer in plate. Free, its menu
@@ -1333,21 +1471,23 @@ class HthBreakAwayTest(TestCase):
 
     def test_a_fight_won_in_close_is_not_left_for_one_narrowly_won_free(self):
         """tarmar-engine #64 review: a swordsman in plate with 12 Fatigue
-        left against an unarmoured one with 40. In close the partner's bare
-        hands scarcely touch it; free, its sword fells the partner in 14
-        turns but the partner's sword fells it in 16, a fight forecast won
-        and lost about as often as not (175 of 300 held to v, 200 held to
-        t). It trades worse blows free and does not win with room, so it
-        stays. With all 40 Fatigue it wins with room, and breaks away.
+        left against an unarmoured figure with 40 and a sword slung. In
+        close the partner's bare hands scarcely touch it, and its own
+        Broadsword swung at range zero (Spencer's rulings of 2026-12-08,
+        tarmar-engine #116) fells the partner in 25 turns; free, the partner
+        readies its sword, and the fight is won narrowly. It trades worse
+        blows free and does not win with room, so it stays and swings. With
+        all 40 Fatigue it wins with room, and breaks away.
 
-        (The pair was pinned at 8 Fatigue, where the forecast had the
-        partner's sword fell the swordsman in 23 turns. With the natural
-        20's whole share, tarmar-engine #65, that sword forecasts 0.864 a
-        turn and at 8 Fatigue the swordsman falls first free; the narrow
-        win is at 12.)"""
-        for fatigue, chosen, with_room in ((12, "t", False), (40, "v", True)):
+        (The partner held its sword in hand until #116; now a sword in hand
+        swings at range zero in close too, which is no longer the fight in
+        close this test is about, so it is slung. The pair was pinned at 8
+        Fatigue before tarmar-engine #65 counted the natural 20's whole
+        share.)"""
+        slung = {"weapon": WeaponState(), "spare_weapons": [make_combatant().weapon]}
+        for fatigue, chosen, with_room in ((12, "j", False), (40, "v", True)):
             with self.subTest(fatigue=fatigue):
-                state = held_pair({**PLATE, "fatigue": fatigue})
+                state = held_pair({**PLATE, "fatigue": fatigue}, slung)
                 decision = policy.choose_option(state, state.by_id(1))
                 forecast = break_away_forecast(state)
                 # Its strike fells the partner inside the bound.
@@ -1361,13 +1501,15 @@ class HthBreakAwayTest(TestCase):
 
     def test_a_fight_won_in_close_is_not_left_for_one_lost_free(self):
         """The same swordsman with 5 Fatigue falls first once free. What it
-        would deal by then is more a turn than its strike, and it still
-        stays: only the damage of the first half of those turns counts,
-        against the turns the fight in close lasts. (The partner has 30
-        Fatigue here: the strike fells it in 33 turns, inside the bound.)"""
-        state = held_pair({**PLATE, "fatigue": 5}, {"fatigue": 30})
+        would deal by then is more a turn than its swing in close, and it
+        still stays: only the damage of the first half of those turns
+        counts, against the turns the fight in close lasts. (The partner has
+        30 Fatigue and its sword slung here: the swing at range zero fells
+        it in 25 turns, inside the bound.)"""
+        slung = {"weapon": WeaponState(), "spare_weapons": [make_combatant().weapon]}
+        state = held_pair({**PLATE, "fatigue": 5}, {"fatigue": 30, **slung})
         decision = policy.choose_option(state, state.by_id(1))
-        self.assertEqual(decision.chosen.letter, "t")
+        self.assertEqual(decision.chosen.letter, "j")
         forecast = break_away_forecast(state)
         self.assertFalse(forecast.fells_partner_first)
         self.assertGreater(forecast.rate, forecast.strike_in_close)
@@ -1529,8 +1671,9 @@ class HthBreakAwayTest(TestCase):
         """A DEX 10 swordsman is 6.289 turns getting free, struck 4.514 a
         turn by a strong partner in close meanwhile: 28.389 in all. With 28
         Fatigue it falls before it is free, so the roll is worth nothing and
-        it strikes while it can; with 29 it lives to swing. (4.339 a turn
-        and a line between 27 and 28 before tarmar-engine #65.)"""
+        it swings at range zero while it can (tarmar-engine #116); with 29
+        it lives to swing free. (4.339 a turn and a line between 27 and 28
+        before tarmar-engine #65.)"""
         for fatigue, falls_first in ((28, True), (29, False)):
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
@@ -1549,7 +1692,7 @@ class HthBreakAwayTest(TestCase):
         self.assertGreater(scores(decision)["v"], 0.0)
         fighter.fatigue = 28
         decision = policy.choose_option(state, fighter)
-        self.assertEqual(decision.chosen.letter, "t")
+        self.assertEqual(decision.chosen.letter, "j")
         self.assertIn("Fighter (28 Fatigue) falls in", scores_rationale(decision, "v"))
         self.assertIn("before it is free = 0.000", scores_rationale(decision, "v"))
 
@@ -1557,7 +1700,7 @@ class HthBreakAwayTest(TestCase):
         # 4d6 never rolls 3 or less.
         state = fighter_and_archer(fighter_dexterity=3)
         decision = policy.choose_option(state, state.by_id(1))
-        self.assertEqual(decision.chosen.letter, "t")
+        self.assertEqual(decision.chosen.letter, "j")
         self.assertIn(
             "P(escape) 0.000, so never free = 0.000", scores_rationale(decision, "v")
         )
@@ -1606,13 +1749,18 @@ class HthBreakAwayTest(TestCase):
 
     def test_a_fight_neither_can_end_in_close_is_broken_away_from(self):
         """Armour no bare hand gets through: in close neither ever falls, so
-        a weapon its holder's menu would swing is worth getting free for."""
+        a weapon its holder's menu would take up and swing is worth getting
+        free for. The maul is slung: in hand it would swing at range zero in
+        close (tarmar-engine #116), and the fight in close would end."""
         state = fighter_and_archer(fighter_dexterity=10, archer_stops=20)
         fighter = state.by_id(1)
         fighter.stops = 20
-        fighter.weapon = WeaponState(
-            item_id="maul", name="Maul", weapon_class="Striking", damage="3d6+12"
-        )
+        fighter.weapon = WeaponState()
+        fighter.spare_weapons = [
+            WeaponState(
+                item_id="maul", name="Maul", weapon_class="Striking", damage="3d6+12"
+            )
+        ]
         decision = policy.choose_option(state, fighter)
         self.assertEqual(scores(decision)["t"], 0.0)
         self.assertEqual(decision.chosen.letter, "v")
@@ -1623,14 +1771,16 @@ class HthBreakAwayTest(TestCase):
         )
 
     def test_the_losing_side_of_a_stalemate_leaves_it_if_it_would_swing(self):
-        """Two mauls in armour no bare hand gets through. The weaker figure
-        falls first once free, but in close it deals nothing for ever, so it
-        breaks away as the stronger does: an end to the fight is preferred
-        to none. (Accepted in review of tarmar-engine #64.) So does one whose
-        maul its own menu swings once, on the charge, and then guards
-        behind (tarmar-engine #88; before it, its menu moved and never
-        swung): on the bound alone. A figure with no weapon at all deals
-        nothing either way, and stays."""
+        """Two figures in armour no bare hand gets through, each with a maul
+        slung. The weaker falls first once free, but in close it deals
+        nothing for ever, so it breaks away as the stronger does: an end to
+        the fight is preferred to none. (Accepted in review of
+        tarmar-engine #64.) A figure with no weapon at all deals nothing
+        either way, and stays.
+
+        Until tarmar-engine #116 the mauls were in hand. A maul in hand now
+        swings at range zero in close, -4 to hit (Spencer's rulings of
+        2026-12-08), and gets through: that is no stalemate."""
         armour = {"armour_tier": "Heavy", "stops": 20}
 
         def maul(bonus):
@@ -1642,39 +1792,34 @@ class HthBreakAwayTest(TestCase):
             )
 
         state = held_pair(
-            {**armour, "weapon": maul(16), "dexterity": 10},
-            {**armour, "weapon": maul(22)},
+            {**armour, "weapon": WeaponState(), "spare_weapons": [maul(16)]},
+            {**armour, "weapon": WeaponState(), "spare_weapons": [maul(22)]},
         )
+        state.by_id(1).dexterity = 10
         weaker = break_away_forecast(state, 1)
         self.assertEqual(weaker.strike_in_close, 0.0)
         self.assertEqual(weaker.blows_taken_in_close, 0.0)
         self.assertFalse(weaker.fells_partner_first)
+        self.assertEqual(weaker.fight_turns_in_close, math.inf)
         for figure in state.combatants:
             decision = policy.choose_option(state, figure)
             self.assertEqual(decision.chosen.letter, "v")
-        # Its maul gets through the armour only on a natural 20: its menu
-        # charges, and beside the stronger maul defends. (3d6+6 did as much
-        # before a natural 20 was counted for its whole share of the hits,
-        # tarmar-engine #65; now its menu swings that maul every turn.)
-        state.by_id(1).weapon = maul(2)
-        decision = policy.choose_option(state, state.by_id(1))
-        forecast = break_away_forecast(state)
-        self.assertEqual(forecast.first_play.option, "CHARGE ATTACK")
-        self.assertEqual(forecast.later_play.option, "DEFEND")
-        self.assertEqual(forecast.damage_dealt, forecast.first_play.damage)
-        self.assertLess(forecast.forecast_score, policy.BREAK_AWAY_STALL_EDGE)
-        self.assertEqual(forecast.fight_turns_in_close, math.inf)
-        self.assertEqual(
-            scores(decision), {"t": 0.0, "v": policy.BREAK_AWAY_STALL_EDGE}
-        )
-        self.assertIn(
-            "But the fight in close would never end, past 40",
-            scores_rationale(decision, "v"),
-        )
-        state.by_id(1).weapon = WeaponState()
+            self.assertIn(
+                "But the fight in close would never end, past 40",
+                scores_rationale(decision, "v"),
+            )
+        state.by_id(1).spare_weapons = []
         decision = policy.choose_option(state, state.by_id(1))
         self.assertEqual(scores(decision), {"t": 0.0, "v": 0.0})
         self.assertEqual(decision.chosen.letter, "t")
+        in_hand = held_pair(
+            {**armour, "weapon": maul(16), "dexterity": 10},
+            {**armour, "weapon": maul(22)},
+        )
+        swinging = break_away_forecast(in_hand, 1)
+        self.assertTrue(swinging.swings_in_close)
+        self.assertGreater(swinging.strike_in_close, 0.0)
+        self.assertLess(swinging.fight_turns_in_close, math.inf)
 
     def test_every_partner_is_counted_in_the_figures_fall(self):
         """Two partners in close: the figure takes both partners' blows while
@@ -1698,8 +1843,10 @@ class HthBreakAwayTest(TestCase):
         second.hth_with.append(1)
         forecast = break_away_forecast(state)
         self.assertEqual(forecast.partners, ("Archer", "Second"))
-        self.assertEqual(forecast.partner_blows_in_close, (0.27, 0.27))
-        self.assertEqual(forecast.blows_taken_in_close, 0.54)
+        # The archer's fists, and the second partner's Broadsword swung at
+        # range zero, -4 to hit (tarmar-engine #116).
+        self.assertEqual(forecast.partner_blows_in_close, (0.27, 0.885))
+        self.assertEqual(forecast.blows_taken_in_close, 1.155)
         # The archer's Small Bow adds STR 12's +1 (tarmar-rules#4), and its
         # one last shot now beats defending.
         self.assertEqual(
@@ -2724,3 +2871,975 @@ class NoStepNoDisengageTest(TestCase):
             actions.legal_actions(**situation, can_disengage=False),
             [letter for letter in offered if letter != "n"],
         )
+
+
+#: A CHARGE ATTACK ending in an HTH strike (tarmar-engine #116).
+CHARGE_HTH = actions.CHARGE_HTH_OPTION
+
+
+def charge_board(figure_at, figure_facing, weapon=DAGGER, **figure_fields):
+    """A figure (id 1) holding ``weapon`` and a swordsman (id 2) at the
+    middle of an open board, facing east, away from any figure west of it."""
+    figure = make_combatant(
+        1,
+        name="Figure",
+        q=figure_at[0],
+        r=figure_at[1],
+        facing=figure_facing,
+        weapon=replace(weapon),
+        **figure_fields,
+    )
+    swordsman = make_combatant(2, name="Swordsman", q=0, r=0, facing=0)
+    return BattleState(arena_radius=12, combatants=[figure, swordsman])
+
+
+def figure_takes(letter, target_id=2):
+    """The Figure takes ``letter`` at ``target_id``, as a player may; the
+    Swordsman stands where it is, facing as it faced: it dodges, or engaged
+    by then, defends."""
+
+    def choose(state, actor):
+        if actor.combatant_id == 1:
+            return choosing(letter, target_id)(state, actor)
+        decision = policy.choose_option(state, actor)
+        decision.chosen = next(
+            candidate
+            for candidate in decision.candidates
+            if candidate.letter in ("c", "k")
+        )
+        return decision
+
+    return choose
+
+
+def figure_plays_the_ai(state, actor):
+    """The AI's choice for the Figure; the Swordsman stands where it is."""
+    if actor.combatant_id == 1:
+        return policy.choose_option(state, actor)
+    return figure_takes("c")(state, actor)
+
+
+class ChargeIntoHandToHandTest(TestCase):
+    """tarmar-engine #116 — action-options.md's row b, CHARGE ATTACK, is "Jog
+    or less" ending in a "Melee attack, or CHARGE ATTACK (HTH): strike with
+    bare hands or dagger". Spencer's ruling of
+    2026-12-08: the HTH is a strike with bare hands or a dagger, under the
+    entry conditions an HTH ATTACK (t) needs, not a grapple. It is its own
+    option under b, CHARGE ATTACK (HTH)."""
+
+    def test_the_page_gives_the_charge_either_ending(self):
+        self.assertIn(
+            "| b      | CHARGE ATTACK  | Jog or less  | Melee attack, or CHARGE "
+            "ATTACK (HTH): strike with bare hands or dagger |",
+            OPTIONS_PAGE,
+        )
+        self.assertEqual(actions.option_name(CHARGE_HTH), "CHARGE ATTACK (HTH)")
+        self.assertEqual(actions.CHARGE_OPTIONS, frozenset({"b", CHARGE_HTH}))
+
+    def test_it_jogs_at_its_target_and_takes_no_hex(self):
+        state = charge_board((-3, 0), 0)
+        figure = state.by_id(1)
+        self.assertEqual(movement.option_gait(CHARGE_HTH), "jog")
+        self.assertEqual(movement.option_gait(actions.yield_key(CHARGE_HTH)), "jog")
+        self.assertNotIn(CHARGE_HTH, movement.PLACED_GAITS)
+        self.assertEqual(movement.placement(state, figure, CHARGE_HTH), "")
+        self.assertEqual(movement.legal_destinations(state, figure, CHARGE_HTH), set())
+
+    def test_offered_where_an_entry_condition_holds_from_the_hex_it_ends_in(self):
+        """Behind the swordsman the jog comes up in its rear, and the charge
+        is offered for that reason; in front of it no condition holds where
+        the jog ends, and it is not. Neither figure is beside the other, so
+        the condition is the arrival hex's, not the start's."""
+        behind = charge_board((-3, 0), 0)
+        in_front = charge_board((3, 0), 3)
+        for state in (behind, in_front):
+            self.assertIsNone(
+                combat_math.hth_entry_reason(state, state.by_id(1), state.by_id(2))
+            )
+        charge = next(
+            candidate
+            for candidate in policy.choose_option(behind, behind.by_id(1)).candidates
+            if candidate.letter == CHARGE_HTH
+        )
+        self.assertEqual(charge.target_id, 2)
+        self.assertIn(
+            "Charge Swordsman: in close (from their rear) with the Dagger",
+            charge.rationale,
+        )
+        self.assertNotIn(CHARGE_HTH, letters(in_front, 1))
+        self.assertIn("b", letters(in_front, 1))
+
+    def test_priced_as_the_strike_from_where_the_jog_ends(self):
+        """The price is the HTH ATTACK's from the arrival hex: the copy of
+        the figure standing where the engine's jog ends, struck from there."""
+        state = charge_board((-3, 0), 0)
+        figure, swordsman = state.by_id(1), state.by_id(2)
+        approach = movement.default_approach(state, figure, CHARGE_HTH, swordsman)
+        (q, r), facing = approach.route[-1]
+        arrived = replace(figure, q=q, r=r, facing=facing)
+        expected, _rationale = policy._hth_strike_forecast(state, arrived, swordsman)
+        charge = next(
+            candidate
+            for candidate in policy.choose_option(state, figure).candidates
+            if candidate.letter == CHARGE_HTH
+        )
+        self.assertEqual(charge.forecast, expected)
+        self.assertEqual(charge.score, expected.score)
+        self.assertEqual(figure.position, (-3, 0))
+
+    def test_a_charge_into_close_is_offered_to_any_hands_but_a_beasts(self):
+        """Spencer's rulings on #116: a figure holding a weapon that is no
+        dagger drops it (free) and fights in close, so it is offered the
+        charge too. A beast closes as a beast does."""
+        sword = make_combatant().weapon
+        for label, fields, offered in (
+            ("dagger", {"weapon": DAGGER}, True),
+            ("bare hands", {"weapon": WeaponState()}, True),
+            ("broadsword", {"weapon": sword}, True),
+            ("beast", {"weapon": WeaponState(), "is_beast": True}, False),
+        ):
+            with self.subTest(figure=label):
+                state = charge_board((-3, 0), 0, **fields)
+                self.assertEqual(CHARGE_HTH in letters(state, 1), offered)
+
+    def test_the_ai_keeps_its_sword_rather_than_drop_it_to_charge(self):
+        """The charge drops a sword the AI would rather swing: offered, and
+        scored nothing for an AI figure (the tactic on #116)."""
+        state = charge_board((-3, 0), 0, weapon=make_combatant().weapon)
+        decision = policy.choose_option(state, state.by_id(1))
+        charge = next(c for c in decision.candidates if c.letter == CHARGE_HTH)
+        self.assertEqual(charge.score, policy.PLAYER_ONLY_SCORE)
+        self.assertIn(policy.AI_KEEPS_ITS_WEAPON_NOTE, charge.rationale)
+        self.assertNotEqual(decision.chosen.letter, CHARGE_HTH)
+
+    def test_a_charge_taken_with_a_sword_drops_it_and_strikes(self):
+        state = charge_board((-3, 0), 0, weapon=make_combatant().weapon)
+        figure = state.by_id(1)
+        events = []
+        engine.run_turn(
+            state, SeededStubRoller(0), events.append, figure_takes(CHARGE_HTH)
+        )
+        dropped = [
+            event
+            for event in events_of_type(events, "status")
+            if event["payload"].get(engine.DROPPED_TO_CLOSE)
+        ]
+        self.assertEqual(len(dropped), 1)
+        self.assertEqual(dropped[0]["payload"]["weapon"], "Broadsword")
+        self.assertEqual(figure.weapon.item_id, "")
+        self.assertIn(2, figure.hth_with)
+
+    def test_out_of_reach_or_engaged_there_is_no_charge_into_close(self):
+        far = charge_board((-10, 0), 0)
+        self.assertNotIn(CHARGE_HTH, letters(far, 1))
+        engaged = charge_board((-1, 0), 0)
+        engaged.combatants.append(make_combatant(3, name="Guard", q=-2, r=0, facing=0))
+        self.assertTrue(combat_math.is_engaged(engaged, engaged.by_id(1)))
+        self.assertNotIn(CHARGE_HTH, letters(engaged, 1))
+
+    def test_a_whole_turn_jogs_in_and_strikes_in_close(self):
+        """The AI's dagger fighter charges into the swordsman's rear: it
+        jogs in Initial Movement, and in the Actions phase closes and strikes
+        at the HTH +4 with the dagger, and the pair are in hand-to-hand."""
+        state = charge_board((-3, 0), 0)
+        figure = state.by_id(1)
+        self.assertEqual(policy.choose_option(state, figure).chosen.letter, CHARGE_HTH)
+        events = []
+        engine.run_turn(state, SeededStubRoller(0), events.append, figure_plays_the_ai)
+        self.assertTrue(combat_math.figures_adjacent(figure, state.by_id(2)))
+        self.assertIn(2, figure.hth_with)
+        moved = [
+            event
+            for event in events_of_type(events, "movement")
+            if event["actor"] == "Figure"
+        ]
+        self.assertEqual([event["phase"] for event in moved], [3])
+        self.assertTrue(
+            any(
+                "Figure closes and strikes Swordsman" in event["message"]
+                for event in events
+            )
+        )
+
+    def test_a_yielded_charge_jogs_in_final_movement_and_strikes(self):
+        state = charge_board((-3, 0), 0)
+        figure = state.by_id(1)
+        events = []
+        engine.run_turn(
+            state,
+            SeededStubRoller(0),
+            events.append,
+            figure_takes(actions.yield_key(CHARGE_HTH)),
+        )
+        moved = [
+            event
+            for event in events_of_type(events, "movement")
+            if event["actor"] == "Figure"
+        ]
+        self.assertEqual([event["phase"] for event in moved], [4])
+        self.assertIn(2, figure.hth_with)
+
+    def test_a_charge_that_ends_short_says_so(self):
+        """Ten hexes off, a jog of seven ends three short: the charge falls
+        short, logged with a payload naming the target, and nobody enters
+        hand-to-hand."""
+        state = charge_board((-10, 0), 0)
+        events = []
+        engine.run_turn(
+            state, SeededStubRoller(0), events.append, figure_takes(CHARGE_HTH)
+        )
+        short = [
+            event for event in events if event["payload"].get(engine.CHARGE_FELL_SHORT)
+        ]
+        self.assertEqual(len(short), 1)
+        self.assertEqual(short[0]["event_type"], "info")
+        self.assertEqual(
+            short[0]["payload"], {engine.CHARGE_FELL_SHORT: True, "target": 2}
+        )
+        self.assertEqual(short[0]["message"], "Figure's charge fell short of Swordsman")
+        self.assertEqual(state.by_id(1).hth_with, [])
+
+    def test_with_no_entry_condition_where_it_ends_it_finds_no_way_in(self):
+        """A charge at the swordsman's face, as a player may choose it or as
+        a board that changed after the choice may leave it: it comes up
+        beside it, no condition holds, and the strike is refused as an HTH
+        ATTACK's is."""
+        state = charge_board((3, 0), 3)
+        events = []
+        engine.run_turn(
+            state, SeededStubRoller(0), events.append, figure_takes(CHARGE_HTH)
+        )
+        figure = state.by_id(1)
+        self.assertTrue(combat_math.figures_adjacent(figure, state.by_id(2)))
+        refused = [event for event in events if event["payload"].get("hth_refused")]
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(refused[0]["payload"], {"hth_refused": True, "target": 2})
+        self.assertEqual(
+            refused[0]["message"], "Figure finds no way in close to Swordsman"
+        )
+        self.assertEqual(figure.hth_with, [])
+
+    def test_an_enemy_charging_into_close_closes_in_too(self):
+        """An enemy that chose a CHARGE ATTACK into hand-to-hand at the
+        figure, yielded or not, agrees to hand-to-hand with it, as one that
+        chose an HTH ATTACK does."""
+        for letter in (CHARGE_HTH, actions.yield_key(CHARGE_HTH)):
+            with self.subTest(letter=letter):
+                state = duel_state()
+                first, second = state.by_id(1), state.by_id(2)
+                self.assertIsNone(combat_math.hth_entry_reason(state, first, second))
+                second.chosen_letter = letter
+                second.chosen_target = first.combatant_id
+                self.assertEqual(
+                    combat_math.hth_entry_reason(state, first, second),
+                    "they close in too",
+                )
+
+
+def stale_choice_in_close(letter, weapon, target_id=2, **figure_fields):
+    """Fighter 1, in hand-to-hand with Fighter 2, holding ``weapon`` and
+    acting on ``letter`` at ``target_id``, chosen in Initial Movement before
+    the pair closed: the state and the events its action logs."""
+    state = in_hand_to_hand(duel_state())
+    figure = state.by_id(1)
+    figure.weapon = replace(weapon)
+    for field_name, value in figure_fields.items():
+        setattr(figure, field_name, value)
+    figure.chosen_letter, figure.chosen_target = letter, target_id
+    events = []
+    runner_for(state, [], events).execute_action(figure)
+    return state, events
+
+
+class StaleChoiceInHandToHandTest(TestCase):
+    """Spencer's rulings of 2026-12-08 on tarmar-engine #116 for a choice made
+    before an enemy came into hand-to-hand with the figure (not a grapple,
+    which #102 and #122 refuse on their own terms)."""
+
+    def test_a_shot_chosen_before_the_pair_closed_is_refused(self):
+        """Ruling 8: a MISSILE ATTACK or ONE LAST SHOT is refused and the
+        turn is lost, with a bow, a crossbow or a weapon thrown, in one line
+        whose payload names the close-range shot's refusal."""
+        self.assertEqual(actions.SHOT_OPTIONS, {"f", "l"})
+        for letter in sorted(actions.SHOT_OPTIONS):
+            for weapon in (SMALL_BOW, LIGHT_CROSSBOW, THROWN_ROCK):
+                with self.subTest(letter=letter, weapon=weapon.name):
+                    state, events = stale_choice_in_close(letter, weapon)
+                    (refusal,) = events
+                    self.assertEqual(refusal["event_type"], "info")
+                    self.assertEqual(
+                        refusal["message"],
+                        "Fighter 1 is in hand-to-hand and cannot take the shot chosen",
+                    )
+                    self.assertEqual(
+                        refusal["payload"],
+                        {
+                            "letter": letter,
+                            "stale_choice_refused": (
+                                actions.REFUSED_SHOT_IN_HAND_TO_HAND
+                            ),
+                        },
+                    )
+                    self.assertEqual(state.by_id(1).weapon.name, weapon.name)
+                    self.assertEqual(
+                        state.by_id(2).fatigue, duel_state().by_id(2).fatigue
+                    )
+
+    def test_engaged_but_out_of_close_the_shot_is_one_last_shot_as_before(self):
+        state = duel_state()
+        figure = state.by_id(1)
+        figure.weapon = replace(SMALL_BOW)
+        figure.chosen_letter, figure.chosen_target = "f", 2
+        events = []
+        runner_for(state, [[10]], events).execute_action(figure)
+        self.assertFalse(
+            any(
+                (event.get("payload") or {}).get("stale_choice_refused")
+                for event in events
+            )
+        )
+        self.assertIn("takes One Last Shot", events[0]["message"])
+
+    def test_a_shooter_held_in_a_grapple_is_refused_as_held(self):
+        state = in_hand_to_hand(duel_state())
+        figure = state.by_id(1)
+        figure.weapon = replace(SMALL_BOW)
+        figure.grappled_by, state.by_id(2).grappling = 2, 1
+        figure.chosen_letter, figure.chosen_target = "f", 2
+        events = []
+        runner_for(state, [], events).execute_action(figure)
+        (refusal,) = events
+        self.assertEqual(
+            refusal["payload"]["stale_choice_refused"], actions.REFUSED_WHILE_HELD
+        )
+
+    def test_a_whole_turn_an_enemy_striking_in_first_refuses_the_archers_shot(
+        self,
+    ):
+        """The dagger fighter beside the archer's rear, quicker, strikes into
+        hand-to-hand; the archer's ONE LAST SHOT at it, chosen as the turn
+        began, is refused."""
+        state = charge_board((-1, 0), 0, dexterity=14)
+        archer = state.by_id(2)
+        archer.weapon = replace(SMALL_BOW)
+        archer.dexterity = 10
+
+        def choose(board, actor):
+            if actor.combatant_id == 1:
+                return choosing("t", 2)(board, actor)
+            return choosing("l", 1)(board, actor)
+
+        events = []
+        engine.run_turn(state, SeededStubRoller(0), events.append, choose)
+        self.assertIn(1, archer.hth_with)
+        refusals = [
+            event
+            for event in events
+            if (event.get("payload") or {}).get("stale_choice_refused")
+        ]
+        self.assertEqual(len(refusals), 1)
+        self.assertEqual(refusals[0]["actor"], "Swordsman")
+        self.assertEqual(
+            refusals[0]["payload"]["stale_choice_refused"],
+            actions.REFUSED_SHOT_IN_HAND_TO_HAND,
+        )
+
+    def test_a_weapon_readied_changed_or_picked_up_is_still_taken_up(self):
+        """Ruling 9: a READY WEAPON, CHANGE WEAPON or PICK UP WEAPON chosen
+        before the pair closed is not refused. The figure takes the weapon up
+        and, on later turns, may swing it at range zero (j) or drop it, free,
+        to strike (t). A refusal here would be a change of Spencer's ruling,
+        not a fix."""
+        builds = {
+            "e": {"spare_weapons": [replace(BROADSWORD)]},
+            "m": {"spare_weapons": [replace(BROADSWORD)]},
+            "q": {},
+        }
+        for letter, fields in builds.items():
+            with self.subTest(letter=letter):
+                state = in_hand_to_hand(duel_state())
+                figure = state.by_id(1)
+                figure.weapon = replace(DAGGER)
+                for field_name, value in fields.items():
+                    setattr(figure, field_name, value)
+                if letter == "q":
+                    state.ground_weapons.append(
+                        GroundWeapon(*figure.position, replace(BROADSWORD))
+                    )
+                figure.chosen_letter, figure.chosen_target = letter, None
+                events = []
+                runner_for(state, [], events).execute_action(figure)
+                self.assertFalse(
+                    any(
+                        (event.get("payload") or {}).get("stale_choice_refused")
+                        for event in events
+                    )
+                )
+                (taken,) = events_of_type(events, "action")
+                self.assertEqual(taken["payload"]["letter"], letter)
+                self.assertEqual(figure.weapon.name, "Broadsword")
+                self.assertTrue(movement.in_hand_to_hand(state, figure))
+                offered = {
+                    (candidate.letter, candidate.target_id)
+                    for candidate in policy.choose_option(state, figure).candidates
+                }
+                self.assertIn(("j", 2), offered)
+                self.assertIn(("t", 2), offered)
+                figure.chosen_letter, figure.chosen_target = "j", 2
+                swing = []
+                runner_for(state, [[10], [3, 3]], swing).execute_action(figure)
+                (attack,) = events_of_type(swing, "action")
+                self.assertEqual(
+                    attack["payload"][engine.RANGE_ZERO_TO_HIT_KEY],
+                    hexes.RANGE_ZERO_TO_HIT,
+                )
+
+
+class MeleeAttackInCloseAtAnyTargetTest(TestCase):
+    """Spencer's rulings of 2026-12-08 on tarmar-engine #116: any melee
+    attack made by a figure in hand-to-hand is at range zero, −4, with a
+    weapon that is no dagger, and a dagger strike at the HTH +4 with a
+    dagger, whoever it is aimed at."""
+
+    def attack(self, letter, weapon, target_id, close):
+        state = duel_state()
+        if close:
+            in_hand_to_hand(state)
+        state.combatants.append(make_combatant(3, q=0, r=1, facing=5))
+        figure = state.by_id(1)
+        figure.weapon = replace(weapon)
+        figure.chosen_letter, figure.chosen_target = letter, target_id
+        events = []
+        runner_for(state, [[10], [3, 3]], events).execute_action(figure)
+        (attack,) = events_of_type(events, "action")
+        return attack["payload"]
+
+    def test_a_stale_attack_at_a_figure_beside_that_is_no_partner(self):
+        self.assertTrue(
+            combat_math.figures_adjacent(
+                duel_state().by_id(1), make_combatant(3, q=0, r=1, facing=5)
+            )
+        )
+        for letter in ("j", "b"):
+            for target_id in (2, 3):
+                with self.subTest(letter=letter, target=target_id):
+                    close = self.attack(letter, BROADSWORD, target_id, close=True)
+                    apart = self.attack(letter, BROADSWORD, target_id, close=False)
+                    self.assertEqual(
+                        close[engine.RANGE_ZERO_TO_HIT_KEY], hexes.RANGE_ZERO_TO_HIT
+                    )
+                    self.assertEqual(
+                        close["to_hit_bonus"],
+                        apart["to_hit_bonus"] + hexes.RANGE_ZERO_TO_HIT,
+                    )
+                    close = self.attack(letter, DAGGER, target_id, close=True)
+                    apart = self.attack(letter, DAGGER, target_id, close=False)
+                    self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, close)
+                    self.assertEqual(
+                        close["to_hit_bonus"],
+                        apart["to_hit_bonus"] + hexes.HTH_TO_HIT_BONUS,
+                    )
+
+    def strike_at_a_disengager(self, weapon, close):
+        """Figure 1 (DEX 11) chose ATTACK at figure 2 (DEX 14), beside it,
+        which steps away with DISENGAGE; with ``close`` figure 1 is in
+        hand-to-hand with figure 3, beside it, the whole time."""
+        state = duel_state()
+        state.combatants.append(make_combatant(3, q=0, r=1, facing=5))
+        if close:
+            in_hand_to_hand(state, 1, 3)
+        striker, leaver, partner = (state.by_id(figure) for figure in (1, 2, 3))
+        striker.weapon = replace(weapon)
+        striker.dexterity, leaver.dexterity, partner.dexterity = 11, 14, 8
+        leaver.chosen_letter = "n"
+        striker.chosen_letter, striker.chosen_target = "j", 2
+        partner.chosen_letter = "k"
+        events = []
+        runner_for(state, [[10], [3, 3]], events).phase_actions()
+        (strike,) = [
+            event
+            for event in events_of_type(events, "action")
+            if event["actor"] == striker.name
+        ]
+        self.assertEqual(combat_math.figure_distance(striker, leaver), 2)
+        return strike
+
+    def test_a_strike_at_a_disengaging_figure_is_an_ordinary_melee_attack(self):
+        """Ruling 16 on tarmar-engine #116: the figure struck as it steps away
+        is no longer beside the striker, so a striker in hand-to-hand with
+        another figure makes the strike as one out of it: no range zero with
+        a sword, no HTH +4 with a dagger, and the line gives the distance."""
+        for weapon in (BROADSWORD, DAGGER):
+            with self.subTest(weapon=weapon.name):
+                close = self.strike_at_a_disengager(weapon, close=True)
+                apart = self.strike_at_a_disengager(weapon, close=False)
+                self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, close["payload"])
+                self.assertEqual(
+                    close["payload"]["to_hit_bonus"], apart["payload"]["to_hit_bonus"]
+                )
+                self.assertIn(f"with {weapon.name} at 2 hexes (d20", close["message"])
+                self.assertNotIn(combat_math.RANGE_ZERO_WORDS, close["message"])
+
+    def test_a_forecast_counts_no_blow_in_close_at_a_figure_out_of_reach(self):
+        """The same rule where a forecast reads the attacker's own record:
+        in hand-to-hand, its blow at a figure two hexes off is not made at
+        range zero, and at one beside it is."""
+        state = in_hand_to_hand(duel_state())
+        striker = state.by_id(1)
+        beside = make_combatant(3, q=0, r=1, facing=5)
+        away = make_combatant(4, q=2, r=0, facing=3)
+        self.assertTrue(combat_math.attack_numbers(striker, beside).at_range_zero)
+        self.assertFalse(combat_math.attack_numbers(striker, away).at_range_zero)
+        self.assertFalse(
+            combat_math.blow_lands_in_close(striker, away, attacker_in_close=True)
+        )
+
+    def test_the_break_away_forecast_prices_a_swing_made_in_close_alike(self):
+        """The AI's forecast of a swing a figure chose before the pair closed
+        again (``policy._made_in_close``) takes the engine's numbers: −4 with
+        a weapon that is no dagger, +4 with a dagger, nothing bare-handed."""
+        for weapon, shift in (
+            (BROADSWORD, hexes.RANGE_ZERO_TO_HIT),
+            (DAGGER, hexes.HTH_TO_HIT_BONUS),
+            (WeaponState(damage="1d6-3"), 0),
+        ):
+            with self.subTest(weapon=weapon.name):
+                state = duel_state()
+                figure = state.by_id(1)
+                figure.weapon = replace(weapon)
+                apart = policy._attack_forecast(figure, state.by_id(2), ranged=False)[0]
+                made = policy._made_in_close(apart, figure)
+                assert apart.bonus is not None
+                self.assertEqual(made.bonus, apart.bonus + shift)
+                self.assertEqual(made.target_number, apart.target_number)
+
+
+class SheatheWeaponTest(TestCase):
+    """SHEATHE WEAPON, Spencer's ruling of 2026-12-08 on tarmar-engine #116:
+    w on the Engaged Figures table ("Shift/still"), x on the Hand-to-Hand
+    Combat table, "Sling weapon in hand; hands free (takes turn)"."""
+
+    def test_the_pages_list_w_and_x(self):
+        for row in (
+            "| w      | SHEATHE WEAPON | Shift/still | Sling weapon in hand; "
+            "hands free (takes turn) |",
+            "| x      | SHEATHE WEAPON | Sling weapon in hand; hands free "
+            "(takes turn) |",
+        ):
+            self.assertIn(row, OPTIONS_PAGE)
+        self.assertEqual(actions.ENGAGED_OPTIONS["w"], "SHEATHE WEAPON")
+        self.assertEqual(actions.HTH_OPTIONS["x"], "SHEATHE WEAPON")
+        self.assertEqual(list(actions.ENGAGED_OPTIONS)[-1], "w")
+        self.assertEqual(list(actions.HTH_OPTIONS)[-1], "x")
+        self.assertLessEqual(actions.SHEATHE_OPTIONS, actions.IMPLEMENTED)
+
+    def test_offered_engaged_and_in_close_with_a_weapon_in_hand_only(self):
+        state = duel_state()
+        self.assertEqual(letters(state, 1)[-1], "w")
+        self.assertNotIn("x", letters(state, 1))
+        in_hand_to_hand(state)
+        self.assertEqual(letters(state, 1)[-1], "x")
+        self.assertNotIn("w", letters(state, 1))
+        state.by_id(1).weapon = WeaponState(damage="1d6-3")
+        self.assertNotIn("x", letters(state, 1))
+        apart = duel_state()
+        apart.by_id(2).position = (5, 0)
+        self.assertFalse(actions.SHEATHE_OPTIONS & set(letters(apart, 1)))
+
+    def test_a_held_or_holding_figure_is_not_offered_it(self):
+        state = in_hand_to_hand(duel_state())
+        state.by_id(1).grappled_by, state.by_id(2).grappling = 2, 1
+        for figure_id in (1, 2):
+            with self.subTest(figure=figure_id):
+                self.assertFalse(
+                    actions.SHEATHE_OPTIONS & set(letters(state, figure_id))
+                )
+
+    def test_the_ai_never_chooses_it_and_says_why(self):
+        for close in (False, True):
+            with self.subTest(close=close):
+                state = duel_state()
+                if close:
+                    in_hand_to_hand(state)
+                decision = policy.choose_option(state, state.by_id(1))
+                (sheathe,) = [
+                    candidate
+                    for candidate in decision.candidates
+                    if candidate.letter in actions.SHEATHE_OPTIONS
+                ]
+                self.assertEqual(sheathe.score, policy.PLAYER_ONLY_SCORE)
+                self.assertIn(policy.AI_DOES_NOT_SHEATHE_NOTE, sheathe.rationale)
+                self.assertNotIn(decision.chosen.letter, actions.SHEATHE_OPTIONS)
+
+    def test_w_is_a_shift(self):
+        state = duel_state()
+        self.assertEqual(movement.placement(state, state.by_id(1), "w"), "shift")
+        in_hand_to_hand(state)
+        self.assertEqual(movement.placement(state, state.by_id(1), "x"), "")
+
+    def sheathe(self, letter, *, close):
+        state = duel_state()
+        if close:
+            in_hand_to_hand(state)
+        figure = state.by_id(1)
+        sword = figure.weapon
+        skill = figure.weapon_skill_level
+        figure.chosen_letter = letter
+        events = []
+        runner_for(state, [], events).execute_action(figure)
+        return state, figure, sword, skill, events
+
+    def test_the_weapon_is_slung_and_the_hands_free(self):
+        """w engaged, x in close, and a w chosen engaged when an enemy has
+        since come into hand-to-hand with the figure: each slings it."""
+        for letter, close in (("w", False), ("x", True), ("w", True)):
+            with self.subTest(letter=letter, close=close):
+                state, figure, sword, skill, events = self.sheathe(letter, close=close)
+                (line,) = events_of_type(events, "action")
+                self.assertEqual(
+                    line["payload"],
+                    {"letter": letter, "weapon": sword.name, engine.SHEATHED: True},
+                )
+                self.assertEqual(
+                    line["message"], f"Fighter 1 sheathes the {sword.name}"
+                )
+                self.assertEqual(figure.weapon.item_id, "")
+                self.assertEqual(figure.spare_weapons[-1], sword)
+                self.assertEqual(figure.weapon_skills[sword.item_id], skill)
+                self.assertEqual(state.ground_weapons, [])
+                self.assertIs(
+                    policy._rearm_choices(state, figure)["m"], figure.spare_weapons[-1]
+                )
+
+    def test_a_held_figure_choice_is_refused(self):
+        state = in_hand_to_hand(duel_state())
+        figure = state.by_id(1)
+        figure.grappled_by, state.by_id(2).grappling = 2, 1
+        sword = figure.weapon
+        figure.chosen_letter = "w"
+        events = []
+        runner_for(state, [], events).execute_action(figure)
+        self.assertEqual(
+            events[0]["payload"]["stale_choice_refused"], actions.REFUSED_WHILE_HELD
+        )
+        self.assertIs(figure.weapon, sword)
+
+
+class StaleDisengageAndTheRecordsTest(TestCase):
+    """Spencer's ruling 17 of 2026-12-09 on tarmar-engine #116: a DISENGAGE
+    (n) chosen while engaged, before an enemy came into hand-to-hand with
+    the figure, is made as the HTH DISENGAGE (v), 4d6 ≤ DEX; and both
+    figures' hand-to-hand records agree with where they stand, whatever
+    moved them."""
+
+    def stale_disengage(self, faces):
+        """Figure 2 (DEX 14) chose n engaged; figure 1 (DEX 11) has since
+        come into hand-to-hand with it and chose ATTACK at it."""
+        state = in_hand_to_hand(duel_state())
+        striker, leaver = state.by_id(1), state.by_id(2)
+        striker.dexterity, leaver.dexterity = 11, 14
+        leaver.chosen_letter = "n"
+        striker.chosen_letter, striker.chosen_target = "j", 2
+        events = []
+        runner_for(state, faces, events).phase_actions()
+        return state, striker, leaver, events
+
+    def test_on_a_success_it_breaks_away_and_both_records_part(self):
+        start = (1, 0)
+        state, striker, leaver, events = self.stale_disengage([[3, 3, 3, 3]])
+        said = events_of_type(events, "info")[0]
+        self.assertEqual(
+            said["payload"], {"letter": "n", engine.STALE_CHOICE_BECAME: "v"}
+        )
+        self.assertEqual(
+            said["message"],
+            "Fighter 2 is in hand-to-hand and must break away to step clear",
+        )
+        (roll,) = [
+            event
+            for event in events_of_type(events, "roll")
+            if event["actor"] == leaver.name
+        ]
+        self.assertEqual(roll["payload"]["specification"], "4d6")
+        (moved,) = events_of_type(events, "movement")
+        self.assertEqual(moved["payload"][engine.HTH_ENDED], [1])
+        self.assertNotEqual(leaver.position, start)
+        self.assertEqual((leaver.hth_with, striker.hth_with), ([], []))
+        # v gives the slower figure no strike as it goes, as n would.
+        self.assertEqual(leaver.disengaged_from, [])
+        self.assertFalse(
+            [
+                event
+                for event in events
+                if (event.get("payload") or {}).get("disengage_strike")
+            ]
+        )
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
+        # Its ATTACK finds the leaver gone, and a j is no charge: it does not
+        # "fall short".
+        (missed,) = [
+            event
+            for event in events_of_type(events, "info")
+            if event["actor"] == striker.name
+        ]
+        self.assertEqual(
+            missed["message"], "Fighter 1 could not reach Fighter 2 to attack"
+        )
+        self.assertEqual(
+            missed["payload"], {engine.ATTACK_OUT_OF_REACH: True, "target": 2}
+        )
+        self.assertEqual(events_of_type(events, "action"), [])
+
+    def test_on_a_failure_it_stays_in_close_and_both_records_keep_it(self):
+        state, striker, leaver, events = self.stale_disengage(
+            [[6, 6, 6, 6], [10], [3, 3]]
+        )
+        self.assertIn(
+            "fails to disengage and remains in hand-to-hand",
+            [event["message"] for event in events_of_type(events, "info")][1],
+        )
+        self.assertEqual(leaver.position, (1, 0))
+        self.assertEqual((leaver.hth_with, striker.hth_with), ([1], [2]))
+        self.assertEqual(events_of_type(events, "movement"), [])
+        (swing,) = events_of_type(events, "action")
+        self.assertIn(engine.RANGE_ZERO_TO_HIT_KEY, swing["payload"])
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def test_a_push_that_leaves_a_partner_behind_parts_both_records(self):
+        def no_advance(_state, _pusher, _victim, destinations, _may_advance):
+            """Straight back, two hexes from the pusher, which stays."""
+            self.assertIn((2, 0), destinations)
+            return policy.RetreatChoice(destination=(2, 0), advance=False)
+
+        state = in_hand_to_hand(duel_state())
+        pusher, victim = state.by_id(1), state.by_id(2)
+        events = []
+        runner_for(state, [], events, choose_retreat=no_advance).push_back(
+            pusher, victim
+        )
+        parted = events_of_type(events, "status")[-1]
+        self.assertEqual(parted["payload"], {engine.HTH_ENDED: [1]})
+        self.assertEqual(
+            parted["message"], "Fighter 2 is no longer in hand-to-hand with Fighter 1"
+        )
+        self.assertEqual((pusher.hth_with, victim.hth_with), ([], []))
+
+    def test_a_push_the_pusher_follows_keeps_the_pair_in_close(self):
+        state = in_hand_to_hand(duel_state())
+        pusher, victim = state.by_id(1), state.by_id(2)
+        events = []
+        runner_for(state, [], events).push_back(pusher, victim)
+        self.assertEqual(events_of_type(events, "status"), [])
+        self.assertEqual((pusher.hth_with, victim.hth_with), ([2], [1]))
+
+    def assert_parted_after_the_move(self, state, events, mover, partner):
+        """Both records parted, and the one status line saying so comes
+        after the move's own line."""
+        self.assertEqual((mover.hth_with, partner.hth_with), ([], []))
+        kinds = [
+            (event["event_type"], event["message"])
+            for event in events
+            if event["event_type"] in ("movement", "status")
+            and "fatigue" not in event["message"]
+        ]
+        self.assertEqual(len(kinds), 2, kinds)
+        self.assertEqual(kinds[0][0], "movement")
+        self.assertEqual(
+            kinds[1],
+            (
+                "status",
+                f"{mover.name} is no longer in hand-to-hand with {partner.name}",
+            ),
+        )
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def leaving(self, **mover_fields):
+        """Fighter 2, in hand-to-hand with Fighter 1, turned away from it, so
+        a move that ends facing a target turns it (and a turn made before
+        the move's line would part the pair first)."""
+        state = in_hand_to_hand(duel_state())
+        partner, mover = state.by_id(1), state.by_id(2)
+        partner.facing = 3
+        mover.facing = 0
+        for field_name, value in mover_fields.items():
+            setattr(mover, field_name, value)
+        return state, mover, partner
+
+    def test_a_shift_parts_the_pair(self):
+        state, mover, partner = self.leaving(
+            chosen_letter="k", chosen_destination=(2, 0), chosen_target=1
+        )
+        events = []
+        runner_for(state, [], events).shift_to(mover)
+        self.assertEqual(mover.facing, 3)
+        self.assert_parted_after_the_move(state, events, mover, partner)
+
+    def test_a_placed_move_parts_the_pair(self):
+        state, mover, partner = self.leaving(
+            chosen_letter="a", chosen_destination=(4, 0), chosen_target=1
+        )
+        events = []
+        runner_for(state, [], events).move_to_destination(mover)
+        self.assertEqual(mover.position, (4, 0))
+        self.assertEqual(mover.facing, 3)
+        self.assert_parted_after_the_move(state, events, mover, partner)
+
+    def test_a_move_toward_a_target_parts_the_pair(self):
+        state, mover, partner = self.leaving(chosen_letter="a", chosen_target=3)
+        state.combatants.append(make_combatant(3, q=5, r=-2, facing=3))
+        events = []
+        runner_for(state, [], events).move_towards_target(mover)
+        self.assertNotEqual(mover.position, (1, 0))
+        self.assert_parted_after_the_move(state, events, mover, partner)
+
+    def test_a_walk_slow_step_parts_the_pair(self):
+        state, mover, partner = self.leaving(chosen_letter="f")
+        events = []
+        runner_for(state, [], events).kite_step(mover)
+        self.assertEqual(mover.facing, 3)
+        self.assert_parted_after_the_move(state, events, mover, partner)
+
+    def test_a_plain_disengage_parts_the_pair(self):
+        """A beast is never held in hand-to-hand (``movement.in_hand_to_hand``),
+        so its n is the plain step even with a record naming a partner."""
+        state, mover, partner = self.leaving(chosen_letter="n", is_beast=True)
+        events = []
+        runner_for(state, [], events).disengage_step(mover)
+        self.assertEqual(mover.position, (2, 0))
+        self.assert_parted_after_the_move(state, events, mover, partner)
+
+    def long_body_beside_its_partner(self):
+        """Fighter 1, three hexes long and facing east, has Fighter 2 beside
+        its tail; facing west swings the tail away from it."""
+        state = BattleState(
+            arena_radius=8,
+            combatants=[
+                make_combatant(1, q=0, r=0, facing=0, size_hexes=3, hth_with=[2]),
+                make_combatant(2, q=0, r=-2, facing=0, hth_with=[1]),
+            ],
+        )
+        return state, state.by_id(1), state.by_id(2)
+
+    def test_turning_a_long_body_away_parts_the_pair(self):
+        state, body, partner = self.long_body_beside_its_partner()
+        events = []
+        runner_for(state, [], events).face_towards(body, (-5, 0))
+        self.assertEqual(body.facing, 3)
+        (parted,) = events
+        self.assertEqual(
+            (parted["event_type"], parted["message"], parted["payload"]),
+            (
+                "status",
+                "Fighter 1 is no longer in hand-to-hand with Fighter 2",
+                {engine.HTH_ENDED: [2]},
+            ),
+        )
+        self.assertEqual((body.hth_with, partner.hth_with), ([], []))
+
+    def test_a_move_that_only_turns_a_long_body_parts_the_pair(self):
+        """Its target already beside it, the MOVE takes no step and writes
+        no movement line, but turning to face the target still parts it."""
+        state, body, partner = self.long_body_beside_its_partner()
+        state.combatants.append(make_combatant(3, q=-1, r=1, facing=0))
+        body.chosen_letter, body.chosen_target = "a", 3
+        events = []
+        runner_for(state, [], events).move_towards_target(body)
+        self.assertEqual(body.position, (0, 0))
+        self.assertEqual(
+            [(event["event_type"], event["message"]) for event in events],
+            [("status", "Fighter 1 is no longer in hand-to-hand with Fighter 2")],
+        )
+        self.assertEqual((body.hth_with, partner.hth_with), ([], []))
+
+    def test_a_felled_partner_is_neither_parted_nor_reported(self):
+        """It is out of the fight; the next turn's start prunes it."""
+        state, mover, partner = self.leaving(
+            chosen_letter="k", chosen_destination=(2, 0), chosen_target=1
+        )
+        partner.alive = False
+        events = []
+        runner_for(state, [], events).shift_to(mover)
+        self.assertEqual(events_of_type(events, "status"), [])
+        self.assertEqual((mover.hth_with, partner.hth_with), ([1], [2]))
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def test_the_break_away_forecast_parts_only_the_pair(self):
+        """The AI's forecast board after Fighter 1 breaks away from Fighter
+        2 parts that pair on both records and keeps Fighter 2's hand-to-hand
+        with Fighter 3, as the engine's break-away would; the board it was
+        copied from is untouched."""
+        state = in_hand_to_hand(duel_state())
+        state.combatants.append(make_combatant(3, q=2, r=0, facing=3))
+        in_hand_to_hand(state, 2, 3)
+        board = policy._board_once_parted(state, state.by_id(1), [state.by_id(2)])
+        self.assertEqual(
+            [board.by_id(figure).hth_with for figure in (1, 2, 3)], [[], [3], [2]]
+        )
+        self.assertEqual(board.hand_to_hand_record_faults(), [])
+        self.assertEqual(
+            [state.by_id(figure).hth_with for figure in (1, 2, 3)],
+            [[2], [1, 3], [2]],
+        )
+
+    def test_the_retreat_helper_parts_the_records_too(self):
+        """``MeleeStyleForcedRetreat.force_retreat`` pushes Fighter 2 back a
+        hex; with no advance the pair stand two hexes apart and both records
+        part, and with the advance they stay together and keep it."""
+        for advance, records in ((False, ([], [])), (True, ([2], [1]))):
+            with self.subTest(advance=advance):
+                state = in_hand_to_hand(duel_state())
+                first, second = state.by_id(1), state.by_id(2)
+                rules = retreat.MeleeStyleForcedRetreat()
+                rules.record_hit(first, second, damage=3, ranged=False)
+                rules.force_retreat(state, first, second, advance=advance)
+                self.assertEqual(second.position, (2, 0))
+                self.assertEqual((first.hth_with, second.hth_with), records)
+                self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def test_the_faults_name_each_disagreement(self):
+        state = in_hand_to_hand(duel_state())
+        state.by_id(2).position = (3, 0)
+        state.by_id(1).hth_with.append(3)
+        state.combatants.append(make_combatant(3, q=-3, r=0, facing=0))
+        faults = state.hand_to_hand_record_faults()
+        self.assertIn(
+            "Fighter 1 and Fighter 2 are recorded in hand-to-hand and are not "
+            "beside each other",
+            faults,
+        )
+        self.assertTrue(any("is not named back" in fault for fault in faults))
+
+    def test_a_record_that_disagrees_stops_the_turn_where_it_happened(self):
+        """The turn checks the records after each movement phase, each action
+        and the Forced Retreat. Each of those steps, standing in for a move
+        that forgot to part a pair, leaves Fighter 2 naming Fighter 1 and not
+        named back; :meth:`.TurnRunner.run` raises naming that step."""
+        steps = {
+            "phase_initial_movement": "after Initial Movement",
+            "phase_final_movement": "after Final Movement",
+            "execute_action": "after Fighter 1's action",
+            "phase_forced_retreat": "after Forced Retreat",
+        }
+
+        def unparts(state):
+            def step(*_args):
+                state.by_id(1).hth_with.clear()
+
+            return step
+
+        for breaking, where in steps.items():
+            with self.subTest(step=breaking):
+                state = in_hand_to_hand(duel_state())
+                runner = runner_for(state)
+                runner.phase_initiative = lambda: []
+                runner.phase_renew_spells = lambda: None
+                for name in steps:
+                    setattr(
+                        runner,
+                        name,
+                        unparts(state) if name == breaking else lambda *_args: None,
+                    )
+                with self.assertRaises(engine.HandToHandRecordError) as raised:
+                    runner.run(lambda _state, _actor: None)
+                self.assertTrue(str(raised.exception).startswith(where))
+                self.assertIn("is not named back", str(raised.exception))

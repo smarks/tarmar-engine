@@ -12,7 +12,7 @@ from typing import Any
 from unittest import TestCase
 
 import tarmar_engine
-from tarmar_engine import actions, combat_math, engine, policy, weapons
+from tarmar_engine import actions, combat_math, engine, hexes, policy, weapons
 from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.state import BattleState, GroundWeapon, RunawayState, WeaponState
 
@@ -21,6 +21,7 @@ from .test_craft import KNOTWORK_LEVEL, craft_rules
 from .test_engine import (
     PurposeRoller,
     ScriptedRoller,
+    SeededStubRoller,
     duel_state,
     events_of_type,
     rolls_of,
@@ -187,15 +188,23 @@ class DisengagePenaltyTest(TestCase):
         # 2d6 [3, 3] and Slow's STR 12 +1 to damage (tarmar-rules#4).
         self.assertEqual(quick.fatigue, quick.max_fatigue - 7)
 
-    def test_an_enemy_the_disengager_never_stood_beside_still_falls_short(self):
-        state = duel_state()
-        runner = runner_for(state)
-        state.by_id(2).position = (3, 0)
-        state.by_id(2).chosen_target = 1
-        events = []
-        runner = runner_for(state, events=events)
-        runner.melee_attack(state.by_id(2))
-        self.assertIn("fell short", events_of_type(events, "info")[0]["message"])
+    def test_an_enemy_the_disengager_never_stood_beside_gets_no_strike(self):
+        """Its ATTACK cannot reach, and says so; a CHARGE ATTACK's falls
+        short (tarmar-engine #116: a j is no charge)."""
+        for letter, said in (
+            ("j", "Fighter 2 could not reach Fighter 1 to attack"),
+            ("b", "Fighter 2's charge fell short of Fighter 1"),
+        ):
+            with self.subTest(letter=letter):
+                state = duel_state()
+                state.by_id(2).position = (3, 0)
+                state.by_id(2).chosen_letter = letter
+                state.by_id(2).chosen_target = 1
+                events = []
+                runner_for(state, events=events).melee_attack(state.by_id(2))
+                (line,) = events_of_type(events, "info")
+                self.assertEqual(line["message"], said)
+                self.assertEqual(events_of_type(events, "roll"), [])
 
 
 class RunBarsTest(TestCase):
@@ -987,6 +996,7 @@ class HeldFigureReadiesNoWeaponTest(TestCase):
         changer.movement_modifier = -1
         changer.dexterity, grappler.dexterity = 10, 15
         sword = changer.weapon
+        grappler_sword = grappler.weapon
         choices = {1: ("m", None), 2: ("o", 1)}
 
         def choose(_state, actor):
@@ -1013,9 +1023,20 @@ class HeldFigureReadiesNoWeaponTest(TestCase):
                 ("Fighter 1", "info", f"Fighter 1 {self.REFUSAL}"),
             ],
         )
+        self.assertTrue(
+            any(
+                (event.get("payload") or {}).get(engine.DROPPED_TO_CLOSE)
+                for event in events
+            )
+        )
         self.assertEqual(changer.weapon, sword)
         self.assertEqual(changer.spare_weapons, [DAGGER])
-        self.assertEqual(state.ground_weapons, [])
+        # The one weapon on the ground is the grappler's, dropped to grapple
+        # (tarmar-engine #116); the changer's stays in its hand.
+        self.assertEqual(
+            [(lying.position, lying.weapon.name) for lying in state.ground_weapons],
+            [(grappler.position, grappler_sword.name)],
+        )
 
 
 #: The ``stale_choice_refused`` payload of a stale choice refused on each side.
@@ -1315,6 +1336,13 @@ class StaleChoiceInAGrappleTest(TestCase):
                 and event["actor"]
             ],
             [
+                # Hand-to-hand needs free hands: the grappler's sword drops
+                # first (tarmar-engine #116).
+                (
+                    "Fighter 2",
+                    "status",
+                    "Fighter 2 drops the Broadsword to fight in close",
+                ),
                 ("Fighter 2", "action", "Fighter 2 grapples and holds Fighter 1"),
                 (
                     "Fighter 1",
@@ -1595,3 +1623,209 @@ class GrapplerCastsTest(TestCase):
         self.assertNotIn("r", letters(state, 1))
         holder.spell_mastery = {"shield": 3}
         self.assertIn("r", letters(state, 1))
+
+
+def swings_of(events: list[dict], name: str) -> list[dict]:
+    """The attack lines of the figure named, in order."""
+    return [
+        event
+        for event in events_of_type(events, "action")
+        if event["actor"] == name and "weapon" in event["payload"]
+    ]
+
+
+class RangeZeroSwingTest(TestCase):
+    """tarmar-engine #116, Spencer's rulings of 2026-12-08: a weapon kept in
+    hand-to-hand, any but a dagger, swings at the figure's partner at range
+    zero, −4 to hit overall, the HTH +4 not added; an attack chosen before an
+    enemy's strike put the pair in close is made so, not lost."""
+
+    @staticmethod
+    def swing(*, in_close: bool, weapon: WeaponState | None = None) -> list[dict]:
+        """Figure 1's ATTACK (j) at figure 2 in the duel, the pair in
+        hand-to-hand or not; the events it logs."""
+        state = duel_state()
+        first = state.by_id(1)
+        if weapon is not None:
+            first.weapon = weapon
+        if in_close:
+            first.hth_with, state.by_id(2).hth_with = [2], [1]
+        first.chosen_letter, first.chosen_target = "j", 2
+        events: list[dict] = []
+        runner_for(state, [[10], [3, 3]], events).execute_action(first)
+        return events
+
+    def test_a_swing_at_a_partner_is_four_less_to_hit_and_says_so(self):
+        (apart,) = swings_of(self.swing(in_close=False), "Fighter 1")
+        (close,) = swings_of(self.swing(in_close=True), "Fighter 1")
+        self.assertEqual(hexes.RANGE_ZERO_TO_HIT, -4)
+        self.assertEqual(
+            close["payload"]["to_hit_bonus"],
+            apart["payload"]["to_hit_bonus"] + hexes.RANGE_ZERO_TO_HIT,
+        )
+        self.assertEqual(
+            close["payload"][engine.RANGE_ZERO_TO_HIT_KEY], hexes.RANGE_ZERO_TO_HIT
+        )
+        self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, apart["payload"])
+        self.assertIn(
+            "with Broadsword at range zero (-4 to hit) (d20", close["message"]
+        )
+        self.assertIn("with Broadsword at 1 hex (d20", apart["message"])
+        # Nothing else about the swing changes: the weapon, the Target Number.
+        for key in ("weapon", "target_number", "distance"):
+            self.assertEqual(close["payload"][key], apart["payload"][key], key)
+
+    def test_a_dagger_swung_in_close_is_a_dagger_strike_at_the_hth_bonus(self):
+        """Ruling 5 on tarmar-engine #116: the HTH +4 is for bare hands and a
+        dagger, so a melee attack made with a dagger in close takes it."""
+        (close,) = swings_of(self.swing(in_close=True, weapon=DAGGER), "Fighter 1")
+        (apart,) = swings_of(self.swing(in_close=False, weapon=DAGGER), "Fighter 1")
+        self.assertEqual(
+            close["payload"]["to_hit_bonus"],
+            apart["payload"]["to_hit_bonus"] + hexes.HTH_TO_HIT_BONUS,
+        )
+        self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, close["payload"])
+
+    def test_a_beast_is_not_in_hand_to_hand_and_swings_as_ever(self):
+        state = duel_state()
+        first = state.by_id(1)
+        first.is_beast = True
+        first.hth_with = [2]
+        self.assertFalse(combat_math.in_close(first))
+        self.assertFalse(combat_math.swings_at_range_zero(first, close=True))
+
+    def test_a_held_figure_has_no_swing_on_its_menu(self):
+        """Ruling 6: a held figure's menu is the hold's (#122)."""
+        state = duel_state()
+        first, second = state.by_id(1), state.by_id(2)
+        first.grappled_by, second.grappling = 2, 1
+        first.hth_with, second.hth_with = [2], [1]
+        self.assertNotIn("j", letters(state, 1))
+        self.assertNotIn("j", letters(state, 2))
+
+    def test_an_attack_chosen_before_the_enemy_closes_swings_at_range_zero(self):
+        """Figure 1, slower than figure 2, attacks it; figure 2 strikes it in
+        close (an entry condition holds: "they are slower"), its own sword
+        dropped first. Whoever has the higher DEX acts first. Figure 2 first:
+        the pair are in hand-to-hand when figure 1 acts, and its ATTACK is
+        made at range zero. Figure 1 first: it is made at 1 hex."""
+        for figure_one_dexterity, at_range_zero in ((10, True), (14, False)):
+            with self.subTest(figure_one_dexterity=figure_one_dexterity):
+                state = duel_state()
+                first, second = state.by_id(1), state.by_id(2)
+                first.movement_modifier, first.dexterity = -1, figure_one_dexterity
+                second.dexterity = 12
+                events: list[dict] = []
+                engine.run_turn(
+                    state,
+                    SeededStubRoller(1),
+                    events.append,
+                    choosing_by_figure({1: ("j", 2), 2: ("t", 1)}),
+                )
+                (swing,) = [
+                    event
+                    for event in swings_of(events, first.name)
+                    if event["payload"]["weapon"] == "Broadsword"
+                ]
+                self.assertEqual(
+                    engine.RANGE_ZERO_TO_HIT_KEY in swing["payload"], at_range_zero
+                )
+                self.assertEqual(first.hth_with, [2])
+                self.assertFalse(weapons.holds_weapon_unusable_in_close(second))
+
+
+class FreeHandsToCloseTest(TestCase):
+    """tarmar-engine #116, Spencer's rulings of 2026-12-08: hand-to-hand needs
+    free hands or a dagger in hand. A figure holding another weapon is
+    offered o, t and the CHARGE ATTACK into hand-to-hand, and drops the
+    weapon, free, to its hex as it closes; the line's payload says so."""
+
+    @staticmethod
+    def closing(letter: str, faces: list[list[int]], **figure_one) -> tuple:
+        """Figure 1 takes ``letter`` at figure 2, which is slower, so an entry
+        condition holds; the state, figure 1 and the events."""
+        state = duel_state()
+        first = state.by_id(1)
+        state.by_id(2).movement_modifier = -1
+        for field, value in figure_one.items():
+            setattr(first, field, value)
+        first.chosen_letter, first.chosen_target = letter, 2
+        events: list[dict] = []
+        runner_for(state, faces, events).execute_action(first)
+        return state, first, events
+
+    def dropped(self, events: list[dict]) -> list[dict]:
+        return [
+            event
+            for event in events
+            if (event.get("payload") or {}).get(engine.DROPPED_TO_CLOSE)
+        ]
+
+    def test_an_hth_attack_drops_the_sword_and_strikes_bare_handed(self):
+        state, first, events = self.closing("t", [[10], [3]])
+        (drop,) = self.dropped(events)
+        self.assertEqual(
+            (drop["event_type"], drop["message"], drop["payload"]),
+            (
+                "status",
+                "Fighter 1 drops the Broadsword to fight in close",
+                {
+                    engine.DROPPED_TO_CLOSE: True,
+                    "weapon": "Broadsword",
+                    "lands_at": [0, 0],
+                },
+            ),
+        )
+        self.assertEqual(first.weapon.item_id, "")
+        self.assertEqual(
+            [(lying.position, lying.weapon.name) for lying in state.ground_weapons],
+            [((0, 0), "Broadsword")],
+        )
+        (strike,) = swings_of(events, first.name)
+        self.assertNotEqual(strike["payload"]["weapon"], "Broadsword")
+        self.assertLess(events.index(drop), events.index(strike))
+
+    def test_a_grapple_attempt_drops_the_sword_first(self):
+        _state, first, events = self.closing("o", [[2]])
+        self.assertEqual(len(self.dropped(events)), 1)
+        self.assertEqual(first.weapon.item_id, "")
+
+    def test_a_dagger_or_bare_hands_drop_nothing(self):
+        for weapon in (DAGGER, WeaponState()):
+            with self.subTest(weapon=weapon.name):
+                _state, first, events = self.closing("t", [[10], [3]], weapon=weapon)
+                self.assertEqual(self.dropped(events), [])
+                self.assertEqual(first.weapon, weapon)
+
+    def test_a_strike_with_no_way_in_keeps_the_sword(self):
+        state, first, events = self.closing("t", [], movement_modifier=-1)
+        self.assertEqual(self.dropped(events), [])
+        self.assertEqual(first.weapon.name, "Broadsword")
+        self.assertEqual(state.ground_weapons, [])
+
+    def test_the_menu_offers_a_sword_holder_the_strike_and_says_it_drops(self):
+        state = duel_state()
+        first = state.by_id(1)
+        state.by_id(2).movement_modifier, first.movement_modifier = -1, 0
+        decision = policy.choose_option(state, first)
+        (strike,) = [c for c in decision.candidates if c.letter == "t"]
+        self.assertIn("bare hands, the Broadsword dropped first", strike.rationale)
+        self.assertIn("o", [c.letter for c in decision.candidates])
+
+    def test_in_close_a_sword_holder_chooses_between_swing_and_strike(self):
+        state = duel_state()
+        first, second = state.by_id(1), state.by_id(2)
+        first.hth_with, second.hth_with = [2], [1]
+        decision = policy.choose_option(state, first)
+        offered = {c.letter: c for c in decision.candidates}
+        # x, SHEATHE WEAPON, last: Spencer's ruling 14 on tarmar-engine #116.
+        self.assertEqual(list(offered), ["t", "v", "j", "x"])
+        self.assertIn("at range zero (-4 to hit)", offered["j"].rationale)
+        self.assertIn("the Broadsword dropped first", offered["t"].rationale)
+        swing = offered["j"].forecast
+        apart = policy._attack_forecast(
+            replace(first, hth_with=[]), second, ranged=False
+        )[0]
+        assert swing is not None and swing.bonus is not None
+        assert apart.bonus is not None
+        self.assertEqual(swing.bonus, apart.bonus + hexes.RANGE_ZERO_TO_HIT)

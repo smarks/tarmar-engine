@@ -1,7 +1,9 @@
 """A craft broken from outside (tarmar-engine #77): the roll a crafting
-caster makes when damage lands on them, and the three things that end a
-craft with no roll: unconsciousness, a grapple that takes hold, and an enemy
-in hand-to-hand with a caster who has a weapon in hand.
+caster makes when damage lands on them, and the two things that end a
+craft with no roll: unconsciousness and a grapple that takes hold. An enemy
+in hand-to-hand with a caster who has a weapon in hand ended it too until
+Spencer's ruling of 2026-12-08 (tarmar-engine #116): the caster now drops
+the weapon (free) at its craft action and crafts on.
 
 Every number and name here is invented, as in ``test_craft``, whose crafter
 and steady craft these tests use: a tier-2 Scorch pushed by 2, a point
@@ -770,9 +772,13 @@ class GrappleTest(TestCase):
 
 
 class HandToHandTest(TestCase):
-    def test_with_a_weapon_in_hand_the_next_craft_action_loses_the_working(self):
+    def test_with_a_weapon_in_hand_the_next_craft_action_drops_it(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): the craft
+        action drops the weapon (free) into the hex, and the working goes
+        on."""
         state = beside()
         caster = state.by_id(1)
+        sword = caster.weapon
         events = grapple(state, [SLIPS])
         # The attempt that slipped still closed to hand-to-hand, and ended
         # nothing by itself.
@@ -781,8 +787,17 @@ class HandToHandTest(TestCase):
         self.assertIsNotNone(caster.crafting)
         events = craft(state, BROKEN_PROFILE)
         self.assertEqual(roll_purposes(events), [])
-        self.assertEqual([lost["ending"] for lost in losses(events)], ["blocked"])
-        self.assertIsNone(caster.crafting)
+        self.assertEqual(losses(events), [])
+        (dropped,) = [
+            event
+            for event in events_of_type(events, "status")
+            if event["payload"].get(engine.DROPPED_TO_CRAFT)
+        ]
+        self.assertEqual(dropped["payload"]["weapon"], sword.name)
+        self.assertEqual(caster.weapon.item_id, "")
+        (action,) = craft_actions(events)
+        self.assertEqual(action["craft"], engine.CRAFT_CONTINUED)
+        self.assertEqual(standing_craft(caster).turns_done, 3)
 
     def test_with_empty_hands_the_craft_goes_on(self):
         state = beside(weapon=WeaponState())
@@ -951,37 +966,40 @@ class WholeTurnTest(TestCase):
         self.assertEqual(craft_actions(events), [])
         self.assertNotIn("concentration", roll_purposes(events))
 
-    def test_a_faster_enemy_closing_to_hand_to_hand_blocks_the_turns_craft_action(
+    def test_a_faster_enemy_closing_to_hand_to_hand_leaves_the_turns_craft_action(
         self,
     ):
-        for hands, ending in ((None, ["blocked"]), (WeaponState(), [])):
+        """The caster's craft action comes after the enemy has closed: with a
+        weapon in hand it drops it and crafts on (tarmar-engine #116)."""
+        for hands in (None, WeaponState()):
             with self.subTest(empty_hands=hands is not None):
                 state = beside() if hands is None else beside(weapon=hands)
                 caster = state.by_id(1)
                 events, _turn_runner = self.turn(
                     state, GRAPPLE, [SLIPS], enemy_dexterity=14
                 )
-                self.assertEqual([lost["ending"] for lost in losses(events)], ending)
+                self.assertEqual(losses(events), [])
                 self.assertNotIn("concentration", roll_purposes(events))
-                self.assertEqual(caster.crafting is None, hands is None)
-                self.assertEqual(len(craft_actions(events)), 0 if hands is None else 1)
+                self.assertIsNotNone(caster.crafting)
+                self.assertEqual(len(craft_actions(events)), 1)
+                dropped = [
+                    event
+                    for event in events_of_type(events, "status")
+                    if event["actor"] == caster.name
+                    and event["payload"].get(engine.DROPPED_TO_CRAFT)
+                ]
+                self.assertEqual(len(dropped), 1 if hands is None else 0)
 
-    def test_a_slower_enemy_closing_to_hand_to_hand_blocks_the_craft_at_the_next_choice(
+    def test_a_slower_enemy_closing_to_hand_to_hand_leaves_the_continuation(
         self,
     ):
         # The enemy closes after the caster's craft action, so the craft
-        # stands into the next turn. With a weapon in hand that turn's menu
-        # has no continuation, and whatever the caster takes from it the
-        # working is lost as it would have been at a craft action: blocked.
-        # With empty hands the continuation is on offer, and passing it over
-        # abandons the working.
-        blocked = BROKEN_DRAINS[CastingEnding.BLOCKED]
+        # stands into the next turn. Weapon in hand or not, that turn's menu
+        # offers the continuation (with a weapon, the craft action drops it
+        # first; tarmar-engine #116), and passing it over abandons the
+        # working: no hand-to-hand refusal is logged.
         abandoned = BROKEN_DRAINS[CastingEnding.ABANDONED]
-        self.assertNotEqual(blocked, abandoned)
-        for hands, ending, drain_per_mana in (
-            (None, "blocked", blocked),
-            (WeaponState(), "abandoned", abandoned),
-        ):
+        for hands in (None, WeaponState()):
             with self.subTest(empty_hands=hands is not None):
                 state = beside() if hands is None else beside(weapon=hands)
                 caster = state.by_id(1)
@@ -998,7 +1016,7 @@ class WholeTurnTest(TestCase):
                     for candidate in offered
                     if candidate.letter == actions.CRAFT_OPTION
                 ]
-                self.assertEqual(len(continuation), 0 if hands is None else 1)
+                self.assertEqual(len(continuation), 1)
                 another = next(
                     candidate
                     for candidate in offered
@@ -1014,20 +1032,16 @@ class WholeTurnTest(TestCase):
                         lost["payload"]["mana_spent"],
                         lost["payload"]["drain"],
                     ),
-                    (3, ending, 3, 3 * drain_per_mana),
+                    (3, "abandoned", 3, 3 * abandoned),
                 )
-                # The one guard a cast answers to says why, before the loss.
-                refusals = [
-                    event
-                    for event in events_of_type(events, "info")
-                    if event["payload"].get("hth_cast_refused")
-                ]
-                self.assertEqual(len(refusals), 1 if hands is None else 0)
-                for refusal in refusals:
-                    self.assertEqual(
-                        (refusal["phase"], refusal["sequence"]),
-                        (3, lost["sequence"] - 1),
-                    )
+                self.assertEqual(
+                    [
+                        event
+                        for event in events_of_type(events, "info")
+                        if event["payload"].get("hth_cast_refused")
+                    ],
+                    [],
+                )
                 self.assertEqual(craft_actions(events), [])
                 self.assertIsNone(caster.crafting)
                 self.assertNotIn("concentration", roll_purposes(events))

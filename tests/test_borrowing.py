@@ -601,21 +601,34 @@ class BorrowMenuTest(TestCase):
             rolled - combat_math.OFF_BALANCE_PENALTY,
         )
 
-    def test_hand_to_hand_with_a_weapon_in_hand_withholds_gestured_casts(self):
+    def test_hand_to_hand_with_a_weapon_in_hand_offers_every_borrowed_cast(self):
+        """Spencer's ruling 13 on tarmar-engine #116: a cast in hand-to-hand
+        with a weapon in hand drops the weapon, free, and casts, so a
+        borrowed cast is offered as one that needs the hands says it drops
+        the weapon, and one with no gestures does not."""
+
         def hand_to_hand(**overrides) -> BattleState:
             state = borrower(mana=0, hth_with=[2], **overrides)
             partner = state.by_id(2)
             partner.q, partner.hth_with = -2, [1]
             return state
 
-        self.assertNotIn(("lightning_bolt", 0), self.pairs(hand_to_hand()))
-        offered = self.borrowed(hand_to_hand(spell_mastery={"lightning_bolt": 2}))
-        bolts = [
-            candidate
-            for candidate in offered
-            if candidate.spell_key == "lightning_bolt" and not candidate.push_mana
-        ]
-        self.assertEqual([candidate.letter for candidate in bolts], ["r"])
+        for mastery, drops in ((1, True), (2, False)):
+            with self.subTest(mastery=mastery):
+                offered = self.borrowed(
+                    hand_to_hand(spell_mastery={"lightning_bolt": mastery})
+                )
+                (bolt,) = [
+                    candidate
+                    for candidate in offered
+                    if candidate.spell_key == "lightning_bolt"
+                    and not candidate.push_mana
+                ]
+                self.assertEqual(bolt.letter, "r")
+                self.assertEqual(
+                    bolt.rationale.startswith("The "), drops, bolt.rationale
+                )
+                self.assertEqual("dropped first, free" in bolt.rationale, drops)
 
     def test_a_grapple_withholds_casts_below_spell_mastery_3(self):
         def grappled(**overrides) -> BattleState:

@@ -239,6 +239,50 @@ it printed 3.113, in the MISSILE ATTACK of 27 decisions in 10 battles, and
 ``test_event_stream_regression`` holds every battle run with the term at 0
 to the hash of that recording.
 
+Re-recorded for tarmar-engine #116 (Spencer's rulings of 2026-12-08). A
+CHARGE ATTACK may end in hand-to-hand (``actions.CHARGE_HTH_OPTION``), a
+strike under the entry conditions an HTH ATTACK (t) needs; and hand-to-hand
+needs free hands or a dagger in hand, so a figure holding any other weapon
+is offered that charge and t as dropping the weapon (free) first, which out
+of close the AI scores 0.000, keeping its weapon
+(``ai_keeps_its_weapon_out_of_close``). Eight of the 22 battles changed. In
+the two the AI plays that changed, skirmish on seeds 1 and 2, only menus
+did, in 4 and 2 decisions: in turn 1 the Spear and the Sword are offered the
+charge into close and its yielded copy at 0.000, and later, engaged, the
+Sword the strike; on seed 1, turn 6, the Sword, its Broadsword dropped
+beside it, is offered the charge at the Archer and scores it 0.000, since
+the Broadsword is there to take up, and chooses PICK UP WEAPON as it did.
+No choice, other event or final state changed. In six battles where figures
+draw from their menus (skirmish-mages on seeds 1 to 4, standoff-mages on
+seeds 1 and 4), the first event to differ is a decision whose menu gained
+the charge and its yielded copy and nothing else, and the seeded draw then
+landed differently; four of them end in a different state (skirmish-mages
+on seeds 2 to 4, standoff-mages on seed 1). The one anchor roll the battles
+made, in skirmish-mages on seed 2, went with its draws, so teams-mages on
+seed 6, which makes one, joins the fixture. No recorded battle puts a
+figure holding such a weapon in hand-to-hand, so none swings at range zero
+or drops a weapon to close. With the STR term held at 0 the same eight
+battles change the same way.
+
+Re-recorded again for Spencer's rulings 10 to 14 of 2026-12-08 on
+tarmar-engine #116. SHEATHE WEAPON is offered to a standing engaged figure
+(w) or one in hand-to-hand (x) with a weapon in hand, and the AI scores it
+0.000, never sheathing (``ai_does_not_sheathe``). Fourteen of the 23
+battles changed, against the recording above, and each first differs in a
+decision whose menu gained w and nothing else. In the four the AI plays
+(skirmish and standoff on seeds 1 and 2) only menus did, in 24, 30, 13 and
+9 decisions; no choice, other event or final state changed. In the ten
+where figures draw from their menus (duel-mages on seeds 1 to 4,
+skirmish-mages on seeds 2 and 4, teams-mages on seeds 1 and 6,
+standoff-mages on seeds 1 and 2) the seeded draw then landed differently
+and the battle ends in a different state: skirmish-mages on seed 2 draws a
+sheathe, and standoff-mages on seed 1 a cast in close that drops the
+weapon. The other rulings (Strike Back drops the weapon, casting in close
+drops it, a melee attack in close at range zero whoever it is aimed at, a
+dagger's at the HTH +4) change no recorded AI battle: none puts a figure
+holding a weapon in hand-to-hand. With the STR term held at 0 the same 14
+battles change the same way.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
@@ -427,7 +471,13 @@ def _battles() -> list[RecordedBattle]:
         )
         for seed in (1, 2)
     ]
-    return plain + mages + lifted
+    # tarmar-engine #116 grew the menus a seeded draw lands on, and the one
+    # anchor roll the battles above made (skirmish-mages on seed 2) went with
+    # it: this battle makes one, so the guard still covers anchoring.
+    anchored = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 6, 8)
+    ]
+    return plain + mages + lifted + anchored
 
 
 #: Every battle of the fixture.

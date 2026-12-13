@@ -281,9 +281,15 @@ Hand-to-Hand Combat table and nothing else, standing or down:
 (bare hands, or the dagger in hand, at +4), `u` when a dagger is carried and
 not in hand, `v` DISENGAGE, and `r` for the casts the table allows ("If
 hands free or no-gesture spell": no weapon in hand, or Spell Mastery 2). No
-`j`, at a partner or at a third enemy beside it (coordinator's ruling under
-the standing rule on the issue's open question; Spencer may overrule). The
-struck figure strikes back at +4 with no entry condition. `v` outside a
+`j` at a third enemy beside it (coordinator's ruling under the standing rule
+on the issue's open question; Spencer may overrule). Since v0.9.31 (#116) a
+figure holding a weapon that is no dagger drops it to strike (t) and is
+offered `j` at its partner, at range zero, −4 to hit; until then it had no
+`j` at all and punched beside the weapon. Since then too every cast is
+offered, a weapon in hand dropped, free, for one that needs the hands (the
+table now reads "Hands free (a weapon in hand drops, free) or no-gesture
+spell"), and `x` SHEATHE WEAPON slings a weapon in hand. The struck figure strikes back at
++4 with no entry condition. `v` outside a
 grapple is `TurnRunner.hth_disengage`: 4d6 ≤ effective DEX, stand, step to an
 adjacent clear hex, leave hand-to-hand with every partner; a Struggle Free
 that succeeds leaves it too. `cast_spell` checks the cast's condition again
@@ -1719,6 +1725,239 @@ consuming game needs to know so far:
 - **Names moved.** `policy.REARM_OPTIONS` (added in v0.9.29) is removed:
   read `actions.REARM_OPTIONS`. `policy.ANCHOR_OPTION` is still exported,
   now the same value as `actions.ANCHOR_OPTION`.
+- **Hand-to-hand needs free hands or a dagger in hand (#116).** Spencer's
+  rulings of 2026-12-08, which replace #19's reading (under which a figure
+  entered upon kept its sword and punched beside it). ATTEMPT HTH (o), an
+  HTH ATTACK (t) and the new CHARGE ATTACK into hand-to-hand (below) are
+  offered to a figure holding any weapon, and a figure holding one that is
+  no dagger drops it, free, the same turn, when it acts and the strike or
+  grapple is not refused: one `status` event, "Fighter 1 drops the
+  Broadsword to fight in close", with the payload `{"dropped_to_close":
+  true, "weapon": <name>, "lands_at": [q, r]}` (`engine.DROPPED_TO_CLOSE`),
+  and the weapon lies in its hex. A held figure's Strike Back (t) is made
+  the same way (Spencer's ruling of 2026-12-08): a weapon in hand that is
+  no dagger is dropped first, with the same line and payload, and the
+  figure strikes back bare-handed at the HTH +4; a drawn dagger strikes as
+  before. `weapons.holds_weapon_unusable_in_close` says whether a figure
+  holds such a weapon. House reading `hand_to_hand_needs_free_hands`.
+- **A weapon kept in close swings at range zero, −4 (#116).** In
+  hand-to-hand a figure holding a hand weapon that is no dagger (not a bow
+  or crossbow) is offered ATTACK (j) at its partner, last on the HTH menu,
+  and the swing is made at range zero, −4 to hit overall: the HTH +4 is for
+  bare hands and a dagger and is not added (`hexes.RANGE_ZERO_TO_HIT`, the
+  one constant; the studio's `test_rules_drift` guards it at the pin bump,
+  and this package's guards it against dex-adjustments.md). Any melee
+  attack a figure in hand-to-hand makes is made so, whoever it is aimed at:
+  an ATTACK (j) or CHARGE ATTACK (b) chosen before an enemy's strike put the
+  pair in close swings at range zero at its partner, and at a figure beside
+  it that is no partner too. With a dagger in hand such an attack is a
+  dagger strike at the HTH +4 instead (Spencer's rulings of 2026-12-08:
+  the +4 is for bare hands and a dagger). Only at a figure beside it: a
+  strike at a figure that has stepped away with DISENGAGE (n), made by a
+  figure in hand-to-hand with another, is an ordinary melee attack, with
+  no −4 and no HTH +4, and its line gives the distance, "at 2 hexes"
+  (his ruling 16 of 2026-12-09; `combat_math.blow_lands_in_close`). A forecast reading
+  the attacker's own record applies the same test. The attack's line says "range zero (-4 to hit)" where
+  it said "1 hex", and its payload carries `"range_zero_to_hit": -4`
+  (`engine.RANGE_ZERO_TO_HIT_KEY`), only at range zero, so other attack
+  lines log as before. `legal_actions` takes `swings_in_close`; no `j` at a
+  third enemy beside the figure; a held figure swings nothing (#122's menu
+  stands). `combat_math.AttackNumbers` gains `at_range_zero`, and
+  `combat_math.reach_text` words the reach. `combat_math.attack_numbers`
+  takes `close` (is the attacker in hand-to-hand; the engine passes the
+  board's reading, and `None`, the default, reads the attacker's
+  `hth_with`, `combat_math.in_close`); `combat_math.swings_at_range_zero(
+  attacker, *, close)` no longer takes the defender, and
+  `combat_math.strikes_with_a_dagger_in_close(attacker, *, close)` is new.
+  House reading
+  `weapon_kept_in_close_swings_at_range_zero`. A missile weapon gets no
+  range-zero rule: the HTH menu offers no shot, and a shot chosen before the
+  pair closed is refused (below).
+- **A shot chosen before hand-to-hand is refused (#116).** Spencer's ruling
+  of 2026-12-08: a MISSILE ATTACK (f) or ONE LAST SHOT (l), with a bow,
+  sling or crossbow or a weapon thrown (`actions.SHOT_OPTIONS`; no other
+  option looses one), whose shooter an enemy put in hand-to-hand before it
+  acted is refused and the turn is lost. One `info` event, "Fighter 1 is in
+  hand-to-hand and cannot take the shot chosen", with #122's payload shape,
+  `{"letter": <the option's key>, "stale_choice_refused":
+  "shot_in_hand_to_hand"}` (`actions.REFUSED_SHOT_IN_HAND_TO_HAND`), a third
+  value beside "held" and "holding". Engaged but out of close, a MISSILE
+  ATTACK still becomes One Last Shot where the weapon was ready (#776); a
+  shooter held in a grapple is refused as held. The AI's break-away
+  forecast counts a shot chosen as the pair close again as dealing nothing.
+  `policy.SHOT_OPTIONS` is now the same value as `actions.SHOT_OPTIONS`.
+  House reading `shot_chosen_before_hand_to_hand_is_refused`.
+- **A weapon readied before hand-to-hand is taken up (#116).** Spencer's
+  ruling of 2026-12-08: a READY WEAPON, CHANGE WEAPON or PICK UP WEAPON
+  chosen before an enemy came into hand-to-hand with the figure is not
+  refused (a held figure's is, #102): the figure takes the weapon up and
+  may swing it at range zero or drop it, free, to strike on later turns.
+  House reading `weapon_readied_before_hand_to_hand_is_taken_up`.
+- **A disengage chosen before hand-to-hand is the hand-to-hand one (#116).**
+  Spencer's ruling 17 of 2026-12-09: a DISENGAGE (n) chosen while engaged,
+  before an enemy came into hand-to-hand with the figure, is made as the
+  HTH DISENGAGE (v), 4d6 ≤ DEX. One `info` event says so first, "Fighter 2
+  is in hand-to-hand and must break away to step clear", payload
+  `{"letter": "n", "stale_choice_became": "v"}` (`engine.STALE_CHOICE_BECAME`,
+  `actions.HTH_DISENGAGE_OPTION`; `actions.DISENGAGE_OPTION` names n); then
+  v's own roll and lines: a success steps clear and leaves hand-to-hand with
+  every partner, a failure stays in close. Like v it gives a slower figure
+  no strike as it goes. Until now the step was made with no roll and left
+  both figures recorded in hand-to-hand two hexes apart. House reading
+  `disengage_chosen_before_hand_to_hand_is_the_hth_one`.
+- **An ATTACK whose target moved off says so (#116).** An ATTACK (j) whose
+  target is no longer beside its maker when it acts, as a partner that has
+  broken away with DISENGAGE (v) is not (v gives no parting strike,
+  `hth_disengage_leaves_every_partner`), logged "Fighter 1's charge fell
+  short of Fighter 2", though a j is no charge. It now logs "Fighter 1
+  could not reach Fighter 2 to attack", payload `{"attack_out_of_reach":
+  true, "target": <id>}` (`engine.ATTACK_OUT_OF_REACH`). A CHARGE ATTACK's
+  "charge fell short" line is unchanged.
+- **Hand-to-hand records agree with the board (#116).** Under the same
+  ruling, every move the turn makes parts a figure from a partner it
+  leaves, on both `hth_with` records: a step or shift, a placed move, a
+  walk-slow step, a DISENGAGE, a push and the pusher's advance, a turn of a
+  body more than a hex long. One `status` event a figure moved, after the
+  move's own line, "Fighter 2 is no longer in hand-to-hand with Fighter 1",
+  payload `{"hth_ended": [<ids>]}` (`engine.HTH_ENDED`, the key v's
+  movement line already carried); a push the pusher follows keeps the pair
+  together and logs nothing new. `TurnRunner.face_towards` takes `part`
+  (default true), which a move that turns its figure at the end passes as
+  false so that it parts after its own line. `retreat.force_retreat`
+  (`MeleeStyleForcedRetreat`) parts the records the same way and writes no
+  line, having no event sink. `BattleState.part_hand_to_hand_out_of_reach`
+  does the parting and `BattleState.hand_to_hand_record_faults` lists any
+  disagreement; the turn checks after each movement phase, each action and
+  the Forced Retreat, and raises `engine.HandToHandRecordError` where the
+  records disagree, an engine defect rather than a state to play on. A
+  felled partner is neither parted nor reported: it may stay named until
+  the next turn's start prunes it, as before, and nothing reads it
+  meanwhile. No True Magic working moves a figure. House reading
+  `hand_to_hand_records_agree_with_the_board`.
+- **CHARGE ATTACK into hand-to-hand (#116).** action-options.md's row b,
+  CHARGE ATTACK, is "Jog or less" ending in a "Melee attack, or CHARGE
+  ATTACK (HTH): strike with bare hands or dagger": a strike under the entry
+  conditions an HTH ATTACK (t) needs, not a grapple. It is a new key, `actions.CHARGE_HTH_OPTION`
+  (`"charge_hth"`), named "CHARGE ATTACK (HTH)" in `actions.MOVE_VARIANTS` as
+  "sprint" is, and yieldable (`"charge_hth_yield"`). It is offered to a
+  figure out of an engagement, not a beast, when its jog ends beside an
+  enemy and an entry condition holds from the hex the jog ends in. It jogs
+  like b and takes no placed hex. In the Actions phase a charge that ended
+  short logs "… charge fell short of …" with the payload
+  `{"charge_fell_short": true, "target": <id>}`
+  (`engine.CHARGE_FELL_SHORT`); b's own "charge fell short" line is
+  unchanged and still carries no payload. One no condition admits from
+  where it ended is refused with HTH ATTACK's "finds no way in close" line;
+  else it strikes as t does, a weapon that is no dagger dropped first. An
+  enemy that chose it at a figure agrees to hand-to-hand with it ("they
+  close in too", `actions.CLOSING_INTO_HTH_OPTIONS`). `legal_actions` takes
+  `can_charge_hth`; `actions.CHARGE_OPTIONS` names both endings.
+- **The AI keeps its weapon out of close (#116).** Out of hand-to-hand the
+  AI scores t and the charge into close 0.000 for a figure whose weapon
+  they would drop, the rationale ending "but the Broadsword would be
+  dropped, and out of hand-to-hand the AI keeps it"
+  (`policy.AI_KEEPS_ITS_WEAPON_NOTE`); a player may still take them. In
+  close it weighs the swing at range zero against dropping the weapon to
+  strike, blow for blow, and its break-away forecast counts the swing as
+  the blow in close, and as the blow a swing chosen as the pair close again
+  makes (`combat_math.acts_before`, the Actions phase's order, which the
+  engine now reads from `combat_math.action_order_key`). A figure that
+  swings its weapon in close is not held by the stall bound
+  (`policy.BREAK_AWAY_STALL_TURNS`), which guards against a weapon left idle
+  while its holder punches. House reading `ai_keeps_its_weapon_out_of_close`,
+  now Spencer's ruling of 2026-12-08 (the AI never drops a weapon that is no
+  dagger to start hand-to-hand out of close), no longer an AI tactic marked
+  for him. Long runs of swings at range zero in close are accepted (his
+  ruling of the same day); the engine's own tests pin today's longest runs
+  over seeded fights rather than none.
+- **A crafting mage drops its weapon and crafts on (#116).** Spencer's
+  ruling of 2026-12-08 on True Magic: an enemy in hand-to-hand with a
+  crafting mage who has a weapon in hand no longer ends the working. Its
+  craft action drops the weapon, free, into its hex (one `status` event,
+  "… drops the Broadsword to craft on", payload `{"dropped_to_craft": true,
+  "weapon": <name>, "lands_at": [q, r]}`, `engine.DROPPED_TO_CRAFT`), and
+  the working goes on; the continuation stays on its menu in close. A
+  grapple that takes hold still ends it. House reading
+  `what_else_breaks_a_craft`, whose "hand-to-hand, weapon in hand" ending
+  is now `None`.
+- **Casting in close drops the weapon (#116).** Spencer's ruling of
+  2026-12-08: the HTH table's CAST SPELL is now "Hands free (a weapon in
+  hand drops, free) or no-gesture spell". A figure in hand-to-hand with a
+  weapon in hand (a dagger too) that casts a spell it needs its hands for
+  (known below mastery 2, `policy.HTH_NO_GESTURE_MASTERY`), with CAST SPELL
+  (h or r) or a True Magic cast, drops the weapon, free, into its hex and
+  casts: one `status` event, "Fighter 1 drops the Broadsword to cast",
+  payload `{"dropped_to_cast": true, "weapon": <name>, "lands_at": [q, r]}`
+  (`engine.DROPPED_TO_CAST`). Beginning a True Magic working does the same
+  with `dropped_to_craft` ("… to craft"), as crafting on does ("… to craft
+  on"). Every cast and working is offered in close, weapon in hand or not,
+  and the AI's rationale for one that would drop the weapon begins "The
+  Broadsword dropped first, free: " (`policy.WEAPON_DROPPED_TO_CAST_NOTE`).
+  A cast refused in a grapple or not paid for drops nothing; a no-gesture
+  cast keeps the weapon. `policy.casting_drops_the_weapon` says whether a
+  cast would drop it. House reading `hth_casting_hands_free`.
+- **SHEATHE WEAPON (#116).** Spencer's ruling of 2026-12-08: a new option,
+  "Sling weapon in hand; hands free (takes turn)", `w` on the Engaged
+  Figures table ("Shift/still", in `movement.SHIFT_OPTIONS`) and `x` on the
+  Hand-to-Hand Combat table (`actions.SHEATHE_OPTIONS`), each last on its
+  table and its menu. It is offered to a standing engaged figure or one in
+  hand-to-hand with a weapon in hand, never to a figure in a hold (its menu
+  is the hold's, and a `w` or `x` chosen before a hold took is refused as
+  #122's are) and never out of an engagement. The weapon goes onto the
+  figure, still carried at the skill it has with it, to be readied later
+  (CHANGE WEAPON, READY WEAPON); its hands are free. One `action` event,
+  "Fighter 1 sheathes the Broadsword", payload `{"letter": "w" | "x",
+  "weapon": <name>, "sheathed": true}` (`engine.SHEATHED`). A `w` chosen
+  while engaged sheathes as well if an enemy then came into hand-to-hand.
+  `legal_actions` takes `can_sheathe`. The AI never sheathes: it offers the
+  option at 0.000, the rationale saying "the AI does not, pricing no turn
+  after this one" (`policy.AI_DOES_NOT_SHEATHE_NOTE`), since what keeping
+  the weapon is worth on later turns is a price its one-turn scoring does
+  not make. House readings `sheathe_weapon` and `ai_does_not_sheathe`,
+  both Spencer's rulings.
+- **Vendored spec pages.** action-options.md, dex-adjustments.md,
+  hand-to-hand-and-grappling.md and special-combat-situations.md under
+  `tarmar_engine/spec/combat/` match the studio's text for these rulings
+  (row b's "Melee attack, or CHARGE ATTACK (HTH): strike with bare hands or
+  dagger"; row o's "hands free or dagger"; row w, SHEATHE WEAPON; the
+  Hand-to-Hand Combat table with row x, SHEATHE WEAPON, and CAST SPELL's
+  "Hands free (a weapon in hand drops, free) or no-gesture spell", and no
+  row for the swing, which is the figure's melee attack;
+  "HTH combat, bare hands or dagger | +4 (both)"; "Melee attack in HTH with
+  a weapon other than a dagger (range zero; no HTH +4) | −4", which
+  `tests/test_rules_drift.py` reads against `hexes.RANGE_ZERO_TO_HIT`; and
+  the new section "Hands Free or a Dagger" in
+  hand-to-hand-and-grappling.md).
+- **What the studio adds.** action-options.md's rows b, o and w, its
+  Hand-to-Hand Combat table's rows x and CAST SPELL and its paragraph after
+  the table, dex-adjustments.md, hand-to-hand-and-grappling.md and
+  special-combat-situations.md, with the vendored copies here;
+  `config/battle-rulings.toml` wording for the drop lines (to close, to
+  cast, to craft), the sheathe line and the range-zero attack line, and
+  `[battle_log.options]` lines for "CHARGE ATTACK (HTH)" and "SHEATHE
+  WEAPON", which `log_lines`' wording test requires; `optionLetter` in
+  `static/js/battle.js` showing `charge_hth` (and `charge_hth_yield`) as b,
+  and `j` and `x` on the HTH menu; and `battle/turn_menu.py` lines for the
+  charge into close, t and o for a figure holding a weapon (saying it
+  drops), j in close, and w and x, with their wording in that file's
+  `[turn_menu]` table; and its own words for a refusal whose
+  `stale_choice_refused` is "shot_in_hand_to_hand", where it words "held"
+  and "holding" now. Against this engine at the studio's 47f3eaf9 with the
+  final rules patch applied, 7 of its tests and 24 subtests fail and need
+  restating there: `test_log_lines`' option lines (the two missing
+  `[battle_log.options]` lines above, in one test and 16 subtests);
+  `test_turn_menu_wording`'s two board tests (8 subtests: each engaged
+  board's menu now carries w, which has no `[turn_menu]` words);
+  `GrappleAttemptTest`'s three natural-one tests in
+  `battle/tests/test_engine.py`, which read the first `status` event and
+  now find the drop line before the fumble's; `GrappleTurnChoicesTest`'s
+  `test_strike_back_uses_bare_hands_with_the_hth_bonus`, which pins the
+  held figure keeping its Broadsword, now dropped (ruling 11); and two
+  True Magic tests (`test_true_magic_narration`'s
+  `test_blocked_where_no_working_may_be_crafted` and
+  `test_true_magic_stage`'s
+  `test_a_continuation_the_menu_withholds_is_not_offered`) that pinned the
+  working lost or refused for a weapon in hand in close.
 
 ## What it sits on
 

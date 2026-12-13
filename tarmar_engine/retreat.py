@@ -254,6 +254,10 @@ class MeleeStyleForcedRetreat(ForcedRetreatRules):
         target.position = chosen
         if advance:
             attacker.position = vacated
+        # The records agree with where the figures stand (tarmar-engine #116,
+        # ruling 17): a pair the push leaves apart is no longer hand-to-hand.
+        for moved in (target, attacker):
+            state.part_hand_to_hand_out_of_reach(moved)
         # Spend the push: one shove per qualifying hit, never a chain.
         if target.combatant_id in attacker.retreat_push_targets_this_turn:
             attacker.retreat_push_targets_this_turn.remove(target.combatant_id)
