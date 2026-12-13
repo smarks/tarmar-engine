@@ -2084,7 +2084,7 @@ For a consuming game:
     ("runs 3 hex(es) to (-3, 0), ending 3 hex(es) from its start");
   - `e2e/battle-hex-picker.spec.js:65`, the picker's "Moving to hex (q, r)."
     line, and `:85`, the placed run's log line;
-  - the `hex\(es\)` patterns of four more e2e specs' move lines:
+  - the `hex\(es\)` patterns in four move lines of three more e2e specs:
     `e2e/battle-charge-reach.spec.js:126` ("jogs N hex(es) toward"),
     `e2e/battle-dodge-standing.spec.js:111` (the same), and
     `e2e/battle-new-menu-keys.spec.js:127` and `:152` ("sprints N hex(es)
