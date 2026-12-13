@@ -1808,8 +1808,9 @@ For a consuming game:
   before an enemy came into hand-to-hand with the figure, is made as the
   HTH DISENGAGE (v), 4d6 ≤ DEX. One `info` event says so first, "Fighter 2
   is in hand-to-hand and must break away to step clear", payload
-  `{"letter": "n", "stale_choice_became": "v"}` (`engine.STALE_CHOICE_BECAME`,
-  `actions.HTH_DISENGAGE_OPTION`; `actions.DISENGAGE_OPTION` names n); then
+  `{"letter": "n", "stale_choice_became": "v"}` (`engine.STALE_CHOICE_BECAME`;
+  the letters are `actions.DISENGAGE_OPTION` and
+  `actions.HTH_DISENGAGE_OPTION`, the one name for each); then
   v's own roll and lines: a success steps clear and leaves hand-to-hand with
   every partner, a failure stays in close. Like v it gives a slower figure
   no strike as it goes. Until now the step was made with no roll and left
@@ -1953,14 +1954,23 @@ For a consuming game:
   `[turn_menu]` table; and its own words for a refusal whose
   `stale_choice_refused` is "shot_in_hand_to_hand", where it words "held"
   and "holding" now; and, if it words the engine's lines itself, the
-  `attack_out_of_reach` line ("… could not reach … to attack") and the
-  `hth_ended` status line ("… is no longer in hand-to-hand with …"). Its
+  `attack_out_of_reach` line ("… could not reach … to attack"), the
+  `hth_ended` status line ("… is no longer in hand-to-hand with …") and
+  ruling 17's line for a DISENGAGE made as v ("… is in hand-to-hand and
+  must break away to step clear", payload `stale_choice_became`). Its
   hand-to-hand-and-grappling.md and special-combat-situations.md take
   rulings 16 and 17 in the words of the vendored pages here, and its
-  players' guide is rebuilt from them. Against
-  #116's engine before rulings 16 and 17 (not re-measured since), at the
-  studio's 47f3eaf9 with the earlier rules patch applied, 7 of its tests
-  and 24 subtests failed and need restating there: `test_log_lines`' option lines (the two missing
+  players' guide is rebuilt from them. The Games Master's prompt moves
+  with them: `gm/engine.py`'s `section_combat` states the free hands, the
+  range-zero −4 (from `hexes.RANGE_ZERO_TO_HIT`), the drop to cast and
+  Strike Back's drop, and `gm/test_prompt_follows_the_rules.py` re-pins
+  that section's hash and lists the −4 among the engine's numbers. The
+  canon changes in the same window, for ruling 7 (a crafting mage drops
+  its weapon and crafts on): `magic-rules.json`'s `rulings[56]` and
+  `magic-mechanics/true-magic.md`, with its GM's guide rebuilt. Measured at
+  the studio's 47f3eaf9, against #116's engine before rulings 16 and 17
+  (not re-measured since) with the earlier rules patch applied, 7 of its
+  tests and 24 subtests failed and need restating there: `test_log_lines`' option lines (the two missing
   `[battle_log.options]` lines above, in one test and 16 subtests);
   `test_turn_menu_wording`'s two board tests (8 subtests: each engaged
   board's menu now carries w, which has no `[turn_menu]` words);
@@ -2064,24 +2074,37 @@ For a consuming game:
 - **Names added.** `hexes.COMPASS_POINTS`, `hexes.compass_point`,
   `hexes.HexBearing`, `hexes.bearing`, `classic.arena.Arena.bearing`,
   `movement.MoveRefusal`, `movement.move_refusal`,
-  `movement.MOVE_REFUSAL_CODES` and its five codes,
-  `movement.DISENGAGE_OPTION`. `hexes.hexes_text` now lives in `hexes`;
+  `movement.MOVE_REFUSAL_CODES` and its five codes; a `leaves_engagement`
+  refusal's `instead_key` is `actions.DISENGAGE_OPTION` (#116's name for
+  n). `hexes.hexes_text` now lives in `hexes`;
   `combat_math.hexes_text` is the same function.
 - **tarmar-studio's side.** These pin the old wording and move with this
-  release:
-  - `e2e/battle-disarmed-move.spec.js:102`, the disarmed figure's run
+  release (line numbers at studio main 4f99c467):
+  - `e2e/battle-disarmed-move.spec.js:105`, the disarmed figure's run
     ("runs 3 hex(es) to (-3, 0), ending 3 hex(es) from its start");
-  - `e2e/battle-hex-picker.spec.js:36`, the picker's "Moving to hex (q, r)."
-    line, and `:51`, the placed run's log line;
-  - `static/js/__tests__/battle.test.js` 4820, 4829 and 4842, refusal
-    messages mocked in the old form, and ~4720, ~4732 and ~4761, which pin
+  - `e2e/battle-hex-picker.spec.js:65`, the picker's "Moving to hex (q, r)."
+    line, and `:85`, the placed run's log line;
+  - the `hex\(es\)` patterns of four more e2e specs' move lines:
+    `e2e/battle-charge-reach.spec.js:126` ("jogs N hex(es) toward"),
+    `e2e/battle-dodge-standing.spec.js:111` (the same), and
+    `e2e/battle-new-menu-keys.spec.js:127` and `:152` ("sprints N hex(es)
+    toward");
+  - `static/js/__tests__/battle.test.js` 4778, 4787 and 4800, refusal
+    messages mocked in the old form, and 4678, 4690 and 4719, which pin
     `hexLabel`, the picker's "Move to hex (q, r)" label and `moving_to`;
-  - `battle/tests/test_stalemate.py`'s Tarmar golden seed, whose hash
-    covers 11 movement lines (6 toward a target, 5 steps back) that change
-    in their wording and nothing else: no decision, die or other line
-    moves, and it still ends at turn 23 in 529 lines;
-  - `battle/tests/test_lobby.py`'s menu-against-log check, which sets the
-    menu's new `destination_bearings` aside as it does `destinations`.
+  - `battle/tests/test_stalemate.py`'s Tarmar golden seed
+    (`test_tarmar_golden_seed_unchanged`, line 229), whose hash covers 11
+    movement lines (6 toward a target, 5 steps back) that change in their
+    wording and nothing else: no decision, die or other line moves, and it
+    still ends at turn 23 in 529 lines (measured with #97 alone, before
+    #116 was merged; #116's menus may move it further);
+  - `battle/tests/test_lobby.py`'s menu-against-log check (line 498), which
+    sets the menu's new `destination_bearings` aside as it does
+    `destinations`.
+  `scripts/test_gm_behaviour_check.py:2861` has a sample log line in the
+  old form, "Gray Wolf jogs 7 hex(es) toward Gorn"; it need not change,
+  since `log_dice_numbers` reads only the log's roll lines, but it no longer
+  shows what the engine writes.
   The hex picker itself spells "(q, r)": `config/battle-rulings.toml`'s
   `[turn_panel] moving_to = "Moving to hex {hex}."`, filled by `hexLabel`
   in `static/js/battle.js`, and the label each hex button reads to a screen

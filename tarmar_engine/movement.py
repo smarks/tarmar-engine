@@ -636,10 +636,6 @@ MOVE_REFUSAL_CODES: tuple[str, ...] = (
     OUT_OF_REACH,
 )
 
-#: DISENGAGE, the one option that may take a figure out of an engagement,
-#: which a Shift may not.
-DISENGAGE_OPTION = "n"
-
 
 @dataclass(frozen=True)
 class MoveRefusal:
@@ -656,7 +652,8 @@ class MoveRefusal:
         gait: For :data:`OUT_OF_REACH`, the gait that bounds the move.
         allowance: For :data:`OUT_OF_REACH`, the hexes that gait allows.
         instead_key: For :data:`LEAVES_ENGAGEMENT`, the option that may
-            leave an engagement (:data:`DISENGAGE_OPTION`).
+            leave an engagement, DISENGAGE (:data:`.actions.DISENGAGE_OPTION`),
+            the one option that may and a Shift may not.
     """
 
     code: str
@@ -712,9 +709,9 @@ def move_refusal(
                 key,
                 kind,
                 f"a Shift there would take {combatant.name} out of an engagement, "
-                f"which only {actions.option_name(DISENGAGE_OPTION)} "
-                f"({DISENGAGE_OPTION}) does",
-                instead_key=DISENGAGE_OPTION,
+                f"which only {actions.option_name(actions.DISENGAGE_OPTION)} "
+                f"({actions.DISENGAGE_OPTION}) does",
+                instead_key=actions.DISENGAGE_OPTION,
             )
         return None
     gait = PLACED_GAITS[actions.base_option(key)]
