@@ -198,6 +198,18 @@ DEFEND in 98 and DISENGAGE in 83, and one HTH ATTACK offered on an archer
 with its back to the wall), again with no choice, no other event and no
 final state changed.
 
+Re-recorded for tarmar-studio #248, which names the figure a survival save
+was rolled for by its ``combatant_id``, and gives the Fatigue and Body it
+rolled at, in the payload of the save's ``roll`` event and of the ``info``
+event of a save made (``engine.SURVIVAL_SAVER_KEY``,
+``state.FATIGUE_POOL``, ``state.BODY_POOL``). Thirteen events changed in
+five battles (duel-mages on seed 2, teams-mages on seeds 2 and 4,
+teams-mages-lifted on seeds 1 and 2): nine survival rolls, five of them
+fatal, and the four "clings to life" lines of the saves made. Each changed
+in its payload alone, by those three keys: with them taken out, every
+battle logs what the recording before it holds, event for event, and ends
+in the same state, with the STR term on and held at 0 alike.
+
 Re-recorded for tarmar-engine #89's price for DODGE, which counts each
 enemy with a shot at the figure by what its shots forecast, in full at 2 a
 turn and by its share under that, where it counted 0.300 for each whatever
@@ -238,6 +250,76 @@ STR term held at 0 the tie is the bows' 1d6-1 at P(hit) 0.400, 3.112 where
 it printed 3.113, in the MISSILE ATTACK of 27 decisions in 10 battles, and
 ``test_event_stream_regression`` holds every battle run with the term at 0
 to the hash of that recording.
+
+Re-recorded for tarmar-engine #116 (Spencer's rulings of 2026-12-08). A
+CHARGE ATTACK may end in hand-to-hand (``actions.CHARGE_HTH_OPTION``), a
+strike under the entry conditions an HTH ATTACK (t) needs; and hand-to-hand
+needs free hands or a dagger in hand, so a figure holding any other weapon
+is offered that charge and t as dropping the weapon (free) first, which out
+of close the AI scores 0.000, keeping its weapon
+(``ai_keeps_its_weapon_out_of_close``). Eight of the 22 battles changed. In
+the two the AI plays that changed, skirmish on seeds 1 and 2, only menus
+did, in 4 and 2 decisions: in turn 1 the Spear and the Sword are offered the
+charge into close and its yielded copy at 0.000, and later, engaged, the
+Sword the strike; on seed 1, turn 6, the Sword, its Broadsword dropped
+beside it, is offered the charge at the Archer and scores it 0.000, since
+the Broadsword is there to take up, and chooses PICK UP WEAPON as it did.
+No choice, other event or final state changed. In six battles where figures
+draw from their menus (skirmish-mages on seeds 1 to 4, standoff-mages on
+seeds 1 and 4), the first event to differ is a decision whose menu gained
+the charge and its yielded copy and nothing else, and the seeded draw then
+landed differently; four of them end in a different state (skirmish-mages
+on seeds 2 to 4, standoff-mages on seed 1). The one anchor roll the battles
+made, in skirmish-mages on seed 2, went with its draws, so teams-mages on
+seed 6, which makes one, joins the fixture. No recorded battle puts a
+figure holding such a weapon in hand-to-hand, so none swings at range zero
+or drops a weapon to close. With the STR term held at 0 the same eight
+battles change the same way.
+
+Re-recorded again for Spencer's rulings 10 to 14 of 2026-12-08 on
+tarmar-engine #116. SHEATHE WEAPON is offered to a standing engaged figure
+(w) or one in hand-to-hand (x) with a weapon in hand, and the AI scores it
+0.000, never sheathing (``ai_does_not_sheathe``). Fourteen of the 23
+battles changed, against the recording above, and each first differs in a
+decision whose menu gained w and nothing else. In the four the AI plays
+(skirmish and standoff on seeds 1 and 2) only menus did, in 24, 30, 13 and
+9 decisions; no choice, other event or final state changed. In the ten
+where figures draw from their menus (duel-mages on seeds 1 to 4,
+skirmish-mages on seeds 2 and 4, teams-mages on seeds 1 and 6,
+standoff-mages on seeds 1 and 2) the seeded draw then landed differently
+and the battle ends in a different state: skirmish-mages on seed 2 draws a
+sheathe, and standoff-mages on seed 1 a cast in close that drops the
+weapon. The other rulings (Strike Back drops the weapon, casting in close
+drops it, a melee attack in close at range zero whoever it is aimed at, a
+dagger's at the HTH +4) change no recorded AI battle: none puts a figure
+holding a weapon in hand-to-hand. With the STR term held at 0 the same 14
+battles change the same way.
+
+Re-recorded for tarmar-engine #97, which names where a move ended by its
+bearing from the start, as every far hex is now named, and counts its steps
+as every distance is counted: "Spear jogs 4 hexes toward Mage, ending 4
+hexes south-west of its start" where it logged "Spear jogs 4 hex(es) toward
+Mage, ending 4 hex(es) from its start", and each such line's payload gains
+the ``bearing`` it names. 42 movement lines changed in 15 of the 22 battles,
+28 moves toward a target and 14 steps back from one; four of them end off
+the six lines and name both legs, and none ends at a compass point between
+two equal legs, so every recorded ``compass`` is null. No other event, no
+decision and no final state changed, and with the STR term held at 0 the
+same 42 lines change in the same battles and nothing else does. Each new
+bearing is ``hexes.bearing`` of the line's own ``from`` and ``to``.
+
+Re-recorded once more when #97 and tarmar-studio #248 were merged onto
+#116's engine for v0.9.31. Each had been recorded on the engine before
+#116, and #116 had moved where battles go, so their counts above no longer
+hold; this recording takes both onto #116's. Against #116's recording, 17
+of the 23 battles changed, and only in #97's movement lines and #248's
+survival-save payloads: 45 movement lines in 15 battles (32 moves toward a
+target, 13 steps back from one, 5 of them ending off the six lines and
+naming both legs), and 9 survival-save events in 4 battles (7 rolls and 2
+"clings to life" lines; teams-mages on seeds 2 and 4, teams-mages-lifted
+on seeds 1 and 2). No event of another kind, no decision, no event count
+and no final state changed, and with the STR term held at 0 the same
+events change in the same battles and nothing else does.
 
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
@@ -427,7 +509,13 @@ def _battles() -> list[RecordedBattle]:
         )
         for seed in (1, 2)
     ]
-    return plain + mages + lifted
+    # tarmar-engine #116 grew the menus a seeded draw lands on, and the one
+    # anchor roll the battles above made (skirmish-mages on seed 2) went with
+    # it: this battle makes one, so the guard still covers anchoring.
+    anchored = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 6, 8)
+    ]
+    return plain + mages + lifted + anchored
 
 
 #: Every battle of the fixture.

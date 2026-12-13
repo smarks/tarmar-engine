@@ -349,10 +349,13 @@ class CombatantState:
     last_shot_spent: bool = False
     # Enemies this figure is in hand-to-hand with: entered by a grapple
     # attempt or an HTH strike, kept while the two stay adjacent or until a
-    # DISENGAGE (v) succeeds. Inside it neither needs an entry condition
-    # again, a strike with bare hands or a dagger (t) takes the HTH +4, and
-    # the figure's menu is the HTH table (hand-to-hand-and-grappling.md;
-    # tarmar-studio #867, tarmar-engine #19).
+    # DISENGAGE (v) succeeds. Both records agree and name only a partner
+    # beside the figure: anything that moves a figure parts it from a
+    # partner it leaves (BattleState.part_hand_to_hand_out_of_reach), and
+    # BattleState.hand_to_hand_record_faults says where they do not. Inside
+    # it neither needs an entry condition again, a strike with bare hands or
+    # a dagger (t) takes the HTH +4, and the figure's menu is the HTH table
+    # (hand-to-hand-and-grappling.md; tarmar-studio #867, tarmar-engine #19).
     hth_with: list[int] = field(default_factory=list)
     # Enemies a Game Master has ruled this figure may enter hand-to-hand
     # with by agreement ("or they simply agree", hand-to-hand-and-
@@ -569,6 +572,63 @@ class BattleState:
 
     def active_combatants(self) -> list[CombatantState]:
         return [combatant for combatant in self.combatants if combatant.active]
+
+    def part_hand_to_hand_out_of_reach(
+        self, figure: CombatantState
+    ) -> list[CombatantState]:
+        """Part ``figure`` from every active hand-to-hand partner no longer
+        beside it, on both records, and return them (Spencer's ruling 17 of
+        2026-12-09, tarmar-engine #116: the records agree with where the
+        figures stand). Whatever moved the figure calls it: a step, a
+        shift, a push, a turn of a body more than a hex long.
+
+        A felled partner is left as it is, unparted and unreported: it is
+        out of the fight, nothing reads it (``movement.in_hand_to_hand``
+        reads only active partners, and :meth:`hand_to_hand_record_faults`
+        skips it), and the next turn's start prunes it, as it prunes one
+        felled beside the figure."""
+        parted = [
+            other
+            for other in self.combatants
+            if other is not figure
+            and other.active
+            and (
+                other.combatant_id in figure.hth_with
+                or figure.combatant_id in other.hth_with
+            )
+            and not hexes.figures_adjacent(figure.footprint, other.footprint)
+        ]
+        for other in parted:
+            if other.combatant_id in figure.hth_with:
+                figure.hth_with.remove(other.combatant_id)
+            if figure.combatant_id in other.hth_with:
+                other.hth_with.remove(figure.combatant_id)
+        return parted
+
+    def hand_to_hand_record_faults(self) -> list[str]:
+        """Where two active figures' hand-to-hand records disagree with each
+        other or with where they stand: a partner that does not name the
+        figure back, or one not beside it. Empty when they agree. A felled
+        partner may stay named until the turn's start prunes it; nothing
+        reads it meanwhile (``movement.in_hand_to_hand`` reads only active
+        partners)."""
+        faults = []
+        for figure in self.active_combatants():
+            for partner_id in figure.hth_with:
+                partner = self.by_id(partner_id)
+                if not partner.active:
+                    continue
+                if figure.combatant_id not in partner.hth_with:
+                    faults.append(
+                        f"{figure.name} names {partner.name} as a hand-to-hand "
+                        "partner, and is not named back"
+                    )
+                if not hexes.figures_adjacent(figure.footprint, partner.footprint):
+                    faults.append(
+                        f"{figure.name} and {partner.name} are recorded in "
+                        "hand-to-hand and are not beside each other"
+                    )
+        return faults
 
     def enemies_of(self, combatant: CombatantState) -> list[CombatantState]:
         """Every other active combatant, minus living teammates.

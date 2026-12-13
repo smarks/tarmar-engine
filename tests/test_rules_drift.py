@@ -142,6 +142,26 @@ class DexAdjustmentsDriftGuard(TestCase):
                     f"{megahexes} MH should be {documented}",
                 )
 
+    def test_hth_bonus_and_range_zero_swing_match_dex_adjustments_md(self):
+        """tarmar-engine #116: the HTH +4 is for bare hands and a dagger, and a
+        weapon other than a dagger swung in hand-to-hand is -4, with no +4."""
+        markdown = (COMBAT / "action-options" / "dex-adjustments.md").read_text()
+        positional = dict(
+            row[:2] for row in _table_rows(markdown, "## Positional Advantage")[1:]
+        )
+        self.assertEqual(
+            positional["HTH combat, bare hands or dagger"],
+            f"+{hexes.HTH_TO_HIT_BONUS} (both)",
+        )
+        yours = dict(row[:2] for row in _table_rows(markdown, "## Your Conditions")[1:])
+        self.assertEqual(
+            yours[
+                "Melee attack in HTH with a weapon other than a dagger "
+                "(range zero; no HTH +4)"
+            ],
+            f"−{-hexes.RANGE_ZERO_TO_HIT}",
+        )
+
     def test_thrown_range_is_minus_one_per_hex(self):
         markdown = (COMBAT / "action-options" / "dex-adjustments.md").read_text()
         self.assertIn("−1 to hit per hex to target", markdown)

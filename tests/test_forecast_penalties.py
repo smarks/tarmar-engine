@@ -12,6 +12,7 @@ adjacent enemy's swing in DEFEND's threat, and the casting and aim rolls'
 targets.
 """
 
+from dataclasses import replace
 from unittest import TestCase
 
 from tarmar_engine import combat_math, engine, movement, policy
@@ -270,7 +271,18 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         self.assertEqual(
             next_turn.bonus, this_turn.bonus + combat_math.OFF_BALANCE_PENALTY
         )
-        # The fight in close is counted at next turn's strike.
+        # The fight in close is counted at next turn's blow there: the
+        # sword's swing at range zero, which forecasts more than the strike
+        # with the sword dropped (tarmar-engine #116), off-balance spent too.
+        swing = policy._attack_forecast(figure, partner, ranged=False, next_turn=True)[
+            0
+        ]
+        self.assertGreater(swing.score, next_turn.score)
+        this_turns_swing = scores["j"].forecast
+        assert this_turns_swing is not None and this_turns_swing.bonus is not None
+        self.assertEqual(
+            swing.bonus, this_turns_swing.bonus + combat_math.OFF_BALANCE_PENALTY
+        )
         forecast = policy._forecast_break_away(
             state,
             figure,
@@ -278,9 +290,9 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
             None,
             step=movement.step_away(state, figure, "v"),
         )
-        self.assertEqual(forecast.strike_in_close, next_turn.score)
+        self.assertEqual(forecast.strike_in_close, swing.score)
         self.assertIn(
-            f"than in close ({policy.score_text(next_turn.score)} for ",
+            f"Striking in close deals {forecast._in_close_text()}",
             scores["v"].rationale,
         )
 
@@ -291,10 +303,12 @@ class BreakingAwayForecastsNextTurnTest(TestCase):
         state = self.held_in_plate()
         figure, partner = state.by_id(1), state.by_id(2)
         break_away = option(state, "v")
+        # Apart: out of hand-to-hand the swing is at 1 hex, not range zero.
+        apart = replace(figure, hth_with=[])
         next_turn = policy._attack_forecast(
-            figure, partner, ranged=False, next_turn=True
+            apart, partner, ranged=False, next_turn=True
         )[0]
-        this_turn = policy._attack_forecast(figure, partner, ranged=False)[0]
+        this_turn = policy._attack_forecast(apart, partner, ranged=False)[0]
         self.assertGreater(next_turn.score, this_turn.score)
         forecast = policy._forecast_break_away(
             state,

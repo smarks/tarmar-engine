@@ -551,10 +551,19 @@ class CraftNotBegunTest(TestCase):
         choose_craft(state, **STEADY)
         self.assert_not_begun(state, "locked in a grapple and cannot cast Scorch")
 
-    def test_in_hand_to_hand_with_a_weapon_in_hand(self):
+    def test_in_hand_to_hand_with_a_weapon_in_hand_it_drops_it_and_begins(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116)."""
         state = hand_to_hand(crafter_beside())
         choose_craft(state, **STEADY)
-        self.assert_not_begun(state, "in hand-to-hand with the Broadsword in hand")
+        events = craft(state)
+        caster = state.by_id(1)
+        (dropped,) = [
+            event for event in events if event["payload"].get(engine.DROPPED_TO_CRAFT)
+        ]
+        self.assertEqual(dropped["message"], "Fighter 1 drops the Broadsword to craft")
+        (action,) = craft_actions(events)
+        self.assertEqual(action["craft"], engine.CRAFT_BEGUN)
+        self.assertEqual(caster.weapon.item_id, "")
 
     def test_in_hand_to_hand_with_empty_hands_it_begins(self):
         state = hand_to_hand(crafter_beside(weapon=WeaponState()))
@@ -807,31 +816,40 @@ class ContinuationTest(TestCase):
         self.assertEqual(caster.active_spells, ["shield"])
         self.assertEqual(standing_craft(caster).turns_done, 2)
 
-    def test_where_no_cast_may_be_made_the_working_is_lost(self):
+    def test_in_hand_to_hand_it_drops_the_weapon_and_crafts_on(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): a crafting
+        mage with a weapon in hand, an enemy come into hand-to-hand, drops
+        the weapon (free) at its craft action and crafts on. The weapon lies
+        in its hex, and the line that drops it says so in its payload."""
         state = crafter_beside()
         caster = choose_craft(state, **STEADY)
         craft(state)
         hand_to_hand(state)
+        sword = caster.weapon
         turn_runner, events = runner_on(state, (), CRAFT_PROFILE)
         turn_runner.craft_working(caster)
         self.assertEqual(
-            [event["event_type"] for event in events], ["info", "status", "status"]
+            [event["event_type"] for event in events], ["status", "action"]
         )
-        self.assertIn("in hand-to-hand with the Broadsword", events[0]["message"])
-        (lost,) = losses(events)
+        dropped = events[0]
+        self.assertIn(f"drops the {sword.name} to craft on", dropped["message"])
         self.assertEqual(
-            (lost["ending"], lost["mana_spent"], lost["drain"]),
-            ("blocked", 1, LOST_DRAINS[CastingEnding.BLOCKED]),
+            dropped["payload"],
+            {
+                engine.DROPPED_TO_CRAFT: True,
+                "weapon": sword.name,
+                "lands_at": list(caster.position),
+            },
         )
-        self.assertEqual(
-            drains(events),
-            [{BODY_POOL: 27 - 4, "cost": 4, "reason": engine.DRAIN_REASON}],
-        )
-        self.assertIsNone(caster.crafting)
-        self.assertEqual(caster.mana, 9)
-        self.assertEqual(turn_runner._crafts_ended, {caster.combatant_id})
+        self.assertEqual(caster.weapon.item_id, "")
+        self.assertEqual(losses(events), [])
+        (action,) = craft_actions(events)
+        self.assertEqual(action["craft"], engine.CRAFT_CONTINUED)
+        self.assertEqual(standing_craft(caster).turns_done, 2)
 
-    def test_a_grapple_blocks_it_as_hand_to_hand_does(self):
+    def test_a_grapple_blocks_it(self):
+        """A grapple that takes hold still ends the working (Spencer's ruling
+        of 2026-12-08, tarmar-engine #116), where hand-to-hand no longer does."""
         state = crafter_beside(weapon=WeaponState())
         caster = choose_craft(state, **STEADY)
         craft(state)

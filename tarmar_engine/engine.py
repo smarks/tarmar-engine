@@ -65,7 +65,7 @@ and renews only one known at 2 or better (``CombatantState.spell_mastery``).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -123,6 +123,13 @@ CASTING_DICE = "3d6"
 #: :meth:`TurnRunner.survival_saves` rolls them, and tarmar-studio's sheet,
 #: help and Games Master prompt read them from here (tarmar-studio #168).
 SURVIVAL_SAVE_DICE = "3d6"
+#: The payload key naming, by ``combatant_id``, the figure a survival save
+#: was rolled for. It rides on the save's ``roll`` event, made or failed,
+#: and on the ``info`` event of a save made, beside the figure's Fatigue and
+#: Body at the roll under :data:`~.state.FATIGUE_POOL` and
+#: :data:`~.state.BODY_POOL`, so a game can tell two figures of one name
+#: apart and record the pools the save was rolled at (tarmar-studio #248).
+SURVIVAL_SAVER_KEY = "saver"
 #: Who settles a severe critical's bleeding, as its status line says: the
 #: engine marks it and does not tick it (tarmar-studio #198 named the Game
 #: Master here, where the line said "GM-adjudicated").
@@ -173,6 +180,52 @@ RUN_FATIGUE_COST = movement.RUN_FATIGUE_COST
 SPRINT_FATIGUE_COST = movement.SPRINT_FATIGUE_COST
 GAIT_FATIGUE_COSTS = movement.GAIT_FATIGUE_COSTS
 
+#: The payload key of a CHARGE ATTACK into hand-to-hand that ended short of
+#: its target (tarmar-engine #116); its ``target`` names the figure.
+CHARGE_FELL_SHORT = "charge_fell_short"
+#: The payload key of an ATTACK (j) whose target is no longer beside its
+#: maker when it acts, as a hand-to-hand partner that has broken away with
+#: DISENGAGE (v) is not (tarmar-engine #116); its ``target`` names the
+#: figure. A CHARGE ATTACK's is "charge fell short" instead.
+ATTACK_OUT_OF_REACH = "attack_out_of_reach"
+#: The payload key of a figure dropping the weapon in hand to fight in close
+#: (tarmar-engine #116); its ``weapon`` names the weapon and ``lands_at`` the
+#: hex it lies in.
+DROPPED_TO_CLOSE = "dropped_to_close"
+#: The payload key of a crafting caster dropping the weapon in hand to craft
+#: on in hand-to-hand (Spencer's ruling of 2026-12-08, tarmar-engine #116);
+#: its ``weapon`` and ``lands_at`` as for :data:`DROPPED_TO_CLOSE`.
+DROPPED_TO_CRAFT = "dropped_to_craft"
+#: The payload key of a caster dropping the weapon in hand to cast in
+#: hand-to-hand (Spencer's ruling of 2026-12-08, tarmar-engine #116); its
+#: ``weapon`` and ``lands_at`` as for :data:`DROPPED_TO_CLOSE`.
+DROPPED_TO_CAST = "dropped_to_cast"
+#: The payload key of a weapon swung at range zero in hand-to-hand
+#: (tarmar-engine #116), its value the to-hit modifier
+#: (``hexes.RANGE_ZERO_TO_HIT``).
+RANGE_ZERO_TO_HIT_KEY = "range_zero_to_hit"
+#: The payload key of SHEATHE WEAPON's line (Spencer's ruling of 2026-12-08,
+#: tarmar-engine #116); its ``weapon`` names the weapon slung.
+SHEATHED = "sheathed"
+#: The payload key naming the figures a pair's hand-to-hand ended with: a v
+#: DISENGAGE's movement line, and the status line of a figure parted from a
+#: partner by any move that leaves it (Spencer's ruling 17 of 2026-12-09,
+#: tarmar-engine #116).
+HTH_ENDED = "hth_ended"
+#: The payload key of the line saying a DISENGAGE (n) chosen while engaged,
+#: before an enemy came into hand-to-hand with the figure, is made as the
+#: hand-to-hand one, v (ruling 17); its value is
+#: :data:`.actions.HTH_DISENGAGE_OPTION`.
+STALE_CHOICE_BECAME = "stale_choice_became"
+
+
+class HandToHandRecordError(RuntimeError):
+    """Two figures' hand-to-hand records disagree with each other or with
+    where they stand (:meth:`.BattleState.hand_to_hand_record_faults`): an
+    engine defect, raised where it is first seen rather than left for a
+    later turn to read wrong."""
+
+
 # Distance archers/casters try to keep open with their phase-4 adjustment.
 PREFERRED_STANDOFF = 3
 WALK_SLOW_MAX = 2
@@ -181,13 +234,34 @@ EventSink = Callable[[dict], None]
 
 
 def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
-    """The ground a move covered, for a movement line that counts its steps.
+    """The ground a move covered, for a movement line that counts its steps:
+    where it ended, by its bearing from the start (tarmar-engine #97).
 
     Steps taken and ground covered differ when a figure goes round or is
     turned aside: a line that read "jogs 9 hex(es)" for nine steps ending a
     hex from the start was read as nine hexes covered (tarmar-engine #37).
     """
-    return f", ending {hexes.distance(start, end)} hex(es) from its start"
+    ended = hexes.bearing(start, end)
+    if ended.distance == 0:
+        return ", ending where it started"
+    return f", ending {ended.text} of its start"
+
+
+def _movement_payload(
+    start: tuple[int, int], end: tuple[int, int], gait: str, steps: int
+) -> dict[str, object]:
+    """A counted move's payload: where it began and ended, at what gait,
+    the steps it took, the ground it covered, and the bearing it ended at
+    (tarmar-engine #97), so a game can word the line itself."""
+    ended = hexes.bearing(start, end)
+    return {
+        "from": list(start),
+        "to": list(end),
+        "gait": gait,
+        "hexes": steps,
+        "net_hexes": ended.distance,
+        "bearing": ended.payload(),
+    }
 
 
 #: Chooses a forced retreat's hex and whether the pusher advances:
@@ -337,6 +411,7 @@ class TurnRunner:
         versus: str = "TN",
         roll_under: bool = False,
         outcome: str | None = None,
+        extra_payload: Mapping[str, object] | None = None,
     ) -> int:
         """Emit one roll event; returns its sequence number.
 
@@ -351,6 +426,11 @@ class TurnRunner:
         least" (the d20 attack) and others for "at most" (3d6 attribute
         checks, retreat and survival saves), and a bare "vs TN 12" left a
         reader no way to tell which way the comparison ran.
+
+        ``extra_payload`` adds the caller's own keys to the roll's payload,
+        such as the figure a survival save was rolled for. A key the roll
+        payload already has is refused with :class:`ValueError` rather than
+        overwritten, since every reader of a roll event relies on those.
         """
         faces = ", ".join(str(face) for face in record.faces)
         message = f"{actor} {record.purpose} {record.specification}: [{faces}]"
@@ -367,22 +447,25 @@ class TurnRunner:
         verdict = outcome if outcome is not None else record.outcome
         if verdict:
             message += f" — {verdict}"
-        return self.emit(
-            "roll",
-            message,
-            actor=actor,
-            payload={
-                "purpose": record.purpose,
-                "specification": record.specification,
-                "faces": list(record.faces),
-                "modifier": record.modifier,
-                "total": record.total,
-                "target_number": record.target_number,
-                "versus": versus,
-                "roll_under": roll_under,
-                "outcome": verdict,
-            },
-        )
+        payload: dict[str, object] = {
+            "purpose": record.purpose,
+            "specification": record.specification,
+            "faces": list(record.faces),
+            "modifier": record.modifier,
+            "total": record.total,
+            "target_number": record.target_number,
+            "versus": versus,
+            "roll_under": roll_under,
+            "outcome": verdict,
+        }
+        if extra_payload:
+            clashing = sorted(payload.keys() & extra_payload.keys())
+            if clashing:
+                raise ValueError(
+                    f"extra_payload repeats the roll's own keys: {clashing}"
+                )
+            payload.update(extra_payload)
+        return self.emit("roll", message, actor=actor, payload=payload)
 
     def roll(
         self,
@@ -396,12 +479,14 @@ class TurnRunner:
         versus: str = "TN",
         roll_under: bool = False,
         judge=None,
+        extra_payload: Mapping[str, object] | None = None,
     ):
         """Roll via the Roller and emit the roll event. Returns (record, seq).
 
         ``judge`` is called with the record and returns the verdict text for
         the log — the hook for a save whose made/failed reading lives at the
-        call site rather than inside the roller.
+        call site rather than inside the roller. ``extra_payload`` is handed
+        to :meth:`emit_roll`.
         """
         record = self.roller.roll(
             specification,
@@ -418,6 +503,7 @@ class TurnRunner:
             versus=versus,
             roll_under=roll_under,
             outcome=outcome,
+            extra_payload=extra_payload,
         )
         return record, sequence
 
@@ -440,9 +526,42 @@ class TurnRunner:
         order = self.phase_initiative()
         self.phase_renew_spells()
         self.phase_initial_movement(order, choose_option)
+        self._check_hand_to_hand_records("Initial Movement")
         self.phase_final_movement(order)
+        self._check_hand_to_hand_records("Final Movement")
         self.phase_actions()
         self.phase_forced_retreat()
+        self._check_hand_to_hand_records("Forced Retreat")
+
+    def _check_hand_to_hand_records(self, where: str) -> None:
+        """Raise :class:`HandToHandRecordError` if any two figures'
+        hand-to-hand records disagree with each other or with where they
+        stand (Spencer's ruling 17 of 2026-12-09, tarmar-engine #116). Run
+        after each movement phase, each action and the Forced Retreat, so a
+        move that forgot to part a pair fails where it happened."""
+        faults = self.state.hand_to_hand_record_faults()
+        if faults:
+            raise HandToHandRecordError(f"after {where}: " + "; ".join(faults))
+
+    def _part_those_left_behind(self, *figures: CombatantState) -> None:
+        """Part each figure that has just moved from every hand-to-hand
+        partner it is no longer beside, on both records
+        (:meth:`.BattleState.part_hand_to_hand_out_of_reach`), and say so:
+        one ``status`` event a figure, its payload naming them
+        (:data:`HTH_ENDED`). Every move calls it: a step, a shift, a push and
+        the pusher's advance, a turn of a body more than a hex long (ruling
+        17)."""
+        for figure in figures:
+            parted = self.state.part_hand_to_hand_out_of_reach(figure)
+            if not parted:
+                continue
+            names = ", ".join(other.name for other in parted)
+            self.emit(
+                "status",
+                f"{figure.name} is no longer in hand-to-hand with {names}",
+                actor=figure.name,
+                payload={HTH_ENDED: [other.combatant_id for other in parted]},
+            )
 
     def _start_of_turn_missile_state(self) -> None:
         """A crossbow comes a turn closer to loaded; a figure that starts the
@@ -673,12 +792,13 @@ class TurnRunner:
         cast may be made (:meth:`_cast_blocked`, which says why in the log)
         had none on the menu, and the working is lost as it would be at
         their craft action (:attr:`~.magic.CastingEnding.BLOCKED`, house
-        reading ``what_else_breaks_a_craft``): the one cause ends it one
-        way, whether the enemy that closed to hand-to-hand acted before the
-        combatant's last craft action or after it. Anywhere else the
-        combatant chose otherwise with the continuation on offer, and the
-        working is abandoned (:attr:`~.magic.CastingEnding.ABANDONED`, house
-        reading ``another_action_abandons_the_craft``).
+        reading ``what_else_breaks_a_craft``): a grapple. A weapon in hand in
+        hand-to-hand is no such place: the craft action drops it and crafts
+        on (Spencer's rulings of 2026-12-08, tarmar-engine #116), so the
+        continuation is on the menu. Anywhere else the combatant chose
+        otherwise with the continuation on offer, and the working is
+        abandoned (:attr:`~.magic.CastingEnding.ABANDONED`, house reading
+        ``another_action_abandons_the_craft``).
 
         Raises:
             ValueError: for the craft option naming another working, another
@@ -742,16 +862,14 @@ class TurnRunner:
             if not combatant.active:
                 continue  # felled earlier in this very phase
             self.execute_action(combatant)
+            self._check_hand_to_hand_records(f"{combatant.name}'s action")
         self._complete_workings()
         self._lapse_counters()
 
     def _in_action_order(self) -> list[CombatantState]:
         """The active combatants in the Actions phase's order: adjusted DEX,
         high to low, ties by combatant id."""
-        return sorted(
-            self.state.active_combatants(),
-            key=lambda c: (-c.dexterity, c.combatant_id),
-        )
+        return sorted(self.state.active_combatants(), key=combat_math.action_order_key)
 
     # Phase 6 -----------------------------------------------------------------
     def phase_forced_retreat(self) -> None:
@@ -773,12 +891,18 @@ class TurnRunner:
         """Would the combatant's footprint fit at ``anchor`` facing ``facing``?"""
         return movement.footprint_clear(self.state, combatant, anchor, facing)
 
-    def face_towards(self, combatant: CombatantState, target_hex) -> None:
+    def face_towards(
+        self, combatant: CombatantState, target_hex, *, part: bool = True
+    ) -> None:
         """Rotate toward ``target_hex`` — unless a multi-hex body cannot swing.
 
         A multi-hex footprint rotates with its facing; when the rotated body
         would overlap another figure or leave the arena, the figure keeps its
-        old facing (the rules publish no partial-rotation case).
+        old facing (the rules publish no partial-rotation case). A body that
+        swings away from a hand-to-hand partner parts the pair
+        (:meth:`_part_those_left_behind`, ruling 17); a move that turns its
+        figure at the end passes ``part=False`` and parts after writing its
+        own line, so the line saying the pair parted follows the move.
         """
         new_facing = hexes.direction_towards(combatant.position, target_hex)
         if new_facing == combatant.facing:
@@ -788,6 +912,8 @@ class TurnRunner:
         ):
             return
         combatant.facing = new_facing
+        if part:
+            self._part_those_left_behind(combatant)
 
     def push_back(self, pusher: CombatantState, victim: CombatantState) -> None:
         """special-combat-situations.md's Forced Retreat, steps 1–3.
@@ -843,7 +969,9 @@ class TurnRunner:
         )
         if choice.destination not in destinations:
             raise ValueError(
-                f"{choice.destination} is not a hex {victim.name} can be pushed into"
+                f"{victim.name} cannot be pushed "
+                f"{hexes.bearing(victim.position, choice.destination).text}, to "
+                f"{choice.destination}"
             )
         destination = choice.destination
         victim.position = destination
@@ -865,6 +993,7 @@ class TurnRunner:
                 "pusher_to": list(pusher.position),
             },
         )
+        self._part_those_left_behind(victim, pusher)
 
     def survival_saves(self) -> None:
         """:data:`SURVIVAL_SAVE_DICE` ≤ CON for every combatant deep below
@@ -877,6 +1006,11 @@ class TurnRunner:
         −max the save is penalized by how far past that threshold the pool
         sits). The fatal chain on a death references the rolls that put the
         combatant here plus this save.
+
+        The save's ``roll`` event, and the ``info`` event of a save made,
+        carry the figure's ``combatant_id`` under :data:`SURVIVAL_SAVER_KEY`
+        and the Fatigue and Body it rolled at; a fatal save's ``roll`` event
+        is the one its ``death`` event's fatal chain ends on.
         """
         for combatant in self.state.combatants:
             if not combatant.alive or combatant.conscious:
@@ -885,6 +1019,11 @@ class TurnRunner:
             if worst_penalty is None:
                 continue
             save_target = self.profile.reactions.survival_save_target(combatant)
+            saver = {
+                SURVIVAL_SAVER_KEY: combatant.combatant_id,
+                FATIGUE_POOL: combatant.fatigue,
+                BODY_POOL: combatant.body,
+            }
             record, sequence = self.roll(
                 SURVIVAL_SAVE_DICE,
                 purpose="survival",
@@ -895,12 +1034,14 @@ class TurnRunner:
                 judge=lambda save: (
                     "clings to life" if save.total <= save_target else "dies"
                 ),
+                extra_payload=saver,
             )
             if record.total <= save_target:
                 self.emit(
                     "info",
                     f"{combatant.name} clings to life (survival save made)",
                     actor=combatant.name,
+                    payload=dict(saver),
                 )
                 continue
             combatant.fatal_chain.append(sequence)
@@ -933,26 +1074,37 @@ class TurnRunner:
         destination = combatant.chosen_destination
         if destination is None:
             return None
-        reason = movement.refusal(
+        refusal = movement.move_refusal(
             self.state, combatant, combatant.chosen_letter, destination
         )
-        if reason is None:
+        if refusal is None:
             return destination
         combatant.chosen_destination = None
+        refused = hexes.bearing(combatant.position, destination)
         self.emit(
             "info",
-            f"{combatant.name} cannot move to {destination}: {reason}",
+            f"{combatant.name} cannot move {refused.text}: {refusal.text}",
             actor=combatant.name,
-            payload={"destination_refused": list(destination), "reason": reason},
+            payload={
+                "from": list(combatant.position),
+                "destination_refused": list(destination),
+                "bearing": refused.payload(),
+                "reason": refusal.text,
+                "refusal": refusal.payload(),
+            },
         )
         return None
 
-    def _face_chosen_target(self, combatant: CombatantState) -> None:
+    def _face_chosen_target(
+        self, combatant: CombatantState, *, part: bool = True
+    ) -> None:
+        """Face the chosen target, if it is up (:meth:`face_towards`, whose
+        ``part`` this passes on)."""
         if combatant.chosen_target is None:
             return
         target = self.state.by_id(combatant.chosen_target)
         if target.active:
-            self.face_towards(combatant, target.position)
+            self.face_towards(combatant, target.position, part=part)
 
     def move_to_destination(self, combatant: CombatantState) -> None:
         """A gait option's move to its chosen hex (tarmar-engine #20).
@@ -970,8 +1122,9 @@ class TurnRunner:
         path = movement.path_to(self.state, combatant, key, destination)
         if path is None:
             raise ValueError(
-                f"{combatant.name} has no path to {destination}; "
-                "_placed_destination checks it first"
+                f"{combatant.name} has no path to go "
+                f"{hexes.bearing(combatant.position, destination).text}, to "
+                f"{destination}; _placed_destination checks it first"
             )
         start = combatant.position
         steps = 0
@@ -981,24 +1134,25 @@ class TurnRunner:
             combatant.facing = hexes.direction_towards(combatant.position, cell)
             combatant.position = cell
             steps += 1
-        self._face_chosen_target(combatant)
+        self._face_chosen_target(combatant, part=False)
         combatant.moved_this_turn = steps > 0
         if steps == 0:
+            # Not reached today (_placed_destination has just found a path
+            # from where the figure stands unengaged), but a long body that
+            # only turned would still part from a partner it left.
+            self._part_those_left_behind(combatant)
             return
         self.emit(
             "movement",
-            f"{combatant.name} {gait}s {steps} hex(es) to {combatant.position}"
+            f"{combatant.name} {gait}s {hexes.hexes_text(steps)}"
             f"{_net_text(start, combatant.position)}",
             actor=combatant.name,
             payload={
-                "from": list(start),
-                "to": list(combatant.position),
-                "gait": gait,
-                "hexes": steps,
-                "net_hexes": hexes.distance(start, combatant.position),
+                **_movement_payload(start, combatant.position, gait, steps),
                 "destination": list(destination),
             },
         )
+        self._part_those_left_behind(combatant)
         self._pay_gait_fatigue(combatant, gait)
 
     def shift_to(self, combatant: CombatantState) -> None:
@@ -1013,13 +1167,14 @@ class TurnRunner:
         start = combatant.position
         combatant.position = destination
         combatant.moved_this_turn = True
-        self._face_chosen_target(combatant)
+        self._face_chosen_target(combatant, part=False)
         self.emit(
             "movement",
             f"{combatant.name} shifts one hex {hexes.step_text(start, destination)}",
             actor=combatant.name,
             payload={"from": list(start), "to": list(destination), "gait": "shift"},
         )
+        self._part_those_left_behind(combatant)
 
     def move_towards_target(self, combatant: CombatantState) -> None:
         """Movement toward the chosen target at the option's gait.
@@ -1052,23 +1207,20 @@ class TurnRunner:
             combatant.position = cell
             combatant.facing = facing
             steps += 1
-        self.face_towards(combatant, target.position)
+        self.face_towards(combatant, target.position, part=False)
         combatant.moved_this_turn = steps > 0
         if steps == 0:
+            # A body more than a hex long may still have turned.
+            self._part_those_left_behind(combatant)
             return
         self.emit(
             "movement",
-            f"{combatant.name} {gait}s {steps} hex(es) toward {target.name}"
-            f"{_net_text(start, combatant.position)}",
+            f"{combatant.name} {gait}s {hexes.hexes_text(steps)} toward "
+            f"{target.name}{_net_text(start, combatant.position)}",
             actor=combatant.name,
-            payload={
-                "from": list(start),
-                "to": list(combatant.position),
-                "gait": gait,
-                "hexes": steps,
-                "net_hexes": hexes.distance(start, combatant.position),
-            },
+            payload=_movement_payload(start, combatant.position, gait, steps),
         )
+        self._part_those_left_behind(combatant)
         self._pay_gait_fatigue(combatant, gait)
 
     def kite_step(self, combatant: CombatantState) -> None:
@@ -1108,22 +1260,19 @@ class TurnRunner:
                 break
             if not moved:
                 break
-        self.face_towards(combatant, nearest.position)
+        self.face_towards(combatant, nearest.position, part=False)
         if steps:
             combatant.moved_this_turn = True
             self.emit(
                 "movement",
-                f"{combatant.name} steps {steps} hex(es) back from {nearest.name}"
-                f"{_net_text(start, combatant.position)}",
+                f"{combatant.name} steps {hexes.hexes_text(steps)} back from "
+                f"{nearest.name}{_net_text(start, combatant.position)}",
                 actor=combatant.name,
-                payload={
-                    "from": list(start),
-                    "to": list(combatant.position),
-                    "gait": "walk (slow)",
-                    "hexes": steps,
-                    "net_hexes": hexes.distance(start, combatant.position),
-                },
+                payload=_movement_payload(
+                    start, combatant.position, "walk (slow)", steps
+                ),
             )
+        self._part_those_left_behind(combatant)
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:
         """Charge a turn's movement at ``gait`` its Fatigue, if it costs any
@@ -1191,6 +1340,88 @@ class TurnRunner:
             self._acting = False
             self._off_balance_actor = None
 
+    def _refused_in_a_grapple(self, combatant: CombatantState, letter: str) -> bool:
+        """Refuse, in the log, an option outside the menu of the figure's side
+        of a live grapple, and say whether it was refused.
+
+        hand-to-hand-and-grappling.md gives each side its whole menu
+        (:data:`.actions.HELD_MENU`, :data:`.actions.HOLDING_MENU`). Neither
+        offers anything else, but a figure grappled after it chose in Initial
+        Movement still holds that choice when it acts: an attack, a shot, a
+        stance, a weapon to ready, a drop or a rise. It is refused and the
+        turn is lost (tarmar-engine #102, #122). The payload carries the
+        option's letter and the side (``stale_choice_refused``:
+        :data:`.actions.REFUSED_WHILE_HELD` or
+        :data:`.actions.REFUSED_WHILE_HOLDING`), so a consuming game words
+        the line itself, as it does attempt_grapple's refusals; the engine's
+        own line is plain prose that names no menu option.
+
+        A craft the grapple ended this turn is the one exception: it already
+        took the action, and :meth:`craft_working` says so in its own line,
+        so the loss is logged once, not twice.
+        """
+        if (
+            letter == actions.CRAFT_OPTION
+            and combatant.combatant_id in self._crafts_ended
+        ):
+            return False
+        if combatant.grappled_by is not None:
+            if letter in actions.HELD_MENU:
+                return False
+            side, words = actions.REFUSED_WHILE_HELD, "is held"
+        elif combatant.grappling is not None:
+            if letter in actions.HOLDING_MENU:
+                return False
+            side = actions.REFUSED_WHILE_HOLDING
+            words = f"is holding {self.state.by_id(combatant.grappling).name}"
+        else:
+            return False
+        refused = (
+            "ready a new weapon"
+            if letter in actions.NEW_WEAPON_OPTIONS
+            else "take the action chosen"
+        )
+        self.emit(
+            "info",
+            f"{combatant.name} {words} and cannot {refused}",
+            actor=combatant.name,
+            payload={"letter": letter, "stale_choice_refused": side},
+        )
+        return True
+
+    def _shot_refused_in_hand_to_hand(
+        self, combatant: CombatantState, letter: str
+    ) -> bool:
+        """Refuse, in the log, a shot chosen before an enemy came into
+        hand-to-hand with the shooter, and say whether it was refused.
+
+        Spencer's ruling of 2026-12-08 (tarmar-engine #116): a MISSILE
+        ATTACK or ONE LAST SHOT (:data:`.actions.SHOT_OPTIONS`) whose shooter
+        is in hand-to-hand when it acts is refused and the turn is lost,
+        whatever the weapon (a bow, sling, crossbow or a weapon thrown). The
+        Hand-to-Hand Combat table offers neither, so only a choice made in
+        Initial Movement before an enemy's strike or charge put the pair in
+        close reaches here; a shooter held in a grapple is refused first, by
+        :meth:`_refused_in_a_grapple`. One ``info`` event, with the payload
+        ``{"letter": <the option's key>, "stale_choice_refused":``
+        :data:`.actions.REFUSED_SHOT_IN_HAND_TO_HAND` ``}``, the shape a
+        grapple's refusal has, so a consuming game words the line itself.
+        """
+        if letter not in actions.SHOT_OPTIONS or not movement.in_hand_to_hand(
+            self.state, combatant
+        ):
+            return False
+        self.emit(
+            "info",
+            f"{combatant.name} is in hand-to-hand and cannot take the shot chosen",
+            actor=combatant.name,
+            payload={
+                "letter": letter,
+                "stale_choice_refused": actions.REFUSED_SHOT_IN_HAND_TO_HAND,
+            },
+        )
+        return True
+
     def _action_roll_penalty(self, combatant: CombatantState) -> int:
         """The situational penalty a roll the figure makes as its action owes.
 
@@ -1225,6 +1456,15 @@ class TurnRunner:
 
     def _execute_option(self, combatant: CombatantState) -> None:
         letter = actions.base_option(combatant.chosen_letter)
+        if letter in ("a", "sprint"):
+            # Movement only, and the movement is made in phase 3 or 4, before
+            # any grapple of this turn takes hold: there is no action left to
+            # refuse.
+            return
+        if self._refused_in_a_grapple(combatant, letter):
+            return
+        if self._shot_refused_in_hand_to_hand(combatant, letter):
+            return
         if letter in ("g", "p"):
             combatant.prone = False
             self.emit(
@@ -1234,8 +1474,6 @@ class TurnRunner:
                 payload={"letter": letter},
             )
             return
-        if letter in ("a", "sprint"):
-            return  # movement only
         if letter == "c":
             combatant.dodging = True
             self.emit(
@@ -1251,6 +1489,9 @@ class TurnRunner:
             return
         if letter == "e":
             self.ready_weapon(combatant)
+            return
+        if letter in actions.SHEATHE_OPTIONS:
+            self.sheathe_weapon(combatant)
             return
         if letter == "m":
             self.change_weapon(combatant)
@@ -1268,13 +1509,14 @@ class TurnRunner:
                 payload={"defending": True},
             )
             return
-        if letter == "n":
+        if letter == actions.DISENGAGE_OPTION:
             self.disengage_step(combatant)
             return
         if letter == "o":
             self.attempt_grapple(combatant)
             return
-        if letter == "v":  # Struggle Free when held, else the HTH DISENGAGE
+        # Struggle Free when held, else the HTH DISENGAGE.
+        if letter == actions.HTH_DISENGAGE_OPTION:
             if combatant.grappled_by is not None:
                 self.grapple_struggle_free(combatant)
             else:
@@ -1340,6 +1582,9 @@ class TurnRunner:
         if letter in ("b", "j"):
             self.melee_attack(combatant)
             return
+        if letter == actions.CHARGE_HTH_OPTION:
+            self.charge_into_hand_to_hand(combatant)
+            return
         if letter == "f":
             self.missile_attack(combatant)
             return
@@ -1372,23 +1617,137 @@ class TurnRunner:
             ),
         )
 
+    def _blow_lands_in_close(
+        self, attacker: CombatantState, defender: CombatantState
+    ) -> bool:
+        """Is ``attacker``'s melee blow at ``defender`` made in hand-to-hand:
+        the attacker in it, as the board stands, and the defender beside it
+        (:func:`.combat_math.blow_lands_in_close`)?"""
+        return combat_math.blow_lands_in_close(
+            attacker,
+            defender,
+            attacker_in_close=movement.in_hand_to_hand(self.state, attacker),
+        )
+
+    def _melee_bonus_in_close(
+        self, attacker: CombatantState, defender: CombatantState
+    ) -> int:
+        """The HTH +4 a melee attack with a dagger takes when it lands in
+        hand-to-hand (:meth:`_blow_lands_in_close`,
+        :func:`.combat_math.strikes_with_a_dagger_in_close`), else 0. A
+        weapon that is no dagger takes range zero's −4 instead, which
+        :func:`.combat_math.attack_numbers` adds."""
+        if combat_math.strikes_with_a_dagger_in_close(
+            attacker, close=self._blow_lands_in_close(attacker, defender)
+        ):
+            return self.profile.grapple.to_hit_bonus
+        return 0
+
     def melee_attack(self, combatant: CombatantState) -> None:
+        """ATTACK (j) and CHARGE ATTACK (b): a swing of the weapon in hand.
+
+        One its maker makes in hand-to-hand, at whoever it is aimed, whether
+        chosen in close or chosen before an enemy's strike put the pair
+        there, is made at range zero, −4 to hit, with a weapon that is no
+        dagger (:func:`.combat_math.swings_at_range_zero`), and with a dagger
+        is a dagger strike at the HTH +4 (:meth:`_melee_bonus_in_close`;
+        Spencer's rulings of 2026-12-08, tarmar-engine #116).
+        """
         target = self._living_target(combatant, combatant.chosen_target)
         if target is None:
             return
         if not combat_math.figures_adjacent(combatant, target):
             if combatant.combatant_id in target.disengaged_from:
                 self._strike_at_disengager(combatant, target)
-                return
-            self.emit(
-                "info",
-                f"{combatant.name}'s charge fell short of {target.name}",
-                actor=combatant.name,
-            )
+            elif (
+                actions.base_option(combatant.chosen_letter or "")
+                in actions.CHARGE_OPTIONS
+            ):
+                self._charge_fell_short(combatant, target)
+            else:
+                self._attack_out_of_reach(combatant, target)
             return
         combatant.chosen_target = target.combatant_id
         self.face_towards(combatant, target.position)
-        self.resolve_attack(combatant, target, ranged=False)
+        self.resolve_attack(
+            combatant,
+            target,
+            ranged=False,
+            extra_situational=self._melee_bonus_in_close(combatant, target),
+        )
+
+    def charge_into_hand_to_hand(self, combatant: CombatantState) -> None:
+        """CHARGE ATTACK into hand-to-hand (tarmar-engine #116).
+
+        action-options.md's row b, CHARGE ATTACK, is "Jog or less" and a
+        "Melee attack, or CHARGE ATTACK (HTH): strike with bare hands or
+        dagger". Spencer's
+        ruling of 2026-12-08: the HTH ending is a strike with bare hands or a
+        dagger under the entry conditions an HTH ATTACK (t) needs, not a
+        grapple, a weapon in hand that is no dagger dropped first. The jog
+        was phase 3's (or 4's, yielded); here a charge that ended short of
+        its target says so, and one that arrived strikes as
+        :meth:`hth_strike` does, which refuses it when no entry condition
+        holds from where it ended. No
+        strike at a disengager: that is a melee attack's (#777), and the
+        charge's target is the figure it chose, not one beside it.
+        """
+        if combatant.chosen_target is not None:
+            target = self.state.by_id(combatant.chosen_target)
+            if target.active and not combat_math.figures_adjacent(combatant, target):
+                self._charge_fell_short(
+                    combatant,
+                    target,
+                    payload={
+                        CHARGE_FELL_SHORT: True,
+                        "target": target.combatant_id,
+                    },
+                )
+                return
+        self.hth_strike(combatant)
+
+    def _charge_fell_short(
+        self,
+        combatant: CombatantState,
+        target: CombatantState,
+        *,
+        payload: dict | None = None,
+    ) -> None:
+        """Log a CHARGE ATTACK that ended short of its target.
+
+        Args:
+            combatant: The charging figure.
+            target: The figure it charged.
+            payload: The line's structured payload. The melee ending's line
+                has carried none since before the recorded event streams, so
+                it passes none and they still match.
+        """
+        self.emit(
+            "info",
+            f"{combatant.name}'s charge fell short of {target.name}",
+            actor=combatant.name,
+            payload=payload,
+        )
+
+    def _attack_out_of_reach(
+        self, attacker: CombatantState, target: CombatantState
+    ) -> None:
+        """Log an ATTACK (j) whose target is no longer beside it.
+
+        A j is no charge, so it is not said to fall short: its target moved
+        off between the choice and the Actions phase, as a hand-to-hand
+        partner that broke away with DISENGAGE (v) does, and gives no strike
+        as it goes (``hth_disengage_leaves_every_partner``). One ``info``
+        event, worded as a grapple's refusal is ("could not close on"), its
+        payload ``{"attack_out_of_reach": true, "target": <id>}``
+        (:data:`ATTACK_OUT_OF_REACH`).
+        """
+        self.emit(
+            "info",
+            f"{attacker.name} could not reach {target.name} to attack",
+            actor=attacker.name,
+            payload={ATTACK_OUT_OF_REACH: True, "target": target.combatant_id},
+        )
 
     def _strike_at_disengager(
         self, attacker: CombatantState, target: CombatantState
@@ -1399,7 +1758,12 @@ class TurnRunner:
         The disengager stepped away at its own place in the adjDEX order, so
         a slower enemy it was next to reaches it now, a hex off, at a to-hit
         penalty of the gap between their adjDEX. (A faster one struck before
-        the step; an equal one strikes at no penalty.)
+        the step; an equal one strikes at no penalty.) The strike is an
+        ordinary melee attack even when the striker is in hand-to-hand with
+        another figure: the disengager is no longer beside it, so neither
+        range zero's −4 nor a dagger's HTH +4 applies
+        (:meth:`_blow_lands_in_close`; Spencer's ruling 16 of 2026-12-09,
+        tarmar-engine #116).
         """
         penalty = max(0, target.dexterity - attacker.dexterity)
         self.emit(
@@ -1412,7 +1776,12 @@ class TurnRunner:
         )
         attacker.chosen_target = target.combatant_id
         self.face_towards(attacker, target.position)
-        self.resolve_attack(attacker, target, ranged=False, extra_situational=-penalty)
+        self.resolve_attack(
+            attacker,
+            target,
+            ranged=False,
+            extra_situational=self._melee_bonus_in_close(attacker, target) - penalty,
+        )
 
     def missile_attack(
         self, combatant: CombatantState, *, last_shot: bool = False
@@ -1422,7 +1791,9 @@ class TurnRunner:
         An archer who chose f and was engaged before it could loose — charged
         in movement — takes One Last Shot instead when its missile weapon was
         ready before the engagement (action-options.md: "Fire missile (if
-        ready before engaged)"; #776); otherwise it defends, as before. A bow
+        ready before engaged)"; #776); otherwise it defends, as before. One
+        put in hand-to-hand before it could loose never reaches here: its
+        shot is refused (:meth:`_shot_refused_in_hand_to_hand`). A bow
         in quick enough hands looses twice (weapons.md "2 shots/turn if
         adjDEX N+"), a crossbow then needs its turns to reload, and a thrown
         weapon leaves the hand and lies where it fell (#781/#812).
@@ -1528,6 +1899,7 @@ class TurnRunner:
             extra_situational=extra_situational,
             ignore_attacker_skill=weapon_override is not None,
             ignore_defender_bonuses=ignore_defender_bonuses,
+            close=movement.in_hand_to_hand(self.state, attacker),
         )
         bonus = numbers.bonus - self._action_roll_penalty(attacker)
         # The three dice are thrown first and logged after, so each one can
@@ -1585,24 +1957,30 @@ class TurnRunner:
         # Everything the score was forecast from, restated as what actually
         # faced the dice: weapon, reach, to-hit bonus and Target Number.
         arc_note = f" from the {numbers.arc}" if numbers.arc != "front" else ""
+        payload = {
+            "target": defender.combatant_id,
+            "outcome": result["outcome"],
+            "arc": numbers.arc,
+            "ranged": ranged,
+            "attack_roll": attack_sequence,
+            "weapon": weapon.name,
+            "distance": numbers.distance,
+            "to_hit_bonus": bonus,
+            "target_number": numbers.target_number,
+        }
+        if numbers.at_range_zero:
+            # A weapon kept in hand-to-hand swings at range zero (Spencer's
+            # rulings of 2026-12-08, tarmar-engine #116). Only then, so every
+            # other swing's line is the one the recorded streams hold.
+            payload[RANGE_ZERO_TO_HIT_KEY] = numbers.range_penalty
         self.emit(
             "action",
             f"{attacker.name} {verb} {defender.name}{arc_note} with "
-            f"{weapon.name} at {combat_math.hexes_text(numbers.distance)} "
+            f"{weapon.name} at {combat_math.reach_text(numbers)} "
             f"(d20 {bonus:+d} vs TN {numbers.target_number}): "
             f"{result['outcome']}",
             actor=attacker.name,
-            payload={
-                "target": defender.combatant_id,
-                "outcome": result["outcome"],
-                "arc": numbers.arc,
-                "ranged": ranged,
-                "attack_roll": attack_sequence,
-                "weapon": weapon.name,
-                "distance": numbers.distance,
-                "to_hit_bonus": bonus,
-                "target_number": numbers.target_number,
-            },
+            payload=payload,
         )
         if result["fumble"]:
             self.apply_fumble(attacker, result["fumble_detail"], weapon=weapon)
@@ -1757,6 +2135,49 @@ class TurnRunner:
         combatant.weapon = self._unarmed_weapon(combatant)
         combatant.weapon_skill_level = 0
 
+    def _free_hands_to_close(self, combatant: CombatantState) -> None:
+        """Drop the weapon in hand, free, to fight in close.
+
+        Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand
+        needs free hands or a dagger in hand, and a figure holding another
+        weapon (:func:`.weapons.holds_weapon_unusable_in_close`) may drop
+        it, free, the same turn, then fight in close. It falls to the
+        figure's hex, as a fumbled weapon does, to be picked up again
+        (#780); the line's payload says so (:data:`DROPPED_TO_CLOSE`). With
+        bare hands or a dagger in hand, nothing is dropped.
+        """
+        if weapons.holds_weapon_unusable_in_close(combatant):
+            self._drop_weapon_free(
+                combatant, purpose="fight in close", payload_key=DROPPED_TO_CLOSE
+            )
+
+    def _drop_weapon_free(
+        self, combatant: CombatantState, *, purpose: str, payload_key: str
+    ) -> None:
+        """The weapon in hand falls to the figure's hex, a free drop, and the
+        log says so.
+
+        Args:
+            combatant: The figure dropping it.
+            purpose: What it drops it to do, ending the line: "fight in
+                close".
+            payload_key: The payload key that marks the drop
+                (:data:`DROPPED_TO_CLOSE`, :data:`DROPPED_TO_CRAFT`); the
+                payload names the weapon and the hex it lies in.
+        """
+        weapon = combatant.weapon
+        self._weapon_leaves_hand(combatant, lands_at=combatant.position)
+        self.emit(
+            "status",
+            f"{combatant.name} drops the {weapon.name} to {purpose}",
+            actor=combatant.name,
+            payload={
+                payload_key: True,
+                "weapon": weapon.name,
+                "lands_at": list(combatant.position),
+            },
+        )
+
     @staticmethod
     def _take_up(combatant: CombatantState, weapon: WeaponState) -> None:
         """Ready ``weapon`` at the figure's skill with it."""
@@ -1847,6 +2268,40 @@ class TurnRunner:
             },
         )
 
+    def sheathe_weapon(self, combatant: CombatantState) -> None:
+        """SHEATHE WEAPON (w engaged, x in hand-to-hand): "Sling weapon in
+        hand; hands free (takes turn)" (Spencer's ruling of 2026-12-08,
+        tarmar-engine #116).
+
+        The weapon in hand goes onto the figure, still carried, at the skill
+        it has with it, as READY WEAPON slings one, and its hands are free;
+        nothing is readied. A w chosen engaged sheathes as well when an
+        enemy has since come into hand-to-hand with the figure; a held
+        figure's choice is refused first (#122).
+        """
+        weapon = combatant.weapon
+        if not weapon.item_id or combatant.is_beast:
+            self.emit(
+                "info",
+                f"{combatant.name} has nothing in hand to sheathe",
+                actor=combatant.name,
+            )
+            return
+        combatant.weapon_skills[weapon.item_id] = combatant.weapon_skill_level
+        combatant.spare_weapons.append(weapon)
+        combatant.weapon = self._unarmed_weapon(combatant)
+        combatant.weapon_skill_level = 0
+        self.emit(
+            "action",
+            f"{combatant.name} sheathes the {weapon.name}",
+            actor=combatant.name,
+            payload={
+                "letter": actions.base_option(combatant.chosen_letter),
+                "weapon": weapon.name,
+                SHEATHED: True,
+            },
+        )
+
     def drop_prone(self, combatant: CombatantState) -> None:
         """DROP (d): "Go prone or kneeling". Kneeling is not a state the
         engine keeps, so the figure goes prone."""
@@ -1874,6 +2329,13 @@ class TurnRunner:
 
         "Move 1 hex any direction instead of attack": to the chosen hex, or
         with none, away from the first adjacent enemy (tarmar-engine #20).
+
+        One chosen while engaged, before an enemy came into hand-to-hand with
+        the figure, is made as the hand-to-hand DISENGAGE, v: 4d6 ≤ DEX,
+        stepping clear on a success and staying in close on a failure
+        (:meth:`hth_disengage`; Spencer's ruling 17 of 2026-12-09,
+        tarmar-engine #116). One ``info`` event says so first, its payload
+        ``{"letter": "n", "stale_choice_became": "v"}``.
         """
         if self.profile.grapple.locks_movement(
             combatant.grappled_by, combatant.grappling
@@ -1888,7 +2350,23 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return
-        adjacent = movement.left_behind(self.state, combatant, "n")
+        if movement.in_hand_to_hand(self.state, combatant):
+            self.emit(
+                "info",
+                f"{combatant.name} is in hand-to-hand and must break away "
+                "to step clear",
+                actor=combatant.name,
+                payload={
+                    "letter": actions.base_option(combatant.chosen_letter),
+                    STALE_CHOICE_BECAME: actions.HTH_DISENGAGE_OPTION,
+                },
+            )
+            # The choice is the v from here on, so a hex chosen with it is
+            # checked as v's (movement.placement).
+            combatant.chosen_letter = actions.HTH_DISENGAGE_OPTION
+            self.hth_disengage(combatant)
+            return
+        adjacent = movement.left_behind(self.state, combatant, actions.DISENGAGE_OPTION)
         if not adjacent:
             return
         threat = adjacent[0]
@@ -1911,6 +2389,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"from": list(start), "to": list(destination), "gait": "shift"},
         )
+        self._part_those_left_behind(combatant)
 
     # --------------------------------------------------------------- grapple
     def attempt_grapple(self, attacker: CombatantState) -> None:
@@ -1922,7 +2401,9 @@ class TurnRunner:
         dealing damage. A natural 20 grapples automatically and stuns the
         target off-balance (no confirm roll — there is no damage to double);
         a natural 1 fumbles onto the grapple-specific table
-        (:meth:`apply_grapple_fumble`)."""
+        (:meth:`apply_grapple_fumble`). A figure holding a weapon that is no
+        dagger drops it to its hex first, free, once the attempt is not
+        refused (:meth:`_free_hands_to_close`, tarmar-engine #116)."""
         # Options are chosen in Phase 3 and enacted in Phase 5, with
         # everyone's movement in between, so a declared attempt can arrive at
         # a target that stepped away, was felled, or was grabbed by somebody
@@ -1988,6 +2469,7 @@ class TurnRunner:
                 },
             )
             return
+        self._free_hands_to_close(attacker)
         self._enter_hth(attacker, defender)
         numbers = combat_math.attack_numbers(
             attacker,
@@ -2242,7 +2724,9 @@ class TurnRunner:
         even with no clear hex to step to (coordinator's ruling under the
         standing rule; Spencer may overrule).
         """
-        partners = movement.left_behind(self.state, combatant, "v")
+        partners = movement.left_behind(
+            self.state, combatant, actions.HTH_DISENGAGE_OPTION
+        )
         if not partners:
             self.emit(
                 "info",
@@ -2279,7 +2763,7 @@ class TurnRunner:
                 "from": list(start),
                 "to": list(combatant.position),
                 "gait": "shift",
-                "hth_ended": [partner.combatant_id for partner in partners],
+                HTH_ENDED: [partner.combatant_id for partner in partners],
             },
         )
 
@@ -2288,7 +2772,10 @@ class TurnRunner:
         already drawn) against your captor, at the same HTH +4 both of you
         already have." Full crit/fumble resolution via :meth:`resolve_attack`
         — with the drawn dagger and its own Weapon skill when one is in hand
-        (#822), bare-handed otherwise."""
+        (#822), bare-handed otherwise. A held figure holding any other weapon
+        drops it to its hex, free, first, and strikes bare-handed
+        (:meth:`_free_hands_to_close`; Spencer's ruling of 2026-12-08,
+        tarmar-engine #116)."""
         grappler_id = combatant.grappled_by
         if grappler_id is None:
             return
@@ -2298,6 +2785,7 @@ class TurnRunner:
             # nobody; end the stale hold rather than swinging at a body (#11).
             self._release_grapples_involving(grappler)
             return
+        self._free_hands_to_close(combatant)
         self.resolve_attack(
             combatant,
             grappler,
@@ -2317,7 +2805,11 @@ class TurnRunner:
         requires", entered only under one of "Entering Hand-to-Hand"'s
         conditions (#823). The strike takes the HTH +4, no Weapon skill
         bare-handed ("there is no bare-hands entry in the skill catalog"),
-        and a dagger's own skill if one is in hand.
+        and a dagger's own skill if one is in hand. A figure holding any
+        other weapon drops it to its hex, free, once an entry condition
+        admits the strike (:meth:`_free_hands_to_close`; Spencer's rulings
+        of 2026-12-08, tarmar-engine #116, which replace #19's punch beside
+        the weapon).
         """
         target = None
         if combatant.chosen_target is not None:
@@ -2339,12 +2831,16 @@ class TurnRunner:
                 payload={"hth_refused": True, "target": target.combatant_id},
             )
             return
+        # Hand-to-hand needs free hands or a dagger in hand: another weapon
+        # is dropped first, free (Spencer's rulings of 2026-12-08,
+        # tarmar-engine #116).
+        self._free_hands_to_close(combatant)
         self._enter_hth(combatant, target)
         self.face_towards(combatant, target.position)
         # Inside hand-to-hand "both combatants get +4": the struck figure's
         # own HTH strike (t) back takes it too, with no entry condition
-        # needed. Its menu is the HTH table, so an armed partner strikes back
-        # with bare hands or a dagger, never its weapon (tarmar-engine #19).
+        # needed, made as this one is, its weapon dropped first; or it swings
+        # the weapon it keeps at range zero, −4 (ATTACK, j).
         self.resolve_attack(
             combatant,
             target,
@@ -2357,11 +2853,15 @@ class TurnRunner:
         )
 
     def draw_dagger(self, combatant: CombatantState) -> None:
-        """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822).
+        """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822), for a
+        figure in hand-to-hand; whatever it held falls to its hex.
 
-        A held figure may not ready a weapon that needs a free hand; the
-        dagger is the one it may draw, and whatever it held falls to its hex.
-        Which dagger, and whether there is one to draw, is
+        A held figure draws nothing: hand-to-hand-and-grappling.md says it
+        cannot "ready a new weapon", and strikes back with a dagger only "if
+        already drawn" (tarmar-engine #102). Its menu does not offer the
+        draw, and :meth:`_refused_in_a_grapple` refuses it in the log, as
+        it refuses every option outside a held figure's menu. Which dagger,
+        and whether there is one to draw, is
         :func:`.weapons.dagger_to_draw`'s reading, the menu's own. A failed
         roll leaves the dagger where it is carried and the hand as it was.
         """
@@ -2530,6 +3030,9 @@ class TurnRunner:
             self._log_lacks_mana(combatant, spell, push_mana)
             return
         self._check_debt_cap(combatant, spell, shortfall)
+        self._free_hands_to_cast(
+            combatant, spell, purpose="cast", payload_key=DROPPED_TO_CAST
+        )
         self._roll_and_resolve(
             combatant,
             spell,
@@ -2765,13 +3268,40 @@ class TurnRunner:
             self.state.by_id(combatant_id).name for combatant_id in combatant_ids
         )
 
+    def _free_hands_to_cast(
+        self, caster: CombatantState, spell: Spell, *, purpose: str, payload_key: str
+    ) -> None:
+        """Drop the weapon in hand, free, to cast in hand-to-hand.
+
+        The HTH table: "CAST SPELL — Hands free (a weapon in hand drops,
+        free) or no-gesture spell" (tarmar-engine #19). Spencer's ruling of
+        2026-12-08 (tarmar-engine #116): a caster in hand-to-hand with a
+        weapon in hand (a dagger too) casting a spell it needs its hands for
+        (:func:`.policy.casting_drops_the_weapon`) drops the weapon to its
+        hex, free, and casts; the same for a working begun or crafted on.
+        The one place a cast, a new craft and a craft's continuation free
+        their hands; a cast that is refused or not paid for drops nothing.
+
+        Args:
+            caster: The caster.
+            spell: The spell or working.
+            purpose: What it drops the weapon to do, ending the line: "cast".
+            payload_key: :data:`DROPPED_TO_CAST` or :data:`DROPPED_TO_CRAFT`.
+        """
+        if movement.in_hand_to_hand(
+            self.state, caster
+        ) and policy.casting_drops_the_weapon(caster, spell.key):
+            self._drop_weapon_free(caster, purpose=purpose, payload_key=payload_key)
+
     def _cast_blocked(self, caster: CombatantState, spell: Spell) -> bool:
         """Is the caster where it may not cast this spell? The refusal is
         logged here.
 
-        The one guard on a grapple and on hand-to-hand, for a cast and for a
-        working alike. A spell the caster has no mastery of reads at level 1:
-        refused in a grapple, and in hand-to-hand with a weapon in hand.
+        The one guard on a grapple, for a cast and for a working alike. A
+        spell the caster has no mastery of reads at level 1 and is refused
+        in a grapple. Hand-to-hand refuses nothing: a weapon in hand is
+        dropped, free (:meth:`_free_hands_to_cast`; Spencer's ruling of
+        2026-12-08, tarmar-engine #116).
 
         Returns:
             Whether the casting is refused.
@@ -2789,22 +3319,6 @@ class TurnRunner:
                 f"{caster.name} is locked in a grapple and cannot cast "
                 f"{spell.name} without gestures and words",
                 actor=caster.name,
-            )
-            return True
-        if (
-            movement.in_hand_to_hand(self.state, caster)
-            and caster.weapon.item_id
-            and caster.spell_mastery.get(spell.key, 1) < policy.HTH_NO_GESTURE_MASTERY
-        ):
-            # The HTH table: "CAST SPELL — If hands free or no-gesture
-            # spell" (tarmar-engine #19), held here as well as on the menu.
-            self.emit(
-                "info",
-                f"{caster.name} is in hand-to-hand with the "
-                f"{caster.weapon.name} in hand and cannot cast {spell.name} "
-                "without gestures",
-                actor=caster.name,
-                payload={"hth_cast_refused": True, "spell": spell.key},
             )
             return True
         return False
@@ -3123,8 +3637,12 @@ class TurnRunner:
           ``craft_fixes_push_and_borrow_at_the_start``).
         * **The continuation** of the craft that stands, which Initial
           Movement has already held the choice to
-          (:meth:`_settle_craft_choice`). A combatant where no cast may be
-          made (:meth:`_cast_blocked`) loses the working
+          (:meth:`_settle_craft_choice`). A combatant in hand-to-hand with
+          a weapon in hand drops it to its hex, free, and crafts on, as one
+          beginning a craft there does (:meth:`_free_hands_to_cast`,
+          :data:`DROPPED_TO_CRAFT`; Spencer's rulings of 2026-12-08,
+          tarmar-engine #116). One where no cast may be made
+          (:meth:`_cast_blocked`) loses the working
           (:attr:`~.magic.CastingEnding.BLOCKED`).
 
         Then the share falls due: what the craft will have gathered after
@@ -3175,6 +3693,13 @@ class TurnRunner:
         if standing is not None and self._cast_blocked(combatant, working):
             self._lose_working(combatant, CastingEnding.BLOCKED)
             return
+        if standing is not None:
+            # In hand-to-hand a caster holding a weapon drops it, free, and
+            # crafts on (Spencer's rulings of 2026-12-08, tarmar-engine #116;
+            # house reading what_else_breaks_a_craft).
+            self._free_hands_to_cast(
+                combatant, working, purpose="craft on", payload_key=DROPPED_TO_CRAFT
+            )
         mana_total = casting_mana(working, craft.push_mana)
         turns = true_magic.turns_for(working.level)
         share = true_magic.share_due(craft)
@@ -3325,6 +3850,9 @@ class TurnRunner:
         if caster.mana < mana_total and not borrow:
             self._log_lacks_mana(caster, working, push_mana)
             return None
+        self._free_hands_to_cast(
+            caster, working, purpose="craft", payload_key=DROPPED_TO_CRAFT
+        )
         caster.crafting = craft
         for active_key in list(caster.active_spells):
             self._end_active_spell(caster, active_key)

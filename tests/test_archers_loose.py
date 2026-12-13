@@ -80,15 +80,23 @@ class TheDodgeIsWorthTheShotsItGuardsAgainstTest(TestCase):
         self.assertEqual(chosen(state), DODGE)
 
 
-class TheArchersFightEndsTest(TestCase):
-    """Whole fights of the unfinished rows: both archers hurt, begun in
-    hand-to-hand, the policy on both sides."""
+#: The boards the fights are played from: begun in hand-to-hand, as the
+#: unfinished rows were, and two hexes apart, the board they cycled on.
+FIGHT_BOARDS = {
+    "hand-to-hand": held_pair,
+    "two hexes apart": lambda figure, partner: apart(2, figure, partner),
+}
 
-    def play(self, figure: dict, seed: int) -> tuple[int, list[str], bool]:
-        """One seeded fight: the turns it took, every option an archer chose
-        free of the other with a loaded bow in hand while the other held
-        one, and whether it ended."""
-        state = held_pair(figure, PARTNER)
+
+class TheArchersFightEndsTest(TestCase):
+    """Whole fights of the unfinished rows: both archers hurt, the policy on
+    both sides."""
+
+    def play(self, board: str, figure: dict, seed: int) -> tuple[int, list[str], bool]:
+        """One seeded fight from ``board``: the turns it took, every option an
+        archer chose free of the other with a loaded bow in hand while the
+        other held one, and whether it ended."""
+        state = FIGHT_BOARDS[board](figure, PARTNER)
         first, second = state.by_id(1), state.by_id(2)
         free_choices: list[str] = []
 
@@ -116,13 +124,23 @@ class TheArchersFightEndsTest(TestCase):
         """Before the price, these fights stood at the 1000th turn or ended
         only once a bow had broken, and an archer free of the other took
         DODGE on nearly every such turn. Now each fight ends, and with a
-        loaded bow in hand and the other apart an archer always looses."""
-        loosed = 0
-        for figure in FIGURES:
-            for seed in FIGHT_SEEDS:
-                with self.subTest(dexterity=figure["dexterity"], seed=seed):
-                    turns, free_choices, ended = self.play(figure, seed)
-                    self.assertTrue(ended, f"still fighting at turn {turns}")
-                    self.assertEqual(set(free_choices) - {MISSILE_ATTACK}, set())
-                    loosed += len(free_choices)
-        self.assertGreater(loosed, 100)
+        loaded bow in hand and the other apart an archer always looses.
+
+        Since Spencer's rulings of 2026-12-08 (tarmar-engine #116) an archer
+        in hand-to-hand drops its bow to strike, there being no swing with a
+        bow and, in plate at DEX 5 to 8, a DISENGAGE that comes off about once
+        in a thousand rolls; so the fights begun in close end with both bows
+        on the ground, and the loosing is counted from the board apart
+        (1148 shots over its twelve fights when this was written)."""
+        loosed = {board: 0 for board in FIGHT_BOARDS}
+        for board in FIGHT_BOARDS:
+            for figure in FIGURES:
+                for seed in FIGHT_SEEDS:
+                    with self.subTest(
+                        board=board, dexterity=figure["dexterity"], seed=seed
+                    ):
+                        turns, free_choices, ended = self.play(board, figure, seed)
+                        self.assertTrue(ended, f"still fighting at turn {turns}")
+                        self.assertEqual(set(free_choices) - {MISSILE_ATTACK}, set())
+                        loosed[board] += len(free_choices)
+        self.assertGreater(loosed["two hexes apart"], 100)

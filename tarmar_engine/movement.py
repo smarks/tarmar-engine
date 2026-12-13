@@ -21,8 +21,8 @@ tarmar-studio #819 and #866):
   hex in the Actions phase. A held figure's Struggle Free is v too.
 * **Gait** — MOVE (a, at the Run; "sprint" at the Sprint), DODGE (c) and
   DROP (d) at "Jog or less", and the yielded MOVE and DODGE, may end at any
-  hex the gait reaches along a clear path. A CHARGE goes at its target and
-  takes no hex.
+  hex the gait reaches along a clear path. A CHARGE, either ending
+  (``actions.CHARGE_OPTIONS``), goes at its target and takes no hex.
 
 ``Candidate.destination`` carries the hex; ``None`` keeps the derived move.
 The engine checks a destination with :func:`refusal` when the option is
@@ -43,12 +43,14 @@ Hex = tuple[int, int]
 
 # Gait by movement option: the gait each phase-3/4 mover moves at toward its
 # target (movement.md's Speed table; action-options.md's Move column). DODGE
-# is "Jog or less" and moves toward the missile threat it dodges (#819).
+# is "Jog or less" and moves toward the missile threat it dodges (#819). A
+# CHARGE ATTACK jogs at its target whichever way it ends (tarmar-engine #116).
 MOVEMENT_GAITS: dict[str, str] = {
     "a": "run",
     "sprint": "sprint",
     "b": "jog",
     "c": "jog",
+    actions.CHARGE_HTH_OPTION: "jog",
 }
 
 #: movement.md's Speed table: the Fatigue a combat turn at each gait costs.
@@ -89,18 +91,25 @@ GAIT_FATIGUE_COSTS: dict[str, int] = {
 WALK_SLOW_OPTIONS: frozenset[str] = frozenset({"f", "h"})
 
 #: Options whose move may end at a placed hex, and the gait that bounds it:
-#: the target-derived movers less the CHARGE, plus DROP ("Jog or less").
+#: the target-derived movers less the CHARGE (either ending), plus DROP ("Jog
+#: or less").
 PLACED_GAITS: dict[str, str] = {
-    **{key: gait for key, gait in MOVEMENT_GAITS.items() if key != "b"},
+    **{
+        key: gait
+        for key, gait in MOVEMENT_GAITS.items()
+        if key not in actions.CHARGE_OPTIONS
+    },
     "d": "jog",
 }
 
 #: The engaged options whose Move column is "Shift/still" and that the engine
 #: implements (action-options.md, Engaged Figures). n is a step, below.
-SHIFT_OPTIONS: frozenset[str] = frozenset({"j", "k", "m", "o", "r"})
+SHIFT_OPTIONS: frozenset[str] = frozenset({"j", "k", "m", "o", "r", "w"})
 
 #: Options that move one hex in the Actions phase.
-STEP_OPTIONS: frozenset[str] = frozenset({"n", "v"})
+STEP_OPTIONS: frozenset[str] = frozenset(
+    {actions.DISENGAGE_OPTION, actions.HTH_DISENGAGE_OPTION}
+)
 
 
 def gait_allowance(combatant: CombatantState, gait: str) -> int:
@@ -195,7 +204,7 @@ def left_behind(
         raise ValueError(
             f"{letter!r} is not a step-away option ({sorted(STEP_OPTIONS)})"
         )
-    if letter == "n":
+    if letter == actions.DISENGAGE_OPTION:
         return [
             enemy
             for enemy in state.enemies_of(actor)
@@ -460,9 +469,10 @@ def approach_route(
 
 #: The figure distance a CHARGE ATTACK's approach must end within to strike:
 #: beside its target. Footprints never overlap out of a grapple, so such an
-#: approach ends adjacent, and ``TurnRunner.melee_attack`` strikes an adjacent
-#: target (``combat_math.figures_adjacent``) and logs "charge fell short" of
-#: any other; a test holds the two equal.
+#: approach ends adjacent, and ``TurnRunner.melee_attack`` (and
+#: ``TurnRunner.charge_into_hand_to_hand`` for the HTH ending) strikes an
+#: adjacent target (``combat_math.figures_adjacent``) and logs "charge fell
+#: short" of any other; a test holds the two equal.
 CHARGE_REACH = 1
 
 
@@ -522,8 +532,8 @@ def default_approach(
 
 def charge_reaches(approach: Approach) -> bool:
     """Does a CHARGE ATTACK whose jog is ``approach`` (:func:`default_approach`
-    for the charge) end within :data:`CHARGE_REACH` of its target, and so
-    strike?"""
+    for the charge, either ending) end within :data:`CHARGE_REACH` of its
+    target, and so strike?"""
     return approach.distance <= CHARGE_REACH
 
 
@@ -579,7 +589,7 @@ def placement(state: BattleState, combatant: CombatantState, key: str) -> str:
     base = actions.base_option(key)
     held = hexes.figure_locked_by_grapple(combatant.grappled_by, combatant.grappling)
     if held or in_hand_to_hand(state, combatant):
-        return "step" if base == "v" else ""
+        return "step" if base == actions.HTH_DISENGAGE_OPTION else ""
     if base in STEP_OPTIONS:
         return "step"
     if base in SHIFT_OPTIONS and not actions.is_yielded(key):
@@ -608,29 +618,121 @@ def legal_destinations(
     return frozenset()
 
 
-def refusal(
+#: Why a hex is not one an option may place the figure at, as a
+#: :class:`MoveRefusal` carries it, so a game can word each reason from its
+#: own configuration (tarmar-engine #97).
+NO_PLACED_MOVE = "no_placed_move"
+NOT_NEXT_TO = "not_next_to"
+NOT_CLEAR = "not_clear"
+LEAVES_ENGAGEMENT = "leaves_engagement"
+OUT_OF_REACH = "out_of_reach"
+
+#: Every :class:`MoveRefusal` code.
+MOVE_REFUSAL_CODES: tuple[str, ...] = (
+    NO_PLACED_MOVE,
+    NOT_NEXT_TO,
+    NOT_CLEAR,
+    LEAVES_ENGAGEMENT,
+    OUT_OF_REACH,
+)
+
+
+@dataclass(frozen=True)
+class MoveRefusal:
+    """Why a hex is not one an option may place the figure at
+    (tarmar-engine #97).
+
+    Attributes:
+        code: One of :data:`MOVE_REFUSAL_CODES`.
+        key: The option's key as chosen, a yielded copy's included.
+        placement: :func:`placement`'s kind for it: ``"shift"``, ``"step"``,
+            ``"gait"``, or ``""`` for an option that takes no placed move.
+        text: The engine's own words for the reason, which follow the line
+            naming the hex by its bearing, so they say "that hex".
+        gait: For :data:`OUT_OF_REACH`, the gait that bounds the move.
+        allowance: For :data:`OUT_OF_REACH`, the hexes that gait allows.
+        instead_key: For :data:`LEAVES_ENGAGEMENT`, the option that may
+            leave an engagement, DISENGAGE (:data:`.actions.DISENGAGE_OPTION`),
+            the one option that may and a Shift may not.
+    """
+
+    code: str
+    key: str
+    placement: str
+    text: str
+    gait: str | None = None
+    allowance: int | None = None
+    instead_key: str | None = None
+
+    def payload(self) -> dict[str, object]:
+        """The reason as an event payload carries it: the code and the facts
+        its words use, without the engine's words."""
+        return {
+            "code": self.code,
+            "key": self.key,
+            "placement": self.placement,
+            "gait": self.gait,
+            "allowance": self.allowance,
+            "instead_key": self.instead_key,
+        }
+
+
+def move_refusal(
     state: BattleState, combatant: CombatantState, key: str, destination: Hex
-) -> str | None:
-    """Why ``destination`` is not a hex ``key`` may place the figure at, or None."""
+) -> MoveRefusal | None:
+    """Why ``destination`` is not a hex ``key`` may place the figure at, or
+    None.
+
+    The engine's line names the hex by its bearing
+    (``engine.TurnRunner._placed_destination``), and the refusal's ``text``
+    follows it, so it says "that hex" and never names it by its coordinates
+    (tarmar-engine #97).
+    """
     kind = placement(state, combatant, key)
     if not kind:
-        return f"{actions.option_name(key)} takes no placed move"
+        return MoveRefusal(
+            NO_PLACED_MOVE,
+            key,
+            kind,
+            f"{actions.option_name(key)} takes no placed move",
+        )
     if kind in ("shift", "step"):
         if not hexes.is_adjacent(combatant.position, destination):
-            return f"{destination} is not next to {combatant.name}"
+            return MoveRefusal(
+                NOT_NEXT_TO, key, kind, f"that hex is not next to {combatant.name}"
+            )
         if not footprint_clear(state, combatant, destination, combatant.facing):
-            return f"{destination} is not clear"
+            return MoveRefusal(NOT_CLEAR, key, kind, "that hex is not clear")
         if kind == "shift" and not keeps_engagement(state, combatant, destination):
-            return (
-                f"a Shift to {destination} would take {combatant.name} out of "
-                "an engagement, which only DISENGAGE (n) does"
+            return MoveRefusal(
+                LEAVES_ENGAGEMENT,
+                key,
+                kind,
+                f"a Shift there would take {combatant.name} out of an engagement, "
+                f"which only {actions.option_name(actions.DISENGAGE_OPTION)} "
+                f"({actions.DISENGAGE_OPTION}) does",
+                instead_key=actions.DISENGAGE_OPTION,
             )
         return None
     gait = PLACED_GAITS[actions.base_option(key)]
     allowance = gait_allowance(combatant, gait)
     if destination not in _paths(state, combatant, allowance):
-        return (
-            f"{destination} is not within {combatant.name}'s {allowance}-hex "
-            f"{gait} along a clear path"
+        return MoveRefusal(
+            OUT_OF_REACH,
+            key,
+            kind,
+            f"that hex is not within {combatant.name}'s {allowance}-hex {gait} "
+            "along a clear path",
+            gait=gait,
+            allowance=allowance,
         )
     return None
+
+
+def refusal(
+    state: BattleState, combatant: CombatantState, key: str, destination: Hex
+) -> str | None:
+    """:func:`move_refusal`'s words alone, or None for a hex ``key`` may
+    take."""
+    refused = move_refusal(state, combatant, key, destination)
+    return None if refused is None else refused.text

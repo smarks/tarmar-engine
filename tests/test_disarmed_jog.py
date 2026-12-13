@@ -39,6 +39,7 @@ from .test_state import make_combatant
 
 MOVE = "a"
 CHARGE = "b"
+CHARGE_HTH = actions.CHARGE_HTH_OPTION
 DODGE = "c"
 DROP = "d"
 HTH_ATTACK = "t"
@@ -92,6 +93,11 @@ DEAD_ENDS = (
     ),
 )
 ARENA_RADIUS = 12
+#: The one dead-end figure whose jog reaches the other, by board and figure:
+#: the figure in leather, a jog of five, three hexes from the figure in
+#: plate. Its menu has the CHARGE ATTACK into hand-to-hand (tarmar-engine
+#: #116), and it takes it.
+CHARGES_INTO_CLOSE = ("scenario 20, seed 17", 1)
 #: The seeds each board's fight is played on, and the turns it may take.
 FIGHT_SEEDS = range(5)
 FIGHT_TURN_LIMIT = 1000
@@ -143,30 +149,58 @@ def play_turn(state: BattleState, seed: int = 0) -> None:
     )
 
 
+def charges_into_close(state: BattleState, figure_id: int) -> bool:
+    """Does the figure's jog reach the other figure, so that its menu holds
+    a CHARGE ATTACK into hand-to-hand (tarmar-engine #116)?"""
+    return bool(policy._charges_into_hand_to_hand(state, state.by_id(figure_id)))
+
+
 class TheDeadEndsTest(TestCase):
     """The traced boards: both figures bare-handed, two or three hexes
     apart, neither able to run."""
 
-    def test_the_menu_is_the_rules_and_holds_no_move_and_no_charge(self):
+    def test_the_menu_is_the_rules_and_holds_no_move_and_no_charge_attack(self):
+        """No MOVE and no CHARGE ATTACK (b). The figure in leather, whose
+        jog of five reaches the figure in plate three hexes off, has the
+        CHARGE ATTACK into hand-to-hand (tarmar-engine #116); a jog of one
+        reaches nobody two or three hexes off."""
         for label, figure, partner, _reasons in DEAD_ENDS:
             for figure_id in (1, 2):
                 with self.subTest(board=label, figure=figure_id):
                     state = board(figure, partner)
-                    self.assertEqual(
-                        letters(state, figure_id),
-                        [DODGE, DROP, actions.yield_key(DODGE)],
-                    )
+                    expected = [DODGE, DROP, actions.yield_key(DODGE)]
+                    if (label, figure_id) == CHARGES_INTO_CLOSE:
+                        expected = [
+                            DODGE,
+                            DROP,
+                            CHARGE_HTH,
+                            actions.yield_key(DODGE),
+                            actions.yield_key(CHARGE_HTH),
+                        ]
+                    self.assertEqual(letters(state, figure_id), expected)
 
     def test_each_figures_dodge_jogs_at_the_other(self):
         """Every option scores nothing, as it did, and DODGE is the first
         of them, as it was. It now names the other figure, and the jog it
-        makes brings the two nearer."""
+        makes brings the two nearer. A figure whose jog reaches the other
+        charges into hand-to-hand instead (tarmar-engine #116): its strike
+        gets through plate only on a critical, which is more than the
+        nothing every other option scores."""
         for label, figure, partner, reasons in DEAD_ENDS:
             for figure_id, reason in zip((1, 2), reasons, strict=True):
                 with self.subTest(board=label, figure=figure_id):
                     state = board(figure, partner)
                     actor, other = state.by_id(figure_id), state.by_id(3 - figure_id)
                     decision = policy.choose_option(state, actor)
+                    if (label, figure_id) == CHARGES_INTO_CLOSE:
+                        self.assertEqual(decision.chosen.letter, CHARGE_HTH)
+                        self.assertGreater(decision.chosen.score, 0.0)
+                        self.assertEqual(decision.chosen.target_id, other.combatant_id)
+                        self.assertIn(
+                            f"Charge {other.name}: in close ({reason})",
+                            decision.chosen.rationale,
+                        )
+                        continue
                     self.assertEqual(
                         {candidate.score for candidate in decision.candidates}, {0.0}
                     )
@@ -181,16 +215,22 @@ class TheDeadEndsTest(TestCase):
     def test_the_two_come_together_and_fight_in_close(self):
         """Walking a hex a turn each, the pair in plate are beside each
         other in two turns at most, and the turn after are in hand-to-hand;
-        the figure in leather jogs the whole way in one."""
+        the figure in leather jogs the whole way in one and strikes in
+        close as it arrives (tarmar-engine #116)."""
         for label, figure, partner, _reasons in DEAD_ENDS:
             with self.subTest(board=label):
                 state = board(figure, partner)
                 first, second = state.by_id(1), state.by_id(2)
                 turns = 0
+                charges = (label, 1) == CHARGES_INTO_CLOSE
                 while not combat_math.figures_adjacent(first, second):
                     play_turn(state)
                     turns += 1
                     self.assertLessEqual(turns, 2)
+                if charges:
+                    self.assertEqual(turns, 1)
+                    self.assertTrue(movement.in_hand_to_hand(state, first))
+                    continue
                 self.assertEqual(
                     policy.choose_option(state, first).chosen.letter, HTH_ATTACK
                 )
@@ -354,6 +394,9 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
     #: A figure in no armour whose weapon is gone, as ``make_combatant``
     #: moves one: Walk 4, Jog 7, Run 12.
     DISARMED = {"weapon": BARE_HANDS}
+    #: Hexes to an enemy past the reach of a charge at a Jog of 7 and
+    #: within a Run of 12.
+    BEYOND_A_CHARGE = 10
 
     def test_a_weapon_beyond_a_jog_is_run_to(self):
         """A Broadsword six hexes behind a figure that jogs one hex: the
@@ -460,9 +503,12 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         which closes on the archer as it dodges. Slower than the figure, the
         archer may be taken into hand-to-hand, but the run gains nothing
         over that jog: a disarmed brawler ran at a bowman with its last
-        Fatigue and fell to the run."""
+        Fatigue and fell to the run. Ten hexes off, past the reach of a
+        CHARGE ATTACK at a jog of seven, which would make the strike this
+        turn (tarmar-engine #116)."""
         quicker = {**self.DISARMED, "movement_modifier": 1}
-        state = apart(8, quicker, {"weapon": SMALL_BOW})
+        state = apart(self.BEYOND_A_CHARGE, quicker, {"weapon": SMALL_BOW})
+        self.assertFalse(charges_into_close(state, 1))
         dodge = option(state, DODGE)
         self.assertGreater(dodge.score, 0.0)
         self.assertEqual(dodge.target_id, 2)
@@ -476,17 +522,20 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         self.assertEqual(chosen(state), DODGE)
 
     def test_a_run_at_a_foe_no_jog_is_closing_on_is_priced_by_the_strike(self):
-        """A disarmed enemy three hexes one way and an archer eight the
-        other: the figure's DODGE jogs at the archer whose shot it dodges,
-        so no jog is closing on the enemy it may fight in close. The run at
-        that enemy keeps its score while the strike there can hurt, and
-        through armour no strike gets through it scores nothing."""
+        """A disarmed enemy ten hexes one way, past a charge's reach, and an
+        archer eight the other: the figure's DODGE jogs at the archer whose
+        shot it dodges, so no jog is closing on the enemy it may fight in
+        close. The run at that enemy keeps its score while the strike there
+        can hurt, and through armour no strike gets through it scores
+        nothing."""
         for label, armour, score, words in (
             ("no armour", {}, policy.MOVE_BASE_SCORE, "no jog closes on it"),
             ("proof", PROOF, 0.0, "its strike in close does nothing through"),
         ):
             with self.subTest(enemy=label):
-                state = apart(3, self.DISARMED, {**self.DISARMED, **armour})
+                state = apart(
+                    self.BEYOND_A_CHARGE, self.DISARMED, {**self.DISARMED, **armour}
+                )
                 state.combatants.append(
                     make_combatant(3, name="Archer", q=-8, r=0, weapon=SMALL_BOW)
                 )
@@ -683,7 +732,7 @@ class TheHexItComesUpInTest(TestCase):
                                 state,
                                 SeededStubRoller(0),
                                 lambda _event: None,
-                                self.the_swordsman_stands,
+                                self.each_dodges,
                             )
                         self.assertEqual(
                             combat_math.hth_entry_reason(state, figure, swordsman),
@@ -692,16 +741,77 @@ class TheHexItComesUpInTest(TestCase):
         self.assertGreater(offered, 100)
 
     @staticmethod
-    def the_swordsman_stands(
-        state: BattleState, actor: CombatantState
-    ) -> policy.Decision:
-        """The policy's choice for the Figure; the Partner dodges where it
-        stands, facing as it faced."""
+    def each_dodges(state: BattleState, actor: CombatantState) -> policy.Decision:
+        """Each figure takes the DODGE on its menu: the Figure's jogs where
+        the policy priced it, though within reach the policy would charge
+        into hand-to-hand (tarmar-engine #116), and the Partner dodges where
+        it stands, facing as it faced."""
         decision = policy.choose_option(state, actor)
-        if actor.combatant_id == 2:
-            decision.chosen = next(
-                candidate
-                for candidate in decision.candidates
-                if candidate.letter == DODGE
-            )
+        decision.chosen = next(
+            candidate for candidate in decision.candidates if candidate.letter == DODGE
+        )
         return decision
+
+
+class TheChargeIntoCloseTest(TestCase):
+    """tarmar-engine #116 beside #115: a figure with no weapon in hand whose
+    jog reaches a foe it may fight in close charges into hand-to-hand and
+    strikes this turn, where its DODGE jogged there and struck the next. A
+    weapon to take up still comes first: in hand-to-hand its menu takes up
+    none."""
+
+    #: Two bare-handed figures in no armour, three hexes apart: a Jog of 7
+    #: reaches, and "both bare-handed" admits either.
+    DISARMED = {"weapon": BARE_HANDS}
+
+    def test_within_its_jog_it_charges_and_the_run_gains_nothing(self):
+        state = apart(3, self.DISARMED, self.DISARMED)
+        figure = state.by_id(1)
+        decision = policy.choose_option(state, figure)
+        self.assertEqual(decision.chosen.letter, CHARGE_HTH)
+        self.assertEqual(decision.chosen.target_id, 2)
+        self.assertIn(
+            "Charge Partner: in close (both bare-handed) with bare hands",
+            decision.chosen.rationale,
+        )
+        move = option(state, MOVE)
+        self.assertEqual(move.score, 0.0)
+        self.assertIn(
+            "a CHARGE ATTACK (HTH) jogs to Partner and strikes this turn, so "
+            "moving gains nothing over it",
+            move.rationale,
+        )
+        play_turn(state)
+        self.assertTrue(movement.in_hand_to_hand(state, figure))
+
+    def test_a_weapon_its_jog_goes_to_comes_first(self):
+        """The Broadsword four hexes behind a figure in leather: the charge
+        at the figure in plate is on the menu, priced at nothing, and the
+        DODGE's jog to the sword is taken."""
+        lying = [GroundWeapon(q=-4, r=0, weapon=make_combatant().weapon)]
+        state = apart(3, DISARMED_IN_LEATHER, DISARMED_IN_PLATE, ground_weapons=lying)
+        charge = option(state, CHARGE_HTH)
+        self.assertEqual(charge.score, 0.0)
+        self.assertIn(
+            "but the Broadsword is there to take up, which it may not do in "
+            "hand-to-hand = 0.000",
+            charge.rationale,
+        )
+        decision = policy.choose_option(state, state.by_id(1))
+        self.assertEqual(decision.chosen.letter, DODGE)
+        self.assertEqual(decision.chosen.destination, (-3, 0))
+
+    def test_a_weapon_to_pick_up_or_ready_comes_first(self):
+        for label, lying, spares, letter in (
+            ("in reach", [GroundWeapon(q=-1, r=0, weapon=replace(DAGGER))], [], "q"),
+            ("carried", [], [replace(DAGGER)], "e"),
+        ):
+            with self.subTest(weapon=label):
+                state = apart(
+                    3,
+                    {**self.DISARMED, "spare_weapons": spares},
+                    self.DISARMED,
+                    ground_weapons=lying,
+                )
+                self.assertEqual(option(state, CHARGE_HTH).score, 0.0)
+                self.assertEqual(chosen(state), letter)

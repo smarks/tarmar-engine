@@ -5,18 +5,31 @@ tarmar-studio's ``reference/content/``; the ones vendored under
 ``tarmar_engine/spec/`` are asserted verbatim where a table allows it.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from unittest import TestCase
 
 import tarmar_engine
-from tarmar_engine import actions, combat_math, engine, policy, weapons
+from tarmar_engine import actions, combat_math, engine, hexes, policy, weapons
 from tarmar_engine.policy import Candidate, Decision
-from tarmar_engine.state import BattleState, GroundWeapon, WeaponState
+from tarmar_engine.state import BattleState, GroundWeapon, RunawayState, WeaponState
 
-from .test_engine import ScriptedRoller, duel_state, events_of_type, rolls_of
-from .test_magic import CASTING_FAILURE_PROFILE
+from .test_counterspell import example_counterspell_rules
+from .test_craft import KNOTWORK_LEVEL, craft_rules
+from .test_engine import (
+    PurposeRoller,
+    ScriptedRoller,
+    SeededStubRoller,
+    duel_state,
+    events_of_type,
+    rolls_of,
+)
+from .test_magic import CASTING_FAILURE_PROFILE, wizard_state
+from .test_runaway import example_runaway_rules
 from .test_state import make_combatant
+from .test_true_magic import KNOT_SKILL
 
 SPEC = Path(tarmar_engine.__file__).resolve().parent / "spec"
 
@@ -175,15 +188,23 @@ class DisengagePenaltyTest(TestCase):
         # 2d6 [3, 3] and Slow's STR 12 +1 to damage (tarmar-rules#4).
         self.assertEqual(quick.fatigue, quick.max_fatigue - 7)
 
-    def test_an_enemy_the_disengager_never_stood_beside_still_falls_short(self):
-        state = duel_state()
-        runner = runner_for(state)
-        state.by_id(2).position = (3, 0)
-        state.by_id(2).chosen_target = 1
-        events = []
-        runner = runner_for(state, events=events)
-        runner.melee_attack(state.by_id(2))
-        self.assertIn("fell short", events_of_type(events, "info")[0]["message"])
+    def test_an_enemy_the_disengager_never_stood_beside_gets_no_strike(self):
+        """Its ATTACK cannot reach, and says so; a CHARGE ATTACK's falls
+        short (tarmar-engine #116: a j is no charge)."""
+        for letter, said in (
+            ("j", "Fighter 2 could not reach Fighter 1 to attack"),
+            ("b", "Fighter 2's charge fell short of Fighter 1"),
+        ):
+            with self.subTest(letter=letter):
+                state = duel_state()
+                state.by_id(2).position = (3, 0)
+                state.by_id(2).chosen_letter = letter
+                state.by_id(2).chosen_target = 1
+                events = []
+                runner_for(state, events=events).melee_attack(state.by_id(2))
+                (line,) = events_of_type(events, "info")
+                self.assertEqual(line["message"], said)
+                self.assertEqual(events_of_type(events, "roll"), [])
 
 
 class RunBarsTest(TestCase):
@@ -282,6 +303,19 @@ class ForcedRetreatDirectionTest(TestCase):
         pusher, victim, events = self.rim_push(choose_retreat=stand)
         self.assertEqual(pusher.position, (5, 0))
         self.assertNotIn("advances", events_of_type(events, "movement")[0]["message"])
+
+    def test_a_hex_the_rules_do_not_offer_is_refused_by_its_bearing(self):
+        """A chooser's hex outside the offered ones is a caller's error, named
+        by how far and which way it lies and by its coordinates (#97)."""
+
+        def too_far(state, pusher, victim, hexes, may_advance):
+            return policy.RetreatChoice(destination=(9, 0), advance=False)
+
+        with self.assertRaises(ValueError) as refused:
+            self.rim_push(choose_retreat=too_far)
+        self.assertEqual(
+            str(refused.exception), "Fighter 2 cannot be pushed 3 hexes east, to (9, 0)"
+        )
 
 
 class DroppedWeaponTest(TestCase):
@@ -874,8 +908,10 @@ class GrappledCasterTest(TestCase):
 
 class StrikeBackWithADaggerTest(TestCase):
     """#822 — hand-to-hand-and-grappling.md: "**Strike Back** — a normal
-    unarmed strike (or dagger, if already drawn)"; action-options.md "u |
-    DRAW DAGGER | Roll 3d6 ≤ DEX to ready dagger"."""
+    unarmed strike (or dagger, if already drawn)". tarmar-engine #102: a held
+    figure cannot "ready a new weapon", so it draws no dagger to strike back
+    with; drawing one in hand-to-hand is
+    ``test_hth_table_and_destinations.DrawDaggerInHandToHandTest``."""
 
     def held(self):
         state = duel_state()
@@ -894,27 +930,505 @@ class StrikeBackWithADaggerTest(TestCase):
             events_of_type(events, "roll")[0]["payload"]["modifier"], 1 + 2 + 4
         )
 
-    def test_draw_dagger_is_offered_and_readies_it(self):
+    def test_a_held_figure_is_offered_no_draw(self):
+        """Struggle Free, Strike Back and Hold still, and nothing else, for a
+        held figure with a dagger carried and no spell to cast."""
         state, held = self.held()
         held.spare_weapons = [DAGGER]
-        self.assertIn("u", letters(state, 1))
-        runner_for(state, [[2, 2, 2]]).draw_dagger(held)
-        self.assertEqual(held.weapon.item_id, "dagger")
-        self.assertEqual(state.ground_weapons[0].weapon.item_id, "broadsword")
+        self.assertIsNotNone(weapons.dagger_to_draw(held))
+        self.assertEqual(letters(state, 1), ["v", "t", "hold_still"])
 
-    def test_the_draw_roll_takes_the_band_and_the_off_balance_penalty(self):
-        # The roll reads the one penalty every action roll reads
-        # (tarmar-engine #43): the -2 injury band and the -2 owed off-balance.
-        state, held = self.held()
-        held.spare_weapons = [DAGGER]
-        held.fatigue = 5  # max_fatigue 40: within the 1-5 band, -2.
-        held.off_balance = True
-        held.chosen_letter = "u"
+
+class HeldFigureReadiesNoWeaponTest(TestCase):
+    """tarmar-engine #102 — hand-to-hand-and-grappling.md: a held figure
+    cannot "ready a new weapon". Its menu offers no READY WEAPON, CHANGE
+    WEAPON, PICK UP WEAPON or DRAW DAGGER, and a figure grappled after
+    choosing one in Initial Movement is refused it when it acts: no roll,
+    nothing readied, the weapons where they were."""
+
+    REFUSAL = "is held and cannot ready a new weapon"
+
+    def armed_with_a_dagger_to_hand(self, held: bool) -> BattleState:
+        """The duel's figure 1, a broadsword in hand, with a dagger carried
+        and another lying in its hex; held by figure 2 or not."""
+        state = duel_state()
+        figure = state.by_id(1)
+        figure.spare_weapons = [DAGGER]
+        state.ground_weapons = [GroundWeapon(0, 0, DAGGER)]
+        if held:
+            figure.grappled_by, state.by_id(2).grappling = 2, 1
+        return state
+
+    def assert_refused(self, letter: str) -> None:
+        """Held, the option is refused; free, the same option readies the
+        dagger, so the refusal is the hold's."""
+        state = self.armed_with_a_dagger_to_hand(held=True)
+        figure = state.by_id(1)
+        sword = figure.weapon
+        figure.chosen_letter = letter
         events = []
-        runner_for(state, [[2, 2, 2]], events).execute_action(held)
-        draw = events_of_type(events, "roll")[0]
-        self.assertEqual(draw["payload"]["purpose"], "draw dagger")
-        self.assertEqual(draw["payload"]["target_number"], held.dexterity - 4)
+        runner_for(state, [[2, 2, 2]], events).execute_action(figure)
+        self.assertEqual(events_of_type(events, "roll"), [])
+        self.assertEqual(figure.weapon, sword)
+        self.assertEqual(figure.spare_weapons, [DAGGER])
+        self.assertEqual(state.ground_weapons, [GroundWeapon(0, 0, DAGGER)])
+        (refusal,) = events_of_type(events, "info")
+        self.assertIn(self.REFUSAL, refusal["message"])
+        self.assertEqual(
+            refusal["payload"],
+            {"letter": letter, "stale_choice_refused": actions.REFUSED_WHILE_HELD},
+        )
+
+        free = self.armed_with_a_dagger_to_hand(held=False)
+        free.by_id(1).chosen_letter = letter
+        runner_for(free, [[2, 2, 2]]).execute_action(free.by_id(1))
+        self.assertEqual(free.by_id(1).weapon.item_id, "dagger")
+
+    def test_the_set_is_the_three_rearming_options_and_the_draw(self):
+        self.assertEqual(actions.NEW_WEAPON_OPTIONS, {"e", "m", "q", "u"})
+
+    def test_ready_weapon_is_refused(self):
+        self.assert_refused("e")
+
+    def test_change_weapon_is_refused(self):
+        self.assert_refused("m")
+
+    def test_pick_up_weapon_is_refused(self):
+        self.assert_refused("q")
+
+    def test_draw_dagger_is_refused(self):
+        self.assert_refused("u")
+
+    def test_a_grapple_landing_before_the_figure_acts_refuses_its_choice(self):
+        """A full turn: figure 1 chooses CHANGE WEAPON, figure 2, quicker and
+        facing a slower figure, attempts hand-to-hand and lands it first in
+        the Actions phase; figure 1's change is then refused."""
+        state = duel_state()
+        changer, grappler = state.by_id(1), state.by_id(2)
+        changer.spare_weapons = [DAGGER]
+        changer.movement_modifier = -1
+        changer.dexterity, grappler.dexterity = 10, 15
+        sword = changer.weapon
+        grappler_sword = grappler.weapon
+        choices = {1: ("m", None), 2: ("o", 1)}
+
+        def choose(_state, actor):
+            letter, target_id = choices[actor.combatant_id]
+            chosen = Candidate(
+                letter, actions.option_name(letter), 1.0, "test", target_id
+            )
+            return Decision(chosen=chosen, candidates=[chosen])
+
+        events = []
+        engine.run_turn(
+            state, PurposeRoller({"grapple attempt": [[19]]}), events.append, choose
+        )
+        self.assertEqual(changer.grappled_by, 2)
+        acted = [
+            (event["actor"], event["event_type"], event["message"])
+            for event in events
+            if event["event_type"] in ("action", "info") and event["actor"]
+        ]
+        self.assertEqual(
+            acted,
+            [
+                ("Fighter 2", "action", "Fighter 2 grapples and holds Fighter 1"),
+                ("Fighter 1", "info", f"Fighter 1 {self.REFUSAL}"),
+            ],
+        )
+        self.assertTrue(
+            any(
+                (event.get("payload") or {}).get(engine.DROPPED_TO_CLOSE)
+                for event in events
+            )
+        )
+        self.assertEqual(changer.weapon, sword)
+        self.assertEqual(changer.spare_weapons, [DAGGER])
+        # The one weapon on the ground is the grappler's, dropped to grapple
+        # (tarmar-engine #116); the changer's stays in its hand.
+        self.assertEqual(
+            [(lying.position, lying.weapon.name) for lying in state.ground_weapons],
+            [(grappler.position, grappler_sword.name)],
+        )
+
+
+#: The ``stale_choice_refused`` payload of a stale choice refused on each side.
+REFUSED_ON = {
+    "held": actions.REFUSED_WHILE_HELD,
+    "holding": actions.REFUSED_WHILE_HOLDING,
+}
+
+
+def refused_in_a_grapple(event: dict) -> bool:
+    """Is the event a stale choice refused in a grapple (#122)?"""
+    return event["payload"].get("stale_choice_refused") in REFUSED_ON.values()
+
+
+def choosing_by_figure(choices: dict[int, tuple[str, int | None]]):
+    """A choose_option that picks, for each figure by id, the option and
+    target given (players' choices)."""
+
+    def choose(_state, actor):
+        letter, target_id = choices[actor.combatant_id]
+        chosen = Candidate(letter, actions.option_name(letter), 1.0, "test", target_id)
+        return Decision(chosen=chosen, candidates=[chosen])
+
+    return choose
+
+
+def board_of(state: BattleState) -> dict:
+    """The figures and the weapons on the ground, as the state records them:
+    what an action changes, without the event counter its log line moves."""
+    recorded = state.to_dict()
+    return {
+        "combatants": recorded["combatants"],
+        "ground_weapons": recorded["ground_weapons"],
+    }
+
+
+def _arm_with_a_bow(figure) -> None:
+    figure.weapon = SMALL_BOW
+
+
+def _lay_down(figure) -> None:
+    figure.prone = True
+
+
+def _nothing_to_set_up(_figure) -> None:
+    return None
+
+
+#: Each option a figure in a live grapple may have chosen before it took
+#: hold, outside its side's menu, with its target and what the figure needs
+#: to take it (tarmar-engine #122). READY WEAPON, CHANGE WEAPON, PICK UP
+#: WEAPON and DRAW DAGGER, refused to a held figure since #102, are
+#: :class:`HeldFigureReadiesNoWeaponTest`'s.
+STALE_CHOICES: dict[str, tuple[int | None, Callable[[Any], None]]] = {
+    "j": (2, _nothing_to_set_up),
+    "b": (2, _nothing_to_set_up),
+    "f": (2, _arm_with_a_bow),
+    "l": (2, _arm_with_a_bow),
+    "k": (None, _nothing_to_set_up),
+    "c": (None, _nothing_to_set_up),
+    "d": (None, _nothing_to_set_up),
+    "g": (None, _lay_down),
+    "p": (None, _lay_down),
+    "n": (None, _nothing_to_set_up),
+    "o": (2, _nothing_to_set_up),
+}
+#: What the grappler may have chosen besides, outside its own menu: the held
+#: figure's own options and the weapon options.
+HOLDER_STALE_CHOICES = {
+    **STALE_CHOICES,
+    "v": (1, _nothing_to_set_up),
+    "t": (1, _nothing_to_set_up),
+    "hold_still": (None, _nothing_to_set_up),
+    "e": (None, _nothing_to_set_up),
+    "m": (None, _nothing_to_set_up),
+    "q": (None, _nothing_to_set_up),
+    "u": (None, _nothing_to_set_up),
+}
+#: The held figure's stale choices of the grappler's own options.
+HELD_STALE_CHOICES = {
+    **STALE_CHOICES,
+    "maintain": (None, _nothing_to_set_up),
+    "squeeze": (2, _nothing_to_set_up),
+    "release": (None, _nothing_to_set_up),
+}
+
+
+class StaleChoiceInAGrappleTest(TestCase):
+    """tarmar-engine #122 — hand-to-hand-and-grappling.md gives each side of
+    a live grapple its whole menu: the held figure Struggle Free, Strike Back
+    and Hold still, the grappler Maintain, Squeeze and Release, each with
+    the casts the page allows. An option chosen before the grapple took hold
+    and outside that menu is refused with one line when the figure acts, and
+    its turn is lost: no roll, no stance, no drop or rise. Each case runs the
+    same option for a figure in no grapple, which is not refused."""
+
+    def acting(self, letter: str, side: str, stale: dict):
+        """The duel with figure 1 held by figure 2 (``side`` "held" or
+        "holding", whose figure acts) or in no grapple ("free", figure 1
+        acts), the actor set up for ``letter`` as ``stale`` says and its
+        choice made, aimed at the other figure where it is aimed at all."""
+        state = duel_state()
+        state.ground_weapons = [GroundWeapon(0, 0, DAGGER), GroundWeapon(1, 0, DAGGER)]
+        if side != "free":
+            state.by_id(1).grappled_by, state.by_id(2).grappling = 2, 1
+        actor = state.by_id(2 if side == "holding" else 1)
+        other = state.by_id(1 if side == "holding" else 2)
+        aimed, set_up = stale[letter]
+        actor.spare_weapons = [DAGGER]
+        set_up(actor)
+        actor.chosen_letter = letter
+        actor.chosen_target = None if aimed is None else other.combatant_id
+        return state, actor
+
+    @staticmethod
+    def control_side(letter: str, side: str) -> str:
+        """Where the option is not refused: the other side of the grapple
+        for an option on its menu, else a figure in no grapple."""
+        if side == "held" and letter in actions.HOLDING_MENU:
+            return "holding"
+        if side == "holding" and letter in actions.HELD_MENU:
+            return "held"
+        return "free"
+
+    def assert_refused(self, letter: str, side: str) -> None:
+        stale = HOLDER_STALE_CHOICES if side == "holding" else HELD_STALE_CHOICES
+        state, actor = self.acting(letter, side, stale)
+        before = board_of(state)
+        events = []
+        runner_for(state, [[19], [4, 4], [2, 2, 2]], events).execute_action(actor)
+        words = "is held" if side == "held" else f"is holding {state.by_id(1).name}"
+        refused = (
+            "ready a new weapon"
+            if letter in actions.NEW_WEAPON_OPTIONS
+            else "take the action chosen"
+        )
+        self.assertEqual(
+            [
+                (event["event_type"], event["message"], event["payload"])
+                for event in events
+            ],
+            [
+                (
+                    "info",
+                    f"{actor.name} {words} and cannot {refused}",
+                    {"letter": letter, "stale_choice_refused": REFUSED_ON[side]},
+                )
+            ],
+        )
+        self.assertEqual(board_of(state), before)
+
+        control = self.control_side(letter, side)
+        allowed, figure = self.acting(letter, control, stale)
+        events = []
+        runner_for(allowed, [[19], [4, 4], [2, 2, 2]], events).execute_action(figure)
+        self.assertTrue(events, f"{letter} does nothing for a {control} figure")
+        self.assertFalse(
+            [event for event in events if refused_in_a_grapple(event)],
+            f"{letter} is refused to a {control} figure",
+        )
+
+    def test_no_defend_or_dodge_line_for_a_held_figure(self):
+        """The "+4 TN" stance line appears only for a figure in no grapple."""
+        for letter, words in (("k", "defends (+4 TN"), ("c", "dodges (+4 TN")):
+            with self.subTest(letter):
+                state, held = self.acting(letter, "held", HELD_STALE_CHOICES)
+                events = []
+                runner_for(state, [], events).execute_action(held)
+                self.assertFalse([e for e in events if words in e["message"]])
+                self.assertFalse(held.defending or held.dodging)
+                free, figure = self.acting(letter, "free", HELD_STALE_CHOICES)
+                events = []
+                runner_for(free, [], events).execute_action(figure)
+                self.assertTrue([e for e in events if words in e["message"]])
+
+    def test_every_option_outside_a_sides_menu_is_refused(self):
+        """Refused by default: every key the engine knows, past the two
+        menus and MOVE (whose movement is made before any grapple takes
+        hold), a working's craft included."""
+        known = {
+            *actions.ALL_OPTIONS,
+            *actions.MOVE_VARIANTS,
+            *actions.MAGIC_ACTIONS,
+            actions.ANCHOR_OPTION,
+            *actions.GRAPPLED_ACTIONS,
+            *actions.GRAPPLER_ACTIONS,
+        } - {"a", "sprint"}
+        for side, menu in (
+            ("held", actions.HELD_MENU),
+            ("holding", actions.HOLDING_MENU),
+        ):
+            for letter in sorted(known - menu):
+                with self.subTest(side=side, letter=letter):
+                    state = duel_state()
+                    state.by_id(1).grappled_by, state.by_id(2).grappling = 2, 1
+                    actor = state.by_id(2 if side == "holding" else 1)
+                    actor.chosen_letter = letter
+                    events = []
+                    runner_for(state, [], events).execute_action(actor)
+                    (event,) = events
+                    self.assertEqual(
+                        event["payload"],
+                        {"letter": letter, "stale_choice_refused": REFUSED_ON[side]},
+                    )
+
+    def test_each_sides_offered_menu_is_within_what_the_engine_takes(self):
+        """What the menu offers either side, the engine does not refuse."""
+        state = duel_state()
+        state.by_id(1).grappled_by, state.by_id(2).grappling = 2, 1
+        for figure_id, menu in ((1, actions.HELD_MENU), (2, actions.HOLDING_MENU)):
+            offered = {
+                actions.base_option(candidate.letter)
+                for candidate in policy.choose_option(
+                    state, state.by_id(figure_id), every_target=True
+                ).candidates
+            }
+            self.assertLessEqual(offered, menu)
+
+    def test_a_casters_offered_menu_is_within_what_the_engine_takes(self):
+        """Two mages at Spell Mastery 3, one held and one holding, under
+        Push, Borrowing, Counterspell, True Magic and Runaway: every key
+        either side's menu offers is on its grapple menu, and the magic the
+        grapple leaves (a cast, a counter, an anchor) is among them, so the
+        check is not empty. Each side is read with no Runaway running and
+        with one running on both figures, which is what puts an anchor on
+        the menu."""
+        magic = replace(
+            craft_rules(),
+            counterspell=example_counterspell_rules(),
+            runaway=example_runaway_rules(),
+        )
+        mage = {
+            "intelligence": 18,
+            "spells": ["fire_missile", "shield", "heal"],
+            "spell_mastery": {"fire_missile": 3, "shield": 3, "heal": 3},
+            "skill_levels": {KNOT_SKILL: KNOTWORK_LEVEL},
+            "mana": 10,
+            "max_mana": 10,
+        }
+        offered_anywhere: set[str] = set()
+        borrowed = False
+        for runaways in (False, True):
+            state = wizard_state(q=2, **mage)
+            other = state.by_id(2)
+            for field, value in mage.items():
+                setattr(other, field, value)
+            # Short of mana, so a cast past the purse is offered borrowing.
+            state.by_id(1).mana = other.mana = 1
+            state.by_id(1).grappled_by, other.grappling = 2, 1
+            if runaways:
+                for figure in state.combatants:
+                    figure.runaway = RunawayState("fire_missile", 1)
+            for figure_id, menu in (
+                (1, actions.HELD_MENU),
+                (2, actions.HOLDING_MENU),
+            ):
+                with self.subTest(runaways=runaways, figure=figure_id):
+                    candidates = policy.choose_option(
+                        state,
+                        state.by_id(figure_id),
+                        magic=magic,
+                        every_target=True,
+                    ).candidates
+                    offered = {
+                        actions.base_option(candidate.letter)
+                        for candidate in candidates
+                    }
+                    self.assertLessEqual(offered, menu)
+                    offered_anywhere |= offered
+                    borrowed |= any(candidate.borrow for candidate in candidates)
+        self.assertLessEqual(
+            {"r", actions.COUNTER_OPTION, actions.ANCHOR_OPTION}, offered_anywhere
+        )
+        self.assertTrue(borrowed, "no borrowing cast was offered")
+
+    def test_a_held_figures_attack_is_refused_once_the_grapple_lands(self):
+        """A full turn: figure 1 chooses ATTACK, figure 2, quicker and facing
+        a slower figure, lands hand-to-hand first in the Actions phase;
+        figure 1's swing is then refused."""
+        state = duel_state()
+        swinger, grappler = state.by_id(1), state.by_id(2)
+        swinger.movement_modifier = -1
+        swinger.dexterity, grappler.dexterity = 10, 15
+        events = []
+        engine.run_turn(
+            state,
+            PurposeRoller({"grapple attempt": [[19]]}),
+            events.append,
+            choosing_by_figure({1: ("j", 2), 2: ("o", 1)}),
+        )
+        self.assertEqual(swinger.grappled_by, 2)
+        self.assertEqual(
+            [
+                (event["actor"], event["event_type"], event["message"])
+                for event in events
+                if event["event_type"] in ("action", "info", "status")
+                and event["actor"]
+            ],
+            [
+                # Hand-to-hand needs free hands: the grappler's sword drops
+                # first (tarmar-engine #116).
+                (
+                    "Fighter 2",
+                    "status",
+                    "Fighter 2 drops the Broadsword to fight in close",
+                ),
+                ("Fighter 2", "action", "Fighter 2 grapples and holds Fighter 1"),
+                (
+                    "Fighter 1",
+                    "info",
+                    "Fighter 1 is held and cannot take the action chosen",
+                ),
+            ],
+        )
+        self.assertEqual(
+            [
+                (event["actor"], event["payload"]["purpose"])
+                for event in events_of_type(events, "roll")
+            ],
+            [
+                ("Fighter 1", "initiative"),
+                ("Fighter 2", "initiative"),
+                ("Fighter 2", "grapple attempt"),
+            ],
+        )
+        self.assertEqual(grappler.fatigue, grappler.max_fatigue)
+
+    def test_a_grapplers_attack_is_refused_in_a_full_turn(self):
+        """A full turn with the hold taken on an earlier one. Only its own
+        action puts a figure in a hold, so a grappler cannot be caught by
+        one between choosing and acting as a held figure can; this is the
+        same refusal reached through a whole turn, for a choice the
+        grappler's menu does not hold (a client's, or a stale one)."""
+        state = duel_state()
+        state.by_id(1).grappled_by, state.by_id(2).grappling = 2, 1
+        events = []
+        engine.run_turn(
+            state,
+            PurposeRoller({}),
+            events.append,
+            choosing_by_figure({1: ("hold_still", None), 2: ("j", 1)}),
+        )
+        grappler_lines = [
+            (event["event_type"], event["message"])
+            for event in events
+            if event["actor"] == "Fighter 2"
+            and event["event_type"] != "decision"
+            and not (
+                event["event_type"] == "roll"
+                and event["payload"]["purpose"] == "initiative"
+            )
+        ]
+        self.assertEqual(
+            grappler_lines,
+            [
+                (
+                    "info",
+                    "Fighter 2 is holding Fighter 1 and cannot take the action chosen",
+                )
+            ],
+        )
+        self.assertEqual(state.by_id(1).fatigue, state.by_id(1).max_fatigue)
+
+
+def _refusal_test(letter: str, side: str):
+    def test(self):
+        self.assert_refused(letter, side)
+
+    test.__doc__ = f"{side}: {actions.option_name(letter)} ({letter}) is refused"
+    return test
+
+
+for _side, _stale in (("held", HELD_STALE_CHOICES), ("holding", HOLDER_STALE_CHOICES)):
+    for _letter in _stale:
+        setattr(
+            StaleChoiceInAGrappleTest,
+            f"test_{_side}_{_letter}_is_refused",
+            _refusal_test(_letter, _side),
+        )
 
 
 class HthEntryConditionsTest(TestCase):
@@ -1122,3 +1636,209 @@ class GrapplerCastsTest(TestCase):
         self.assertNotIn("r", letters(state, 1))
         holder.spell_mastery = {"shield": 3}
         self.assertIn("r", letters(state, 1))
+
+
+def swings_of(events: list[dict], name: str) -> list[dict]:
+    """The attack lines of the figure named, in order."""
+    return [
+        event
+        for event in events_of_type(events, "action")
+        if event["actor"] == name and "weapon" in event["payload"]
+    ]
+
+
+class RangeZeroSwingTest(TestCase):
+    """tarmar-engine #116, Spencer's rulings of 2026-12-08: a weapon kept in
+    hand-to-hand, any but a dagger, swings at the figure's partner at range
+    zero, −4 to hit overall, the HTH +4 not added; an attack chosen before an
+    enemy's strike put the pair in close is made so, not lost."""
+
+    @staticmethod
+    def swing(*, in_close: bool, weapon: WeaponState | None = None) -> list[dict]:
+        """Figure 1's ATTACK (j) at figure 2 in the duel, the pair in
+        hand-to-hand or not; the events it logs."""
+        state = duel_state()
+        first = state.by_id(1)
+        if weapon is not None:
+            first.weapon = weapon
+        if in_close:
+            first.hth_with, state.by_id(2).hth_with = [2], [1]
+        first.chosen_letter, first.chosen_target = "j", 2
+        events: list[dict] = []
+        runner_for(state, [[10], [3, 3]], events).execute_action(first)
+        return events
+
+    def test_a_swing_at_a_partner_is_four_less_to_hit_and_says_so(self):
+        (apart,) = swings_of(self.swing(in_close=False), "Fighter 1")
+        (close,) = swings_of(self.swing(in_close=True), "Fighter 1")
+        self.assertEqual(hexes.RANGE_ZERO_TO_HIT, -4)
+        self.assertEqual(
+            close["payload"]["to_hit_bonus"],
+            apart["payload"]["to_hit_bonus"] + hexes.RANGE_ZERO_TO_HIT,
+        )
+        self.assertEqual(
+            close["payload"][engine.RANGE_ZERO_TO_HIT_KEY], hexes.RANGE_ZERO_TO_HIT
+        )
+        self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, apart["payload"])
+        self.assertIn(
+            "with Broadsword at range zero (-4 to hit) (d20", close["message"]
+        )
+        self.assertIn("with Broadsword at 1 hex (d20", apart["message"])
+        # Nothing else about the swing changes: the weapon, the Target Number.
+        for key in ("weapon", "target_number", "distance"):
+            self.assertEqual(close["payload"][key], apart["payload"][key], key)
+
+    def test_a_dagger_swung_in_close_is_a_dagger_strike_at_the_hth_bonus(self):
+        """Ruling 5 on tarmar-engine #116: the HTH +4 is for bare hands and a
+        dagger, so a melee attack made with a dagger in close takes it."""
+        (close,) = swings_of(self.swing(in_close=True, weapon=DAGGER), "Fighter 1")
+        (apart,) = swings_of(self.swing(in_close=False, weapon=DAGGER), "Fighter 1")
+        self.assertEqual(
+            close["payload"]["to_hit_bonus"],
+            apart["payload"]["to_hit_bonus"] + hexes.HTH_TO_HIT_BONUS,
+        )
+        self.assertNotIn(engine.RANGE_ZERO_TO_HIT_KEY, close["payload"])
+
+    def test_a_beast_is_not_in_hand_to_hand_and_swings_as_ever(self):
+        state = duel_state()
+        first = state.by_id(1)
+        first.is_beast = True
+        first.hth_with = [2]
+        self.assertFalse(combat_math.in_close(first))
+        self.assertFalse(combat_math.swings_at_range_zero(first, close=True))
+
+    def test_a_held_figure_has_no_swing_on_its_menu(self):
+        """Ruling 6: a held figure's menu is the hold's (#122)."""
+        state = duel_state()
+        first, second = state.by_id(1), state.by_id(2)
+        first.grappled_by, second.grappling = 2, 1
+        first.hth_with, second.hth_with = [2], [1]
+        self.assertNotIn("j", letters(state, 1))
+        self.assertNotIn("j", letters(state, 2))
+
+    def test_an_attack_chosen_before_the_enemy_closes_swings_at_range_zero(self):
+        """Figure 1, slower than figure 2, attacks it; figure 2 strikes it in
+        close (an entry condition holds: "they are slower"), its own sword
+        dropped first. Whoever has the higher DEX acts first. Figure 2 first:
+        the pair are in hand-to-hand when figure 1 acts, and its ATTACK is
+        made at range zero. Figure 1 first: it is made at 1 hex."""
+        for figure_one_dexterity, at_range_zero in ((10, True), (14, False)):
+            with self.subTest(figure_one_dexterity=figure_one_dexterity):
+                state = duel_state()
+                first, second = state.by_id(1), state.by_id(2)
+                first.movement_modifier, first.dexterity = -1, figure_one_dexterity
+                second.dexterity = 12
+                events: list[dict] = []
+                engine.run_turn(
+                    state,
+                    SeededStubRoller(1),
+                    events.append,
+                    choosing_by_figure({1: ("j", 2), 2: ("t", 1)}),
+                )
+                (swing,) = [
+                    event
+                    for event in swings_of(events, first.name)
+                    if event["payload"]["weapon"] == "Broadsword"
+                ]
+                self.assertEqual(
+                    engine.RANGE_ZERO_TO_HIT_KEY in swing["payload"], at_range_zero
+                )
+                self.assertEqual(first.hth_with, [2])
+                self.assertFalse(weapons.holds_weapon_unusable_in_close(second))
+
+
+class FreeHandsToCloseTest(TestCase):
+    """tarmar-engine #116, Spencer's rulings of 2026-12-08: hand-to-hand needs
+    free hands or a dagger in hand. A figure holding another weapon is
+    offered o, t and the CHARGE ATTACK into hand-to-hand, and drops the
+    weapon, free, to its hex as it closes; the line's payload says so."""
+
+    @staticmethod
+    def closing(letter: str, faces: list[list[int]], **figure_one) -> tuple:
+        """Figure 1 takes ``letter`` at figure 2, which is slower, so an entry
+        condition holds; the state, figure 1 and the events."""
+        state = duel_state()
+        first = state.by_id(1)
+        state.by_id(2).movement_modifier = -1
+        for field, value in figure_one.items():
+            setattr(first, field, value)
+        first.chosen_letter, first.chosen_target = letter, 2
+        events: list[dict] = []
+        runner_for(state, faces, events).execute_action(first)
+        return state, first, events
+
+    def dropped(self, events: list[dict]) -> list[dict]:
+        return [
+            event
+            for event in events
+            if (event.get("payload") or {}).get(engine.DROPPED_TO_CLOSE)
+        ]
+
+    def test_an_hth_attack_drops_the_sword_and_strikes_bare_handed(self):
+        state, first, events = self.closing("t", [[10], [3]])
+        (drop,) = self.dropped(events)
+        self.assertEqual(
+            (drop["event_type"], drop["message"], drop["payload"]),
+            (
+                "status",
+                "Fighter 1 drops the Broadsword to fight in close",
+                {
+                    engine.DROPPED_TO_CLOSE: True,
+                    "weapon": "Broadsword",
+                    "lands_at": [0, 0],
+                },
+            ),
+        )
+        self.assertEqual(first.weapon.item_id, "")
+        self.assertEqual(
+            [(lying.position, lying.weapon.name) for lying in state.ground_weapons],
+            [((0, 0), "Broadsword")],
+        )
+        (strike,) = swings_of(events, first.name)
+        self.assertNotEqual(strike["payload"]["weapon"], "Broadsword")
+        self.assertLess(events.index(drop), events.index(strike))
+
+    def test_a_grapple_attempt_drops_the_sword_first(self):
+        _state, first, events = self.closing("o", [[2]])
+        self.assertEqual(len(self.dropped(events)), 1)
+        self.assertEqual(first.weapon.item_id, "")
+
+    def test_a_dagger_or_bare_hands_drop_nothing(self):
+        for weapon in (DAGGER, WeaponState()):
+            with self.subTest(weapon=weapon.name):
+                _state, first, events = self.closing("t", [[10], [3]], weapon=weapon)
+                self.assertEqual(self.dropped(events), [])
+                self.assertEqual(first.weapon, weapon)
+
+    def test_a_strike_with_no_way_in_keeps_the_sword(self):
+        state, first, events = self.closing("t", [], movement_modifier=-1)
+        self.assertEqual(self.dropped(events), [])
+        self.assertEqual(first.weapon.name, "Broadsword")
+        self.assertEqual(state.ground_weapons, [])
+
+    def test_the_menu_offers_a_sword_holder_the_strike_and_says_it_drops(self):
+        state = duel_state()
+        first = state.by_id(1)
+        state.by_id(2).movement_modifier, first.movement_modifier = -1, 0
+        decision = policy.choose_option(state, first)
+        (strike,) = [c for c in decision.candidates if c.letter == "t"]
+        self.assertIn("bare hands, the Broadsword dropped first", strike.rationale)
+        self.assertIn("o", [c.letter for c in decision.candidates])
+
+    def test_in_close_a_sword_holder_chooses_between_swing_and_strike(self):
+        state = duel_state()
+        first, second = state.by_id(1), state.by_id(2)
+        first.hth_with, second.hth_with = [2], [1]
+        decision = policy.choose_option(state, first)
+        offered = {c.letter: c for c in decision.candidates}
+        # x, SHEATHE WEAPON, last: Spencer's ruling 14 on tarmar-engine #116.
+        self.assertEqual(list(offered), ["t", "v", "j", "x"])
+        self.assertIn("at range zero (-4 to hit)", offered["j"].rationale)
+        self.assertIn("the Broadsword dropped first", offered["t"].rationale)
+        swing = offered["j"].forecast
+        apart = policy._attack_forecast(
+            replace(first, hth_with=[]), second, ranged=False
+        )[0]
+        assert swing is not None and swing.bonus is not None
+        assert apart.bonus is not None
+        self.assertEqual(swing.bonus, apart.bonus + hexes.RANGE_ZERO_TO_HIT)

@@ -280,9 +280,16 @@ class TheIssuesMatchupTest(TestCase):
     def test_the_swordsman_swings_once_free_and_wins(self):
         """Before the fix, and with the natural 20 at its old share, the
         swordsman won 4 of these 20 fights and, free, chose MOVE 223 times,
-        DISENGAGE 176 times and no swing at all. It now wins 19, and with
-        its sword in hand every choice it makes out of hand-to-hand is a
-        swing."""
+        DISENGAGE 176 times and no swing at all. With its sword in hand every
+        choice it makes out of hand-to-hand is a swing.
+
+        It won 19 while it punched beside the sword in close. Spencer's
+        rulings of 2026-12-08 (tarmar-engine #116) give it the sword's swing
+        at range zero there instead, −4 to hit, which its menu prices above
+        breaking away; it now stays in close and swings, and wins 14.
+        Swinging turn after turn it fumbles more: in 13 of the 20 fights a
+        natural 1 drops or breaks the sword at some point, and all six losses
+        are among them."""
         wins = 0
         choices: list[str] = []
         for seed in FIGHT_SEEDS:
@@ -290,6 +297,6 @@ class TheIssuesMatchupTest(TestCase):
             wins += swordsman.active and not knife_fighter.active
             choices += free_choices
         swings = sum(choice in SWINGS for choice in choices)
-        self.assertGreaterEqual(wins, 18)
+        self.assertGreaterEqual(wins, 14)
         self.assertTrue(choices)
         self.assertEqual(swings, len(choices))

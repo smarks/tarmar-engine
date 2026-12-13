@@ -133,34 +133,29 @@ class CastBlockedTest(TestCase):
         self.assertTrue(refused)
         self.assertIn("locked in a grapple", events[0]["message"])
 
-    def test_hand_to_hand_with_a_weapon_in_hand_is_blocked(self):
-        refused, events = self.blocked(hand_to_hand(adjacent_pair()))
-        self.assertTrue(refused)
-        self.assertEqual(len(events), 1)
-        self.assertEqual(
-            events[0]["payload"], {"hth_cast_refused": True, "spell": "shield"}
-        )
-        self.assertIn("Broadsword in hand", events[0]["message"])
-
-    def test_hand_to_hand_with_empty_hands_or_no_gestures_is_not(self):
-        empty_handed = hand_to_hand(adjacent_pair(weapon=WeaponState()))
-        self.assertEqual(self.blocked(empty_handed), (False, []))
-        no_gestures = hand_to_hand(
-            adjacent_pair(spell_mastery={"shield": policy.HTH_NO_GESTURE_MASTERY})
-        )
-        self.assertEqual(self.blocked(no_gestures), (False, []))
+    def test_hand_to_hand_blocks_nothing(self):
+        """Spencer's ruling of 2026-12-08 (tarmar-engine #116): a weapon in
+        hand is dropped to cast in hand-to-hand, not a bar to the cast."""
+        for state in (
+            hand_to_hand(adjacent_pair()),
+            hand_to_hand(adjacent_pair(weapon=WeaponState())),
+            hand_to_hand(
+                adjacent_pair(spell_mastery={"shield": policy.HTH_NO_GESTURE_MASTERY})
+            ),
+        ):
+            with self.subTest(weapon=state.by_id(1).weapon.name):
+                self.assertEqual(self.blocked(state), (False, []))
 
     def test_a_spell_the_caster_has_no_mastery_of_reads_at_level_one(self):
         # A working is no catalog spell and has no mastery entry.
         working = example_true_magic_rules().working("salve", 2)
-        for state in (held(adjacent_pair()), hand_to_hand(adjacent_pair())):
-            refused, events = self.blocked(state, working)
-            self.assertTrue(refused)
-            self.assertIn(working.name, events[0]["message"])
+        refused, events = self.blocked(held(adjacent_pair()), working)
+        self.assertTrue(refused)
+        self.assertIn(working.name, events[0]["message"])
         self.assertEqual(self.blocked(adjacent_pair(), working), (False, []))
 
     def test_a_blocked_cast_rolls_nothing_and_spends_nothing(self):
-        state = hand_to_hand(adjacent_pair())
+        state = held(adjacent_pair())
         caster = state.by_id(1)
         caster.chosen_spell = "shield"
         turn_runner, events = runner_on(state, [[3, 3, 3]])
@@ -168,6 +163,64 @@ class CastBlockedTest(TestCase):
         self.assertEqual([event["event_type"] for event in events], ["info"])
         self.assertEqual(caster.mana, 10)
         self.assertEqual(caster.active_spells, [])
+        self.assertEqual(caster.weapon.name, "Broadsword")
+
+
+class CastInHandToHandDropsTheWeaponTest(TestCase):
+    """Spencer's ruling of 2026-12-08 (tarmar-engine #116): a caster in
+    hand-to-hand with a weapon in hand drops it, free, and casts."""
+
+    def cast(self, state: BattleState) -> list[dict]:
+        caster = state.by_id(1)
+        caster.chosen_spell = "shield"
+        turn_runner, events = runner_on(state, [[3, 3, 3]])
+        turn_runner.cast_spell(caster)
+        return events
+
+    def test_the_weapon_falls_and_the_cast_is_made(self):
+        state = hand_to_hand(adjacent_pair())
+        events = self.cast(state)
+        caster = state.by_id(1)
+        self.assertEqual(
+            events[0]["payload"],
+            {
+                engine.DROPPED_TO_CAST: True,
+                "weapon": "Broadsword",
+                "lands_at": list(caster.position),
+            },
+        )
+        self.assertEqual(events[0]["message"], "Fighter 1 drops the Broadsword to cast")
+        self.assertEqual(caster.weapon.item_id, "")
+        self.assertEqual(
+            [(lying.position, lying.weapon.name) for lying in state.ground_weapons],
+            [(caster.position, "Broadsword")],
+        )
+        self.assertIn("shield", caster.active_spells)
+
+    def test_a_no_gesture_spell_or_empty_hands_drop_nothing(self):
+        for state in (
+            hand_to_hand(
+                adjacent_pair(spell_mastery={"shield": policy.HTH_NO_GESTURE_MASTERY})
+            ),
+            hand_to_hand(adjacent_pair(weapon=WeaponState())),
+            adjacent_pair(),
+        ):
+            with self.subTest(close=bool(state.by_id(1).hth_with)):
+                events = self.cast(state)
+                self.assertFalse(
+                    any(
+                        (event.get("payload") or {}).get(engine.DROPPED_TO_CAST)
+                        for event in events
+                    )
+                )
+                self.assertIn("shield", state.by_id(1).active_spells)
+
+    def test_a_cast_not_paid_for_drops_nothing(self):
+        state = hand_to_hand(adjacent_pair())
+        state.by_id(1).mana = 0
+        events = self.cast(state)
+        self.assertEqual([event["event_type"] for event in events], ["info"])
+        self.assertEqual(state.by_id(1).weapon.name, "Broadsword")
 
 
 class LivingTargetTest(TestCase):

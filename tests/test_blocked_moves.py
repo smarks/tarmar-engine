@@ -130,13 +130,18 @@ class BlockedMoveTest(TestCase):
         state = rim_board(ISSUE_BLOCKERS)
         start = state.by_id(1).position
         (line,) = events_of_type(charge(state), "movement")
-        net = hexes.distance(start, state.by_id(1).position)
+        end = state.by_id(1).position
+        net = hexes.distance(start, end)
+        # One wording for distance (tarmar-engine #97): the count as every
+        # other line writes it, and where the move ended as a far hex is named.
+        ended = hexes.bearing(start, end)
         self.assertEqual(
             line["message"],
-            f"Mammoth jogs {line['payload']['hexes']} hex(es) toward Ulfa, "
-            f"ending {net} hex(es) from its start",
+            f"Mammoth jogs {hexes.hexes_text(line['payload']['hexes'])} toward "
+            f"Ulfa, ending {ended.text} of its start",
         )
         self.assertEqual(line["payload"]["net_hexes"], net)
+        self.assertEqual(line["payload"]["bearing"], ended.payload())
         self.assertLess(net, line["payload"]["hexes"])
 
 
@@ -329,10 +334,12 @@ class DefaultApproachTest(TestCase):
                 "sprint": "sprint",
                 "b": "jog",
                 "c": "jog",
+                "charge_hth": "jog",
                 "a_yield": "run",
                 "sprint_yield": "sprint",
                 "b_yield": "jog",
                 "c_yield": "jog",
+                "charge_hth_yield": "jog",
             },
         )
         for key in ("f", "d", "n", ""):
@@ -707,4 +714,40 @@ class BlockedSprintTest(TestCase):
             "Sprint up to 18 hexes toward Ulfa for "
             f"{movement.SPRINT_FATIGUE_COST} Fatigue; the AI keeps to the run "
             "= 0.000",
+        )
+
+
+class CountedMoveWordingTest(TestCase):
+    """One wording for distance on every counted move (tarmar-engine #97):
+    the count as every other line writes it, then where the move ended, as
+    a far hex is named."""
+
+    def test_a_step_back_names_where_it_ended(self):
+        state = BattleState(
+            arena_radius=6,
+            combatants=[
+                make_combatant(1, q=0, r=0, facing=0),
+                make_combatant(2, q=1, r=0, facing=3),
+            ],
+        )
+        events = []
+        runner_for(state, events=events).kite_step(state.by_id(1))
+        (line,) = events_of_type(events, "movement")
+        self.assertEqual(
+            line["message"],
+            "Fighter 1 steps 2 hexes back from Fighter 2, ending 2 hexes west of "
+            "its start",
+        )
+        self.assertEqual(line["payload"]["hexes"], 2)
+        self.assertEqual(line["payload"]["net_hexes"], 2)
+        self.assertEqual(
+            line["payload"]["bearing"], hexes.bearing((0, 0), (-2, 0)).payload()
+        )
+
+    def test_a_move_back_to_its_start_ends_where_it_started(self):
+        self.assertEqual(
+            engine._net_text((3, -1), (3, -1)), ", ending where it started"
+        )
+        self.assertEqual(
+            engine._net_text((0, 0), (1, -2)), ", ending 2 hexes north of its start"
         )

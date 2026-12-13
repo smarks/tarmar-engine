@@ -20,11 +20,16 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 
-from . import hexes, weapons
+from . import actions, hexes, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression, sum_ways, with_added_modifier
 from .spells import get_spell
 from .state import BattleState, CombatantState, WeaponState
+
+#: ``"1 hex"`` / ``"8 hexes"``, here beside :func:`figure_distance` so the AI's
+#: forecast and the engine's resolution log say the same thing about reach.
+#: Defined in :mod:`hexes`, which names a far hex with it (tarmar-engine #97).
+hexes_text = hexes.hexes_text
 
 # attack-rolls.md §7 fumble table: off-balance is −2 to your next action.
 OFF_BALANCE_PENALTY = 2
@@ -40,15 +45,23 @@ class AttackNumbers:
     situational: int
     range_penalty: int
     distance: int
+    #: Is it a melee attack with a weapon that is no dagger made in
+    #: hand-to-hand, at range zero (:func:`swings_at_range_zero`)? Its
+    #: ``range_penalty`` is then :data:`.hexes.RANGE_ZERO_TO_HIT`.
+    at_range_zero: bool = False
 
 
-def hexes_text(distance: int) -> str:
-    """``"1 hex"`` / ``"8 hexes"`` — a distance that reads as English.
+#: What a swing at range zero is called where it is printed.
+RANGE_ZERO_WORDS = "range zero"
 
-    Lives here beside :func:`figure_distance` so the AI's forecast and the
-    engine's resolution log say the same thing about reach.
-    """
-    return f"{distance} hex" if distance == 1 else f"{distance} hexes"
+
+def reach_text(numbers: AttackNumbers) -> str:
+    """Where an attack is made from, as the engine's log and the AI's
+    forecast both print it after "at": ``"1 hex"``, or for a swing at range
+    zero ``"range zero (-4 to hit)"`` (tarmar-engine #116)."""
+    if numbers.at_range_zero:
+        return f"{RANGE_ZERO_WORDS} ({numbers.range_penalty:+d} to hit)"
+    return hexes_text(numbers.distance)
 
 
 def hex_span_text(count: int) -> str:
@@ -108,6 +121,69 @@ def figures_adjacent(a: CombatantState, b: CombatantState) -> bool:
     return hexes.figures_adjacent(a.footprint, b.footprint)
 
 
+def action_order_key(combatant: CombatantState) -> tuple[int, int]:
+    """Where a figure acts in the Actions phase: adjusted DEX, high to low,
+    ties to the lower combatant id (turn-sequence.md)."""
+    return -combatant.dexterity, combatant.combatant_id
+
+
+def acts_before(first: CombatantState, second: CombatantState) -> bool:
+    """Does ``first`` act before ``second`` in the Actions phase?"""
+    return action_order_key(first) < action_order_key(second)
+
+
+def in_close(attacker: CombatantState) -> bool:
+    """Is the figure in hand-to-hand, as its own record has it: a partner in
+    ``hth_with``, and no beast (a beast keeps its own attack)? The engine
+    reads the board instead (``movement.in_hand_to_hand``) and passes it to
+    :func:`attack_numbers`; a forecast reads the record."""
+    return not attacker.is_beast and bool(attacker.hth_with)
+
+
+def blow_lands_in_close(
+    attacker: CombatantState, defender: CombatantState, *, attacker_in_close: bool
+) -> bool:
+    """Is a melee blow from ``attacker`` at ``defender`` made in hand-to-hand?
+
+    Only when the attacker is in hand-to-hand (``attacker_in_close``) and
+    the defender is beside it when the blow lands: its partner, or a figure
+    beside it that is no partner (Spencer's rulings of 2026-12-08,
+    tarmar-engine #116). A strike at a figure that has stepped away, as a
+    disengaging figure is struck, is an ordinary melee attack, with neither
+    range zero's −4 nor the HTH +4 (ruling 16, of 2026-12-09): the target is
+    no longer in reach of the hex the pair fight in.
+    """
+    return attacker_in_close and figures_adjacent(attacker, defender)
+
+
+def swings_at_range_zero(attacker: CombatantState, *, close: bool) -> bool:
+    """Is ``attacker``'s melee attack made at range zero?
+
+    Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand needs
+    free hands or a dagger in hand, and any melee attack a figure in
+    hand-to-hand (``close``) makes with a weapon in hand that is no dagger
+    (:func:`.weapons.holds_weapon_unusable_in_close`) is at range zero, −4
+    to hit (:data:`.hexes.RANGE_ZERO_TO_HIT`), whoever it is aimed at: its
+    partner, or a figure beside it struck with an ATTACK or CHARGE ATTACK it
+    chose before the pair closed.
+    """
+    return close and weapons.holds_weapon_unusable_in_close(attacker)
+
+
+def strikes_with_a_dagger_in_close(attacker: CombatantState, *, close: bool) -> bool:
+    """Is ``attacker``'s melee attack a dagger strike in hand-to-hand, at the
+    HTH +4 (Spencer's rulings of 2026-12-08, tarmar-engine #116: the +4 is
+    for bare hands and a dagger)? Any melee attack a figure in hand-to-hand
+    (``close``) makes with a dagger in hand, whoever it is aimed at. An HTH
+    strike adds the +4 itself; this is for an ATTACK or CHARGE ATTACK."""
+    return (
+        close
+        and not attacker.is_beast
+        and bool(attacker.weapon.item_id)
+        and attacker.weapon.hth_usable
+    )
+
+
 def engages(enemy: CombatantState) -> bool:
     """Can ``enemy`` engage anyone? movement.md: "In an armed enemy's front
     hex" — so armed (a weapon in hand, or a beast's natural ones) — and a
@@ -159,16 +235,19 @@ def hth_entry_reason(
 
     Agreement (#867, coordinator's ruling under the standing rule; Spencer
     may overrule) is read off the board in two cases: an enemy that has
-    itself chosen to close with the actor this turn (ATTEMPT HTH or an HTH
-    strike aimed at it), and two bare-handed figures, whose only fighting
-    is hand-to-hand. A bare-handed figure against an armed one keeps the
-    conditions. Beyond those two, agreement is a Game Master's ruling the
-    consuming game records: a pair agrees when either figure lists the other
-    in ``hth_agreed_with``, so agreement holds both ways even if only one
-    list was filled (Spencer's ruling of 2026-10-09 on tarmar-studio #867).
+    itself chosen to close with the actor this turn (ATTEMPT HTH, an HTH
+    strike or a CHARGE ATTACK into hand-to-hand aimed at it,
+    ``actions.CLOSING_INTO_HTH_OPTIONS``), and two bare-handed figures,
+    whose only fighting is hand-to-hand. A bare-handed figure against an
+    armed one keeps the conditions. Beyond those two, agreement is a Game
+    Master's ruling the consuming game records: a pair agrees when either
+    figure lists the other in ``hth_agreed_with``, so agreement holds both
+    ways even if only one list was filled (Spencer's ruling of 2026-10-09 on
+    tarmar-studio #867).
     A pair already in hand-to-hand needs none, and both strike
-    (t) at the HTH +4: inside it the menu is the HTH table, so an armed
-    partner strikes with bare hands or a dagger (tarmar-engine #19).
+    (t) at the HTH +4 with bare hands or a dagger: a partner holding another
+    weapon drops it to strike, or swings it at range zero, −4 to hit
+    (Spencer's rulings of 2026-12-08, tarmar-engine #116).
     """
     if not figures_adjacent(actor, target):
         return None
@@ -184,7 +263,7 @@ def hth_entry_reason(
     if target.movement_modifier < actor.movement_modifier:
         return "they are slower"
     if (
-        target.chosen_letter in ("o", "t")
+        actions.base_option(target.chosen_letter) in actions.CLOSING_INTO_HTH_OPTIONS
         and target.chosen_target == actor.combatant_id
     ):
         return "they close in too"
@@ -273,12 +352,20 @@ def attack_numbers(
     extra_situational: int = 0,
     ignore_attacker_skill: bool = False,
     ignore_defender_bonuses: bool = False,
+    close: bool | None = None,
 ) -> AttackNumbers:
     """TN and to-hit bonus for attacker striking defender, situation included.
 
     Situational modifiers applied (dex-adjustments.md): the defender's arc
     (side +2 / rear +4; a prone defender counts every hex as rear), range for
-    missile and thrown attacks, and active-spell penalties. Defend and Dodge
+    missile and thrown attacks, range zero for a melee attack made in
+    hand-to-hand with a weapon that is no dagger (:func:`swings_at_range_zero`,
+    −4, tarmar-engine #116; only a blow with the weapon in hand, so not one
+    that ignores the attacker's skill), and active-spell penalties.
+    ``close`` says whether the attacker is in hand-to-hand; ``None`` reads it
+    off the attacker's record (:func:`in_close`). Either way the blow is made
+    in close only at a defender beside the attacker
+    (:func:`blow_lands_in_close`). Defend and Dodge
     add their +4 to the Target Number against the attack types they cover
     (special-combat-situations.md): Defend vs melee, Dodge vs missiles/thrown.
 
@@ -317,6 +404,7 @@ def attack_numbers(
     situational = hexes.arc_to_hit_bonus(arc, defender_prone=defender.prone)
 
     range_penalty = 0
+    at_range_zero = False
     if ranged:
         # A throwable weapon thrown — a dagger, a javelin, a thrown rock,
         # whatever row of the matrix it resolves on — takes dex-adjustments.md's
@@ -326,6 +414,16 @@ def attack_numbers(
             range_penalty = hexes.thrown_range_penalty(distance)
         else:
             range_penalty = hexes.missile_range_penalty(distance)
+    elif not ignore_attacker_skill and swings_at_range_zero(
+        attacker,
+        close=blow_lands_in_close(
+            attacker,
+            defender,
+            attacker_in_close=in_close(attacker) if close is None else close,
+        ),
+    ):
+        at_range_zero = True
+        range_penalty = hexes.RANGE_ZERO_TO_HIT
     situational += range_penalty
     if not ignore_defender_bonuses:
         situational -= spell_attacker_penalty(defender)
@@ -380,6 +478,7 @@ def attack_numbers(
         situational=situational,
         range_penalty=range_penalty,
         distance=distance,
+        at_range_zero=at_range_zero,
     )
 
 

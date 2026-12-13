@@ -22,11 +22,11 @@ normal scoring entirely with a fixed default: a held figure always attempts
 Struggle Free, and a grappler always Squeezes. Neither weighs Hold
 Still/Strike Back or Maintain/Release against anything — they are only
 listed as zero-score candidates so the decision log still shows what else
-was on the table. A held figure's list also carries DRAW DAGGER when it has
-one to draw, and a cast for each spell known at Spell Mastery 3 — both at
-zero, for a player to choose. Beasts never attempt a grapple at all (no
-hands to hold with); this is consistent with the rest of their melee-only
-subset.
+was on the table. A held figure's list also carries a cast for each spell
+known at Spell Mastery 3, at zero, for a player to choose; never DRAW DAGGER,
+since a held figure may not ready a new weapon (tarmar-engine #102).
+Beasts never attempt a grapple at all (no hands to hold with); this is
+consistent with the rest of their melee-only subset.
 
 **The menu is the legal menu.** A game that lets a person choose (tarmar-
 studio's manual control) offers exactly these candidates, so every option
@@ -163,9 +163,6 @@ BREAK_AWAY_STALL_EDGE = 0.05
 # The die each figure rolls for its place in a turn's movement order
 # (turn-sequence.md: "1d6 + adjDEX modifier").
 INITIATIVE_DIE_SIDES = 6
-# The options that put a weapon in hand: READY WEAPON, CHANGE WEAPON and
-# PICK UP WEAPON, in that order.
-REARM_OPTIONS: tuple[str, str, str] = ("e", "m", "q")
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
@@ -173,6 +170,14 @@ REARM_SCORE = 1.5
 # level at which a spell needs no gestures (spell-mastery.md). A grapple's
 # renewal asks the same (#821: "a spell that needs no gestures").
 HTH_NO_GESTURE_MASTERY = 2
+#: What begins the rationale of a cast or craft in hand-to-hand that drops
+#: the weapon in hand (:func:`_note_the_weapon_dropped_to_cast`).
+WEAPON_DROPPED_TO_CAST_NOTE = "The {weapon} dropped first, free: "
+#: The options that cast with the caster's hands: CAST SPELL and CRAFT
+#: WORKING, beginning or crafting on.
+_CASTS_THAT_NEED_HANDS: frozenset[str] = frozenset(
+    {*actions.CAST_OPTIONS, actions.CRAFT_OPTION}
+)
 # A grapple's casting (hand-to-hand-and-grappling.md, #821): "a spell you can
 # cast with no hand gestures and no verbal component -- Spell Mastery level 2
 # and 3 respectively"; both, so level 3 (coordinator's ruling, Spencer may
@@ -186,9 +191,9 @@ PLAYER_ONLY_SCORE = 0.0
 # engine #30): flat, above every flat score here, and the AI's choice
 # whatever else scores (house reading ``ai_anchors_only_itself``).
 OWN_RUNAWAY_ANCHOR_SCORE = 10.0
-#: The menu key of the anchor option (tarmar-engine #30): a whole action,
-#: like a cast, that stands still.
-ANCHOR_OPTION = "anchor"
+#: The menu key of the anchor option (tarmar-engine #30), kept here for the
+#: callers that read it from the policy: :data:`.actions.ANCHOR_OPTION`.
+ANCHOR_OPTION = actions.ANCHOR_OPTION
 #: What the name of a cast offered as a True cast adds to the cast's own
 #: (tarmar-engine #77).
 TRUE_CAST_MARK = "TRUE CAST"
@@ -199,14 +204,20 @@ TRUE_CAST_MARK = "TRUE CAST"
 NATURAL_TWENTY_ONLY = f"only on a natural {combat.DIE_FACES}"
 
 #: The options that deal a non-ranged blow, which DEFEND's TN bonus is
-#: against: ATTACK, CHARGE ATTACK and HTH ATTACK.
-MELEE_BLOW_OPTIONS: frozenset[str] = frozenset({"j", "b", "t"})
+#: against: ATTACK, CHARGE ATTACK (either ending) and HTH ATTACK.
+MELEE_BLOW_OPTIONS: frozenset[str] = frozenset(
+    {"j", "b", "t", actions.CHARGE_HTH_OPTION}
+)
+#: The two of them that strike in close and put the pair in hand-to-hand:
+#: HTH ATTACK, and CHARGE ATTACK into hand-to-hand, the same strike after a
+#: jog (tarmar-engine #116).
+HTH_STRIKE_OPTIONS: frozenset[str] = frozenset({"t", actions.CHARGE_HTH_OPTION})
 #: The two of them made with a hand weapon's swing, priced alike: ATTACK,
 #: and CHARGE ATTACK, the same swing after a jog.
 SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
 #: The options that loose a shot, which DODGE's TN bonus is against:
-#: MISSILE ATTACK and ONE LAST SHOT.
-SHOT_OPTIONS: frozenset[str] = frozenset({"f", "l"})
+#: MISSILE ATTACK and ONE LAST SHOT (:data:`.actions.SHOT_OPTIONS`).
+SHOT_OPTIONS: frozenset[str] = actions.SHOT_OPTIONS
 
 #: Decimal places every score and every factor behind it is printed to.
 #: Scores are *built* from factors already rounded to this precision (see
@@ -430,7 +441,18 @@ def _d20_forecast(
         the expected damage of a hit from the same chance
         (:func:`.combat_math.expected_landed_damage`).
     """
-    probability = combat.hit_probability(numbers.target_number, numbers.bonus)
+    return _d20_forecast_at(
+        numbers.target_number, numbers.bonus, damage_expression, armour_stops
+    )
+
+
+def _d20_forecast_at(
+    target_number: int, bonus: int, damage_expression: str, armour_stops: int
+) -> Forecast:
+    """The forecast of a d20 attack at ``target_number`` with ``bonus``: the
+    arithmetic of :func:`_d20_forecast`, for a caller that has the two
+    numbers and no :class:`.combat_math.AttackNumbers`."""
+    probability = combat.hit_probability(target_number, bonus)
     expected_damage = combat_math.expected_landed_damage(
         damage_expression, armour_stops, probability
     )
@@ -439,8 +461,8 @@ def _d20_forecast(
         damage_expression=damage_expression,
         armour_stops=armour_stops,
         expected_damage=round_score(expected_damage),
-        target_number=numbers.target_number,
-        bonus=numbers.bonus,
+        target_number=target_number,
+        bonus=bonus,
         winning_faces=round(probability * combat.DIE_FACES),
     )
 
@@ -806,7 +828,7 @@ def _attack_forecast(
         numbers, combat_math.blow_damage_expression(actor, actor.weapon), stops
     )
     range_note = f" (range {numbers.range_penalty:+d})" if ranged else ""
-    reach = combat_math.hexes_text(numbers.distance)
+    reach = combat_math.reach_text(numbers)
     return forecast, (
         f"{actor.weapon.name} at {reach}{range_note}{_to_hit_less(penalties)}, "
         f"{forecast.working()}"
@@ -884,6 +906,90 @@ def _charge_target(
         if movement.charge_reaches(approach):
             return other, arrival
     return None, arrival
+
+
+@dataclass(frozen=True)
+class _ChargeInClose:
+    """A CHARGE ATTACK into hand-to-hand (``actions.CHARGE_HTH_OPTION``) the
+    figure may make, read by :func:`_charges_into_hand_to_hand`.
+
+    Attributes:
+        target: The enemy it jogs at and strikes.
+        arrival: The figure as it would stand when the jog ends: itself when
+            the enemy is already beside it, else a copy in the hex the
+            engine's own jog ends in, facing the way it went.
+    """
+
+    target: CombatantState
+    arrival: CombatantState
+
+
+def _charges_into_hand_to_hand(
+    state: BattleState, actor: CombatantState
+) -> list[_ChargeInClose]:
+    """Every CHARGE ATTACK into hand-to-hand the figure may make, closest
+    enemy first (tarmar-engine #116).
+
+    action-options.md's row b, CHARGE ATTACK, is "Jog or less" ending in a
+    "Melee attack, or CHARGE ATTACK (HTH): strike with bare hands or
+    dagger". Spencer's rulings
+    of 2026-12-08: the HTH is a strike with bare hands or a dagger under the
+    entry conditions an HTH ATTACK (t) needs, a weapon in hand that is no
+    dagger dropped first, free (:func:`.weapons.holds_weapon_unusable_in_close`).
+    So the charge is offered at an enemy the jog ends beside
+    (:func:`movement.charge_reaches` of :func:`movement.default_approach`, as
+    for b) when a condition holds
+    from the hex it ends in: the side the figure comes up on decides the
+    rear and its back to the wall. The engine checks the condition again
+    when the figure acts, after every other figure's move.
+
+    The caller asks only for a figure out of an engagement, standing and out
+    of hand-to-hand, whose menu is the disengaged one.
+    """
+    if actor.is_beast:
+        return []
+    charges: list[_ChargeInClose] = []
+    for enemy, now, approach in _approaches(state, actor, actions.CHARGE_HTH_OPTION):
+        if now <= movement.CHARGE_REACH:
+            arrival = actor
+        elif approach.route and movement.charge_reaches(approach):
+            arrival = _at_route_end(actor, approach)
+        else:
+            continue
+        if combat_math.hth_entry_reason(state, arrival, enemy) is not None:
+            charges.append(_ChargeInClose(enemy, arrival))
+    return charges
+
+
+def _weapon_to_take_up(
+    state: BattleState,
+    actor: CombatantState,
+    rearm_choices: dict[str, WeaponState | None],
+    dodge_jog: _Jog | None,
+) -> WeaponState | None:
+    """The weapon a figure with no weapon in hand has to take up this turn
+    or by its jog, or ``None``: the one READY WEAPON (e) or PICK UP WEAPON
+    (q) would take up, else one lying where its jog goes (:func:`_disarmed_jog`,
+    ``dodge_jog`` when the DODGE's jog was read already).
+
+    A CHARGE ATTACK into hand-to-hand (tarmar-engine #116) prices nothing
+    for a figure that has one: in hand-to-hand its menu is the HTH table,
+    which takes up no weapon but a dagger it carries (tarmar-engine #19), and
+    tarmar-engine #115 has a weapon to take up come first.
+    """
+    ready, _change, pick_up = actions.REARM_OPTIONS
+    for letter in (ready, pick_up):
+        choice = rearm_choices[letter]
+        if choice is not None:
+            return choice
+    jog = dodge_jog if dodge_jog is not None else _disarmed_jog(state, actor, "c")
+    if jog is None or jog.weapon_at is None:
+        return None
+    return next(
+        lying.weapon
+        for lying in state.ground_weapons
+        if lying.position == jog.weapon_at
+    )
 
 
 def _why_closing_gains_a_shooter_nothing(
@@ -1021,6 +1127,12 @@ def _arriving_beside(
     )
     if not approach.route or approach.distance > movement.CHARGE_REACH:
         return None
+    return _at_route_end(actor, approach)
+
+
+def _at_route_end(actor: CombatantState, approach: movement.Approach) -> CombatantState:
+    """A copy of ``actor`` standing at the end of ``approach``'s route, a
+    route of at least one step, facing the way its last step went."""
     (q, r), facing = approach.route[-1]
     return replace(actor, q=q, r=r, facing=facing)
 
@@ -1080,7 +1192,8 @@ def _disarmed_jog(
             # if that ever stopped being so.
             assert path is not None, (
                 f"{actor.name} has no {actions.option_name(option_key)} path "
-                f"to {cell}, a hex the option may end in"
+                f"to go {hexes.bearing(here, cell).text}, to {cell}, though the "
+                "option may end there"
             )
             return _Jog(
                 destination=cell,
@@ -1116,6 +1229,7 @@ def _disarmed_move(
     letter: str,
     dodge_jog: _Jog | None,
     dodge_closes_on: int | None,
+    charged_in_close: frozenset[int] = frozenset(),
 ) -> Candidate:
     """MOVE (a) for a figure with no weapon in hand, priced by what the run
     carries it to (tarmar-engine #115).
@@ -1146,6 +1260,12 @@ def _disarmed_move(
         dodge_closes_on: The enemy the DODGE's jog gets nearer to, the
             missile threat it dodges or the one ``dodge_jog`` names, or
             ``None``.
+        charged_in_close: The enemies a CHARGE ATTACK into hand-to-hand on
+            the menu strikes this turn (:func:`_charges_into_hand_to_hand`).
+            A run at one of them gains nothing over the charge, which jogs
+            there for no Fatigue and strikes (tarmar-engine #116), as a
+            MOVE gains nothing over a CHARGE ATTACK that reaches its target
+            (#88).
     """
     name = actions.option_name(letter)
     run = _disarmed_jog(state, actor, letter)
@@ -1167,6 +1287,13 @@ def _disarmed_move(
             band = (
                 "a DODGE jogs as near for no Fatigue, so moving gains nothing over it"
             )
+    elif run.target_id in charged_in_close:
+        score = 0.0
+        band = (
+            f"a {actions.option_name(actions.CHARGE_HTH_OPTION)} jogs to "
+            f"{state.by_id(run.target_id).name} and strikes this turn, so "
+            "moving gains nothing over it"
+        )
     elif dodge_closes_on == run.target_id:
         score = 0.0
         band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
@@ -1911,19 +2038,24 @@ def _grappled_decision(
     """A held figure's fixed turn choice: always Struggle Free.
 
     hand-to-hand-and-grappling.md's "Being Grappled" options — Struggle
-    Free, Strike Back, Hold Still — replace the whole normal candidate set.
-    No weighing: escaping always outscores fighting back or waiting, by
-    construction (module docstring's "deliberately dumb" grapple AI).
-    ``magic`` is passed on to the casts (:func:`_mastery_three_casts`).
+    Free, Strike Back, Hold Still — replace the whole normal candidate set,
+    with the casts the same page allows beside them. No DRAW DAGGER: the page
+    says a held figure cannot "ready a new weapon", and Strike Back takes a
+    dagger only "if already drawn" (tarmar-engine #102). No weighing:
+    escaping always outscores fighting back or waiting, by construction
+    (module docstring's "deliberately dumb" grapple AI). ``magic`` is passed
+    on to the casts (:func:`_mastery_three_casts`).
     """
     grappler_id = actor.grappled_by
     # The step the engine expects to take, for the forecast; the engine works
     # it out when the figure acts, so the candidate names no hex (#20).
-    where = _step_words(actor, movement.step_away(state, actor, "v"))
+    where = _step_words(
+        actor, movement.step_away(state, actor, actions.HTH_DISENGAGE_OPTION)
+    )
     candidates = [
         Candidate(
-            "v",
-            actions.GRAPPLED_ACTIONS["v"],
+            actions.HTH_DISENGAGE_OPTION,
+            actions.GRAPPLED_ACTIONS[actions.HTH_DISENGAGE_OPTION],
             1.0,
             f"Always attempts to escape{where} ({GRAPPLE_TACTICS_RATIONALE})",
             target_id=grappler_id,
@@ -1932,7 +2064,13 @@ def _grappled_decision(
             "t",
             actions.GRAPPLED_ACTIONS["t"],
             0.0,
-            f"Not attempted by default ({GRAPPLE_TACTICS_RATIONALE})",
+            "Not attempted by default"
+            + (
+                f"; the {actor.weapon.name} would be dropped first, free"
+                if weapons.holds_weapon_unusable_in_close(actor)
+                else ""
+            )
+            + f" ({GRAPPLE_TACTICS_RATIONALE})",
             target_id=grappler_id,
         ),
         Candidate(
@@ -1943,20 +2081,9 @@ def _grappled_decision(
             target_id=grappler_id,
         ),
     ]
-    # The same page's other two: a dagger to draw (#822), and a spell cast
-    # with neither gestures nor words (Spell Mastery 3, #821). Listed for a
-    # player to choose; the fixed default above stands.
-    if weapons.dagger_to_draw(actor) is not None:
-        candidates.append(
-            Candidate(
-                "u",
-                actions.GRAPPLED_EXTRA_ACTIONS["u"],
-                PLAYER_ONLY_SCORE,
-                "Roll 3d6 ≤ DEX to ready a dagger to strike back with "
-                f"({GRAPPLE_TACTICS_RATIONALE})",
-                target_id=grappler_id,
-            )
-        )
+    # The same page's spell cast with neither gestures nor words (Spell
+    # Mastery 3, #821). Listed for a player to choose; the fixed default
+    # above stands.
     candidates += _mastery_three_casts(
         state, actor, beyond_purse, casting_failure, every_target, magic=magic
     )
@@ -2128,7 +2255,7 @@ def _rearm_choices(
     carried, PICK UP WEAPON (q) the best in reach on the ground
     (:func:`best_weapon`), the same pick the engine makes when it plays the
     option. ``None`` leaves the option off the menu (tarmar-engine #69)."""
-    ready, change, pick_up = REARM_OPTIONS
+    ready, change, pick_up = actions.REARM_OPTIONS
     return {
         ready: best_weapon(actor, weapons.carried_weapons(actor)),
         change: best_weapon(actor, weapons.carried_hand_weapons(actor)),
@@ -2140,6 +2267,34 @@ def weapons_in_reach(state: BattleState, actor: CombatantState) -> list[WeaponSt
     """Weapons lying in the actor's hex or next to it
     (:func:`.weapons.ground_weapons_in_reach`)."""
     return [lying.weapon for lying in weapons.ground_weapons_in_reach(state, actor)]
+
+
+def _ai_keeps_its_weapon(actor: CombatantState, *, in_hth: bool) -> bool:
+    """Does the AI decline a strike in close that would drop the weapon in
+    hand? Out of hand-to-hand it does: the AI never drops a weapon that is
+    no dagger to start hand-to-hand (Spencer's ruling of 2026-12-08 on
+    tarmar-engine #116, house reading ``ai_keeps_its_weapon_out_of_close``).
+
+    Hand-to-hand needs free hands or a dagger in hand, and a figure holding
+    another weapon drops it, free, to make ATTEMPT HTH (o), an HTH ATTACK
+    (t) or a CHARGE ATTACK into hand-to-hand (Spencer's rulings of
+    2026-12-08, tarmar-engine #116). A strike's score is one blow; the
+    weapon left on the ground is the cost of every blow after, which it
+    does not price. Out of close the weapon swings at no penalty, so the AI
+    keeps it and a player may still drop it. In close the swing is at range
+    zero, −4, and strike and swing are weighed blow for blow
+    (:func:`_blow_in_close`).
+    """
+    return not in_hth and weapons.holds_weapon_unusable_in_close(actor)
+
+
+#: Why the AI scores SHEATHE WEAPON 0 (Spencer's ruling 15 of 2026-12-08,
+#: house reading ``ai_does_not_sheathe``): what keeping the weapon is worth on
+#: later turns is a price its scoring does not make.
+AI_DOES_NOT_SHEATHE_NOTE = "the AI does not, pricing no turn after this one"
+#: What a strike in close the AI declines for its weapon's sake adds to its
+#: rationale, after the weapon's name.
+AI_KEEPS_ITS_WEAPON_NOTE = "and out of hand-to-hand the AI keeps it"
 
 
 def _hth_targets(state: BattleState, actor: CombatantState) -> list[CombatantState]:
@@ -2170,40 +2325,43 @@ def _grapple_targets(hth_targets: list[CombatantState]) -> list[CombatantState]:
     ]
 
 
-def _hth_allows_casting(actor: CombatantState, spell_key: str) -> bool:
-    """The HTH table's condition on a casting: "If hands free or no-gesture
-    spell".
+def casting_drops_the_weapon(actor: CombatantState, spell_key: str) -> bool:
+    """Would a cast or a craft in hand-to-hand drop the weapon in hand?
 
-    Hands free is no weapon in hand (a shield is a standing fact of the
-    snapshot, not a held item); a no-gesture spell is one known at Spell
-    Mastery 2 (spell-mastery.md; tarmar-engine #19). A working, and a spell
+    The HTH table's condition on a casting is "Hands free (a weapon in hand
+    drops, free) or no-gesture spell". Hands are free with no weapon in
+    hand (a dagger is a weapon; a shield is a standing fact of the
+    snapshot, not a held item); a no-gesture spell is one known at
+    :data:`HTH_NO_GESTURE_MASTERY` (spell-mastery.md; tarmar-engine #19).
+    Spencer's ruling of 2026-12-08 (tarmar-engine #116): a figure with a
+    weapon in hand that casts, begins a working or crafts on in
+    hand-to-hand drops the weapon, free, and casts. A working, and a spell
     the actor never studied, have no mastery level and read at level 1.
+    Whether the figure is in hand-to-hand is the caller's to say.
     """
-    return (
-        actor.weapon.item_id == ""
-        or actor.spell_mastery.get(spell_key, 1) >= HTH_NO_GESTURE_MASTERY
+    return bool(
+        actor.weapon.item_id
+        and actor.spell_mastery.get(spell_key, 1) < HTH_NO_GESTURE_MASTERY
     )
 
 
-def _hth_casts(
-    state: BattleState,
-    actor: CombatantState,
-    beyond_purse: bool = False,
-    casting_failure: CastingFailureRules | None = None,
-    every_target: bool = False,
-    *,
-    magic: MagicRules | None = None,
-) -> list[Candidate]:
-    """Casts the HTH table allows (:func:`_hth_allows_casting`), and with
-    ``magic`` passed the True casts and the new crafts it allows by the same
-    condition."""
-    return [
-        candidate
-        for candidate in _cast_candidates(
-            state, actor, "r", beyond_purse, casting_failure, every_target, magic=magic
-        )
-        if _hth_allows_casting(actor, candidate.spell_key)
-    ]
+def _note_the_weapon_dropped_to_cast(
+    actor: CombatantState, candidates: list[Candidate]
+) -> None:
+    """Begin the rationale of every cast and craft on a menu in
+    hand-to-hand that needs the actor's hands
+    (:func:`casting_drops_the_weapon`) by saying the weapon in hand is
+    dropped first, free (Spencer's ruling of 2026-12-08, tarmar-engine
+    #116): pushed and borrowing copies too, so the menu is noted once, after
+    it is whole."""
+    for candidate in candidates:
+        if candidate.letter in _CASTS_THAT_NEED_HANDS and casting_drops_the_weapon(
+            actor, candidate.spell_key
+        ):
+            candidate.rationale = (
+                f"{WEAPON_DROPPED_TO_CAST_NOTE.format(weapon=actor.weapon.name)}"
+                f"{candidate.rationale}"
+            )
 
 
 def _turns_text(turns: float) -> str:
@@ -2287,16 +2445,54 @@ def _expected_turns_to_succeed(first_chance: float, later_chance: float) -> floa
 
 
 def _blow_in_close(
-    state: BattleState, striker: CombatantState, target: CombatantState
+    state: BattleState,
+    striker: CombatantState,
+    target: CombatantState,
+    *,
+    next_turn: bool = True,
 ) -> Forecast:
     """The blow ``striker`` deals ``target`` a turn while the pair is in
-    hand-to-hand, its score the expected damage: its strike in close (t), or
-    for a beast, which keeps its own menu there
+    hand-to-hand, its score the expected damage: its strike in close (t),
+    or for a beast, which keeps its own menu there
     (:func:`.movement.in_hand_to_hand`), its attack. Next turn's, as the
-    blows of a fight still to come."""
+    blows of a fight still to come, unless ``next_turn`` is False.
+
+    A striker with a hand weapon in hand that is no dagger (not a bow or
+    crossbow, which make no melee attack) has two blows on its menu there
+    (Spencer's rulings of 2026-12-08, tarmar-engine #116): the strike, its
+    weapon dropped first, and the weapon's swing at range zero,
+    −4 to hit (ATTACK, j). Its blow is the one forecasting more, as the AI
+    chooses; the strike on a tie, as its menu offers it first. Dropped, the
+    weapon swings no more, so the strike is the blow of every turn after."""
     if striker.is_beast:
-        return _attack_forecast(striker, target, ranged=False, next_turn=True)[0]
-    return _hth_strike_forecast(state, striker, target, next_turn=True)[0]
+        return _attack_forecast(striker, target, ranged=False, next_turn=next_turn)[0]
+    strike = _hth_strike_forecast(state, striker, target, next_turn=next_turn)[0]
+    swing = _swing_in_close(striker, target, next_turn=next_turn)
+    if swing is None or swing.score <= strike.score:
+        return strike
+    return swing
+
+
+def _swing_in_close(
+    striker: CombatantState,
+    target: CombatantState,
+    *,
+    next_turn: bool = True,
+) -> Forecast | None:
+    """The swing at range zero, -4 to hit, that ``striker`` makes at
+    ``target`` in hand-to-hand with the hand weapon in its hand (ATTACK, j;
+    Spencer's rulings of 2026-12-08, tarmar-engine #116), or None for a
+    striker with none to swing: bare hands, a dagger, a bow or crossbow, a
+    beast."""
+    if striker.is_beast or not (
+        weapons.holds_weapon_unusable_in_close(striker)
+        and weapons.has_melee_weapon(striker)
+    ):
+        return None
+    in_close = striker
+    if target.combatant_id not in striker.hth_with:
+        in_close = replace(striker, hth_with=[*striker.hth_with, target.combatant_id])
+    return _attack_forecast(in_close, target, ranged=False, next_turn=next_turn)[0]
 
 
 @dataclass(frozen=True)
@@ -2319,13 +2515,24 @@ class _Play:
     #: moved (:data:`.movement.WALK_SLOW_OPTIONS`)? A foe that closes on it
     #: then strikes only if it moved before the figure chose.
     kites: bool
-    #: Is the option the hand-to-hand strike, which puts the pair back in
-    #: close?
+    #: Is the option a hand-to-hand strike (:data:`HTH_STRIKE_OPTIONS`),
+    #: which puts the pair back in close?
     strikes_in_close: bool
     #: The hand-to-hand strike the menu offers at a foe, chosen or not, or
     #: ``None``: an entry condition admits it, so the figure may put the pair
-    #: back in close whenever it likes, and this is its blow.
+    #: back in close whenever it likes, and this is its blow. Apart, the
+    #: strike is a CHARGE ATTACK into hand-to-hand (tarmar-engine #116).
     strike_offered: float | None
+    #: The expected damage the option deals the turn a foe that acts before
+    #: the figure puts the pair back in hand-to-hand: a swing
+    #: (:data:`SWING_OPTIONS`) at that foe is then made at range zero, −4 to
+    #: hit, or with a dagger is a dagger strike at the HTH +4, and a shot
+    #: (:data:`SHOT_OPTIONS`) is refused and deals nothing (Spencer's
+    #: rulings of 2026-12-08, tarmar-engine #116); any other option deals
+    #: :attr:`damage`.
+    damage_in_close: float
+    #: Is the option a shot, refused with the pair put back in close?
+    refused_in_close: bool = field(default=False, kw_only=True)
     #: The blows :attr:`damage` and :attr:`rate` are made of: the chosen
     #: option's forecast or, for a rearming option, the forecast of the
     #: weapon it takes up; and the forecast of :attr:`strike_offered`. What a
@@ -2338,6 +2545,24 @@ class _Play:
     def damage_note(self) -> str:
         """What the rationale adds after :attr:`damage` (:func:`_figure_note`)."""
         return _figure_note(self.damage, self.blows)
+
+    @property
+    def deals_otherwise_in_close(self) -> bool:
+        """Does the option deal another amount with the pair put back in
+        close?"""
+        return self.damage_in_close != self.damage
+
+    @property
+    def swings_at_range_zero(self) -> bool:
+        """Is the option a swing made at range zero with the pair put back
+        in close?"""
+        return self.damage_in_close < self.damage and not self.refused_in_close
+
+    @property
+    def strikes_with_a_dagger_in_close(self) -> bool:
+        """Is the option a dagger's swing, a dagger strike at the HTH +4
+        with the pair put back in close?"""
+        return self.damage_in_close > self.damage
 
     @property
     def rate_note(self) -> str:
@@ -2401,28 +2626,62 @@ def _menu_play(
         rate = 0.0
     elif option == "f":
         damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
-    elif option in REARM_OPTIONS and foes:
+    elif option in actions.REARM_OPTIONS and foes:
         rate, blows = _rearmed_rate(board, figure, option, foes[0])
+    # A strike the AI declines for its weapon's sake is none it would make.
     strike = next(
         (
             candidate
             for candidate in decision.candidates
-            if candidate.letter == "t" and candidate.target_id in foe_ids
+            if actions.base_option(candidate.letter) in HTH_STRIKE_OPTIONS
+            and candidate.target_id in foe_ids
+            and not _ai_keeps_its_weapon(figure, in_hth=False)
         ),
         None,
     )
+    damage_in_close = damage
+    if option in SWING_OPTIONS and blows:
+        damage_in_close = _made_in_close(blows[0], figure).score
+    refused_in_close = option in SHOT_OPTIONS and damage > 0
+    if refused_in_close:
+        damage_in_close = 0.0
     return _Play(
         option=chosen.name,
         damage=damage,
         rate=rate,
         closes=aimed and option in movement.MOVEMENT_GAITS,
         kites=option in movement.WALK_SLOW_OPTIONS,
-        strikes_in_close=aimed and option == "t",
+        strikes_in_close=aimed and option in HTH_STRIKE_OPTIONS,
         strike_offered=None if strike is None else strike.score,
+        damage_in_close=damage_in_close,
+        refused_in_close=refused_in_close,
         blows=blows,
         strike_blows=()
         if strike is None or strike.forecast is None
         else (strike.forecast,),
+    )
+
+
+def _made_in_close(forecast: Forecast, figure: CombatantState) -> Forecast:
+    """``forecast``, ``figure``'s melee attack made out of hand-to-hand, made
+    in it instead: the same Target Number and damage, and the d20 bonus
+    :data:`.hexes.RANGE_ZERO_TO_HIT` less with a weapon that is no dagger,
+    or :data:`.hexes.HTH_TO_HIT_BONUS` more with a dagger (Spencer's rulings
+    of 2026-12-08, tarmar-engine #116; :func:`.combat_math.
+    swings_at_range_zero`, :func:`.combat_math.strikes_with_a_dagger_in_close`).
+    """
+    if forecast.target_number is None or forecast.bonus is None:
+        raise ValueError("only a d20 attack's forecast is made in close")
+    shift = 0
+    if combat_math.swings_at_range_zero(figure, close=True):
+        shift = hexes.RANGE_ZERO_TO_HIT
+    elif combat_math.strikes_with_a_dagger_in_close(figure, close=True):
+        shift = hexes.HTH_TO_HIT_BONUS
+    return _d20_forecast_at(
+        forecast.target_number,
+        forecast.bonus + shift,
+        forecast.damage_expression,
+        forecast.armour_stops,
     )
 
 
@@ -2503,13 +2762,16 @@ def _has_a_better_weapon_to_free(
     within_grasp = (
         (*actor.spare_weapons, *weapons_in_reach(state, actor)) if rearms else ()
     )
+    # Each blow is the one it would strike once free, not the swing at range
+    # zero the weapon makes while the pair are still in close (#116).
+    free = replace(actor, hth_with=[])
     for weapon in (in_hand, *within_grasp):
         if not weapon.item_id or weapon.hth_usable:
             continue
         if weapon is in_hand and weapon.is_missile:
             blow = shots_kept_up
         else:
-            holder = actor if weapon is in_hand else _holding(actor, weapon)
+            holder = free if weapon is in_hand else _holding(free, weapon)
             blow = _attack_forecast(
                 holder, partner, ranged=weapon.is_missile, next_turn=True
             )[0].score
@@ -2552,9 +2814,11 @@ def _board_once_parted(
 ) -> BattleState:
     """A copy of the board as a turn begins after ``actor`` has broken away.
 
-    The actor and its partners are out of hand-to-hand, the actor on its
-    feet, and this turn's choices and the off-balance this turn's actions
-    spend are cleared. Each has its One Last Shot again, as a figure does
+    The actor is out of hand-to-hand with each of ``partners``, the pair
+    parted on both records; any other partner either side has is kept, as
+    the engine's break-away keeps it. The actor is on its feet, and this
+    turn's choices and the off-balance this turn's actions spend are
+    cleared. Each has its One Last Shot again, as a figure does
     that starts a turn disengaged, and a crossbow in hand is loaded: it is
     reloaded turn by turn while the actor rolls, and the forecast prices its
     shots at its reload cycle. Every figure stands where it does now; the
@@ -2564,8 +2828,13 @@ def _board_once_parted(
     for combatant in board.combatants:
         combatant.reset_for_turn()
     freed = board.by_id(actor.combatant_id)
-    for figure in (freed, *(board.by_id(other.combatant_id) for other in partners)):
-        figure.hth_with = []
+    left = [board.by_id(other.combatant_id) for other in partners]
+    for partner in left:
+        if partner.combatant_id in freed.hth_with:
+            freed.hth_with.remove(partner.combatant_id)
+        if freed.combatant_id in partner.hth_with:
+            partner.hth_with.remove(freed.combatant_id)
+    for figure in (freed, *left):
         figure.off_balance = False
         figure.last_shot_spent = False
         figure.weapon = replace(figure.weapon, reload_turns_left=0)
@@ -2631,8 +2900,9 @@ class _FightForecast:
     #: The damage that fells each (:func:`_damage_to_fell`).
     figure_fatigue: int
     partner_fatigue: int
-    #: The forecast of the figure's strike in close at its partner, one
-    #: turn's blow.
+    #: The forecast of the figure's blow in close at its partner, one turn's:
+    #: its strike (t), or with a weapon in hand that is no dagger the better
+    #: of that and the weapon's swing at range zero (:func:`_blow_in_close`).
     strike: Forecast
     #: The forecast of each partner's blow in close at the figure, one turn's
     #: blow (:func:`_blow_in_close`).
@@ -2933,6 +3203,22 @@ class _BreakAwayForecast(_FightForecast):
     #: Has the figure a weapon worth getting out of hand-to-hand for
     #: (:func:`_has_a_better_weapon_to_free`)?
     better_weapon_to_free: bool
+    #: Is the figure's blow in close the swing of the weapon in its hand at
+    #: range zero (:func:`_swing_in_close`), rather than a strike?
+    swings_in_close: bool
+    #: Does the first partner act before the figure with a strike that puts
+    #: the pair back in close, so a swing the figure makes that turn is made
+    #: at range zero (Spencer's rulings of 2026-12-08, tarmar-engine #116)?
+    partner_strikes_first: bool
+
+    @property
+    def charges_back_in(self) -> bool:
+        """Is it the figure's own first play once free, a strike in close,
+        that takes the pair back into hand-to-hand, and no partner's
+        (tarmar-engine #116)?"""
+        return self.first_play.strikes_in_close and not any(
+            play.strikes_in_close for play in self.partner_first_plays
+        )
 
     @property
     def partner_rolls(self) -> bool:
@@ -3156,9 +3442,16 @@ class _BreakAwayForecast(_FightForecast):
         """Is the fight in close one to leave whatever the forecast makes of
         the fight free? It would last past :data:`BREAK_AWAY_STALL_TURNS`
         (or for ever), the figure has a weapon worth getting free for, and
-        it lives to get free."""
+        it lives to get free.
+
+        Not while the figure swings its weapon in close at range zero: the
+        bound guards against a weapon left idle while its holder punches
+        (tarmar-engine #64), and a figure that swings it is using it, so the
+        forecast alone weighs getting free (Spencer's rulings of 2026-12-08,
+        tarmar-engine #116)."""
         return (
             self.better_weapon_to_free
+            and not self.swings_in_close
             and self.lives_to_get_free
             and self.fight_turns_in_close > BREAK_AWAY_STALL_TURNS
         )
@@ -3184,15 +3477,48 @@ class _BreakAwayForecast(_FightForecast):
             f"({score_text(self.first_play.damage)}{self.first_play.damage_note})"
         )
         if self.resumes:
-            if self.first_play.kites:
-                own += " and steps back each turn"
+            partners = " and ".join(self.partners)
+            if self.charges_back_in:
+                own += (
+                    f", which takes it back into hand-to-hand, or where {partners} "
+                    f"moves before it, {score_text(self.partner_moves_first_chance)} "
+                    f"of the time, {self.later_play.option} beside {partners}"
+                )
             else:
-                own += f", then {self.later_play.option}"
+                if self.first_play.kites:
+                    own += " and steps back each turn"
+                else:
+                    own += f", then {self.later_play.option}"
+                own += (
+                    f", until {partners} takes it back into hand-to-hand, which "
+                    f"moves before it {score_text(self.partner_moves_first_chance)} "
+                    "of the time"
+                )
+            if self.partner_strikes_first:
+                plays = (self.first_play, self.later_play)
+                in_close = []
+                if any(play.swings_at_range_zero for play in plays):
+                    in_close.append(
+                        "a swing it has chosen as the pair close again is made "
+                        f"at {combat_math.RANGE_ZERO_WORDS}, "
+                        f"{hexes.RANGE_ZERO_TO_HIT:+d} to hit"
+                    )
+                if any(play.strikes_with_a_dagger_in_close for play in plays):
+                    in_close.append(
+                        "a dagger's swing it has chosen as the pair close again "
+                        f"is a strike at {hexes.HTH_TO_HIT_BONUS:+d}"
+                    )
+                if any(play.refused_in_close for play in plays):
+                    in_close.append(
+                        "a shot it has chosen as the pair close again is refused"
+                    )
+                if in_close:
+                    own += f", and {self.partner} acts before it, so " + ", and ".join(
+                        in_close
+                    )
             free_turns = self.free_turns_before_resuming
             return (
-                f"{own}, until {' and '.join(self.partners)} takes it back into "
-                f"hand-to-hand, which moves before it "
-                f"{score_text(self.partner_moves_first_chance)} of the time: "
+                f"{own}: "
                 f"{score_text(free_turns)} free turns, "
                 f"{score_text(self.play_before_resuming)} dealt and "
                 f"{score_text(math.fsum(self.partner_resuming_blows))} taken in them, "
@@ -3312,16 +3638,16 @@ def _rolls_to_break_away(
         figure.grappled_by, figure.grappling
     ):
         return False
-    partners = movement.left_behind(state, figure, "v")
+    partners = movement.left_behind(state, figure, actions.HTH_DISENGAGE_OPTION)
     if not partners:
         return False
-    strike = _hth_strike_forecast(state, figure, partners[0])[0].score
+    strike = _blow_in_close(state, figure, partners[0], next_turn=False).score
     forecast = _forecast_break_away(
         state,
         figure,
         partners,
         magic,
-        step=movement.step_away(state, figure, "v"),
+        step=movement.step_away(state, figure, actions.HTH_DISENGAGE_OPTION),
         partners_roll=False,
     )
     return forecast.score > strike
@@ -3333,6 +3659,8 @@ def _free_before_resuming(
     partner_first_play: _Play,
     partner_strike: float,
     partner_moves_first: float,
+    *,
+    partner_strikes_first: bool,
 ) -> tuple[float, float, float]:
     """A figure's time free before a partner that may take it back into
     hand-to-hand does: the turns it expects, the damage it expects to deal
@@ -3353,6 +3681,20 @@ def _free_before_resuming(
       plays out the turn apart, and the figure has a second free turn
       beside it. A figure whose first play is a move that deals nothing has
       its two turns either way.
+    * Where either side's own play apart is any strike in close, a CHARGE
+      ATTACK into hand-to-hand (tarmar-engine #116) or an HTH ATTACK (t),
+      the pair are back in close the turn the figure is free: one free
+      turn, the figure's play apart if it moves first and its play beside
+      the partner if not, and the partner's play apart or its strike in
+      close. A figure whose own first play charges back in is read so too,
+      not as a figure free that then plays on apart.
+
+    Whatever the branch, the figure's play on the turn the partner takes it
+    back in close deals its damage if the figure acts first that turn
+    (``partner_strikes_first`` False), and otherwise what it deals in close
+    (:attr:`_Play.damage_in_close`): a swing chosen before a partner that
+    acts first puts the pair in hand-to-hand is made at range zero, −4 to
+    hit (Spencer's rulings of 2026-12-08, tarmar-engine #116).
 
     Args:
         first_play: The figure's play apart from the partner.
@@ -3360,17 +3702,48 @@ def _free_before_resuming(
         partner_first_play: The partner's play apart from the figure.
         partner_strike: The partner's blow as hand-to-hand resumes.
         partner_moves_first: The chance, a turn, the partner moves first.
+        partner_strikes_first: Does the partner act before the figure
+            (:func:`.combat_math.acts_before`) with a strike that puts the
+            pair back in close?
     """
+
+    def made(play: _Play) -> float:
+        """What the play deals on the turn the pair are put back in close."""
+        return play.damage_in_close if partner_strikes_first else play.damage
+
     if first_play.kites:
         if partner_moves_first == 0:
             return math.inf, 0.0, 0.0
         free_turns = round_score(1 / partner_moves_first)
-        dealt = product_of(free_turns - 1, first_play.rate) + beside_play.damage
+        dealt = product_of(free_turns - 1, first_play.rate) + made(beside_play)
         return free_turns, round_score(dealt), partner_first_play.damage
+    if partner_first_play.strikes_in_close or first_play.strikes_in_close:
+        # Either side's own play apart is a strike in close, a CHARGE ATTACK
+        # into hand-to-hand (tarmar-engine #116) or an HTH ATTACK (t), so the
+        # pair are back in close the turn the figure is free, whoever moves
+        # first. Moving first, the figure makes its play and the partner,
+        # beside it as it chooses, strikes in close; moving second, it
+        # chooses beside the partner's play apart, and makes its play there.
+        stays = round_score(1 - partner_moves_first)
+        dealt = product_of(stays, made(first_play)) + product_of(
+            partner_moves_first, made(beside_play)
+        )
+        taken = product_of(stays, partner_strike) + product_of(
+            partner_moves_first, partner_first_play.damage
+        )
+        return 1.0, round_score(dealt), round_score(taken)
     taken = partner_strike + product_of(partner_moves_first, partner_first_play.damage)
     if first_play.damage == 0:
-        return 2.0, beside_play.damage, round_score(taken)
-    dealt = first_play.damage + product_of(partner_moves_first, beside_play.damage)
+        return 2.0, made(beside_play), round_score(taken)
+    # The first play is made on the turn the partner strikes in close only
+    # if the figure moves first; moving second, it is made apart.
+    first_dealt = first_play.damage
+    if partner_strikes_first and first_play.deals_otherwise_in_close:
+        first_dealt = round_score(
+            product_of(partner_moves_first, first_play.damage)
+            + product_of(round_score(1 - partner_moves_first), made(first_play))
+        )
+    dealt = first_dealt + product_of(partner_moves_first, made(beside_play))
     return round_score(1 + partner_moves_first), round_score(dealt), round_score(taken)
 
 
@@ -3393,8 +3766,9 @@ def _forecast_break_away(
     (:func:`.movement.step_away`), or where it stands with none; and on the
     turns after, where the pair
     stand now if any of them closed on the first, else still apart. Hand-to-hand
-    resumes if the figure's own choice beside its partner is to strike in
-    close again, or if a partner's menu offers it that strike: an entry
+    resumes if the figure's own choice apart or beside its partner is to
+    strike in close again (tarmar-engine #116), or if a partner's menu
+    offers it that strike: an entry
     condition admits the partner, so it may take the figure back in close
     whenever it likes, and the forecast takes it to, once the figure has had
     one play at it (its first free turn's, or the one beside its partner
@@ -3410,7 +3784,8 @@ def _forecast_break_away(
     """
     partner = partners[0]
     escape_dexterity, later_escape_dexterity = _roll_dexterities(actor)
-    strike = _hth_strike_forecast(state, actor, partner, next_turn=True)[0]
+    strike = _blow_in_close(state, actor, partner)
+    swing = _swing_in_close(actor, partner)
 
     board = _board_once_parted(state, actor, partners)
     figure = board.by_id(actor.combatant_id)
@@ -3430,13 +3805,23 @@ def _forecast_break_away(
     anyone_closes = first_play.closes or any(
         play.closes for play in partner_first_plays
     )
-    resumes = beside_play.strikes_in_close or any(
-        play.strike_offered is not None for play in partner_beside_plays
+    resumes = (
+        first_play.strikes_in_close
+        or beside_play.strikes_in_close
+        or any(play.strike_offered is not None for play in partner_beside_plays)
     )
     partner_moves_first = _moves_before_chance(partner, actor)
     free_turns, play_before_resuming = 0.0, 0.0
     partner_resuming_blows: tuple[float, ...] = ()
+    strikes_first: list[bool] = []
     if resumes:
+        strikes_first = [
+            combat_math.acts_before(other, actor)
+            and (apart.strikes_in_close or beside.strike_offered is not None)
+            for other, apart, beside in zip(
+                partners, partner_first_plays, partner_beside_plays, strict=True
+            )
+        ]
         times = [
             _free_before_resuming(
                 first_play,
@@ -3446,9 +3831,14 @@ def _forecast_break_away(
                 if beside.strike_offered is None
                 else beside.strike_offered,
                 _moves_before_chance(other, actor),
+                partner_strikes_first=first,
             )
-            for other, apart, beside in zip(
-                partners, partner_first_plays, partner_beside_plays, strict=True
+            for other, apart, beside, first in zip(
+                partners,
+                partner_first_plays,
+                partner_beside_plays,
+                strikes_first,
+                strict=True,
             )
         ]
         free_turns, play_before_resuming, _taken = times[0]
@@ -3489,6 +3879,8 @@ def _forecast_break_away(
         partner_resuming_blows=partner_resuming_blows if resumes else (),
         partner_moves_first_chance=partner_moves_first,
         better_weapon_to_free=False,
+        swings_in_close=swing is not None and strike == swing,
+        partner_strikes_first=resumes and strikes_first[0],
     )
     # The bound reads the missile weapon in hand at the rate this forecast's
     # own plays keep up with it, so the two cannot price one bow differently.
@@ -3547,6 +3939,10 @@ def _hth_disengage_candidate(
     :data:`BREAK_AWAY_STALL_EDGE` above its strike. An armed figure punching
     for dozens of turns is the defect #64 names, and where a safe win by it
     and a fight worth watching disagree, the fight worth watching governs.
+    The strike there is the figure's blow in close (:func:`_blow_in_close`):
+    a figure holding a weapon that is no dagger may swing it at range zero,
+    −4 to hit, or drop it and strike, whichever forecasts more (Spencer's
+    rulings of 2026-12-08, tarmar-engine #116).
 
     Because the plays are the menus' own, a weapon is credited only with
     what its holder would do with it. An archer whose partner closes again
@@ -3572,12 +3968,12 @@ def _hth_disengage_candidate(
     """
     # The forecast names the step expected; the engine works it out when the
     # figure acts, so the candidate names no hex (#20).
-    step = movement.step_away(state, actor, "v")
+    step = movement.step_away(state, actor, actions.HTH_DISENGAGE_OPTION)
     forecast = _forecast_break_away(state, actor, partners, magic, step=step)
     where = _step_words(actor, step)
     return Candidate(
-        "v",
-        actions.option_name("v"),
+        actions.HTH_DISENGAGE_OPTION,
+        actions.option_name(actions.HTH_DISENGAGE_OPTION),
         forecast.score,
         forecast.rationale(f"Break away{where}"),
     )
@@ -3683,7 +4079,8 @@ def _forecast_draw_dagger(
     """Forecast the fight in close ``actor`` opens by drawing ``dagger``.
 
     Its blows are the strike forecasts in close (:func:`_hth_strike_forecast`,
-    :func:`_blow_in_close`), next turn's: bare hands now, the dagger at the
+    :func:`_blow_in_close`), next turn's: bare hands now (an HTH ATTACK, t,
+    whatever weapon is in hand dropped first), the dagger at the
     skill the figure has with it once drawn (:func:`_holding`), each at the
     first partner, and every partner's blow at the figure. The roll is 3d6 ≤
     DEX, as the engine rolls it, under :func:`_roll_dexterities`.
@@ -3751,7 +4148,8 @@ def _hth_strike_forecast(
     *,
     next_turn: bool = False,
 ) -> tuple[Forecast, str]:
-    """Forecast a standalone HTH strike (t): bare hands or a dagger, +4.
+    """Forecast a standalone HTH strike (t): bare hands or a dagger, +4. A
+    figure holding another weapon drops it first, and strikes bare-handed.
 
     As :func:`_attack_forecast`: the bonus less the actor's penalties, the
     rationale naming them, ``next_turn`` without the off-balance this turn
@@ -3784,6 +4182,11 @@ def _hth_strike_forecast(
     forecast = _d20_forecast(numbers, damage_expression, stops)
     reason = combat_math.hth_entry_reason(state, actor, defender)
     held = f"the {actor.weapon.name}" if dagger else "bare hands"
+    if weapons.holds_weapon_unusable_in_close(actor):
+        # Hand-to-hand needs free hands or a dagger in hand: the weapon is
+        # dropped first, free (Spencer's rulings of 2026-12-08,
+        # tarmar-engine #116).
+        held += f", the {actor.weapon.name} dropped first"
     return forecast, (
         f"in close ({reason}) with {held}{_to_hit_less(penalties)}, "
         f"{forecast.working()}"
@@ -3820,13 +4223,22 @@ class _AttackFacts:
     has_missile: bool
     #: Engaged with its One Last Shot to take (:func:`.weapons.has_last_shot`).
     has_last_shot: bool
-    #: May make an HTH ATTACK (t) from outside hand-to-hand: bare hands or a
-    #: dagger, and an enemy an entry condition admits.
+    #: May make an HTH ATTACK (t) from outside hand-to-hand: an enemy an entry
+    #: condition admits. A weapon in hand that is no dagger is dropped first
+    #: (tarmar-engine #116).
     can_strike_hth: bool
+    #: In hand-to-hand with a hand weapon in hand that is no dagger (no bow
+    #: or crossbow, which make no melee attack), which it may swing at a
+    #: partner at range zero, −4 to hit: ATTACK (j) on the HTH table's menu
+    #: (Spencer's rulings of 2026-12-08, tarmar-engine #116).
+    swings_in_close: bool
     #: The closest enemy, or ``None`` with none left.
     nearest: CombatantState | None
-    #: The enemies beside the figure, whom an ATTACK (j) may be aimed at.
+    #: The enemies beside the figure.
     adjacent_enemies: list[CombatantState]
+    #: The enemies it is in hand-to-hand with, beside it
+    #: (:func:`.movement.left_behind` of a v DISENGAGE); none out of it.
+    hth_partners: list[CombatantState]
     #: The enemies an HTH entry condition admits (#823), whom an HTH ATTACK
     #: (t) may be aimed at; none for a beast, which has no hands.
     hth_targets: list[CombatantState]
@@ -3844,8 +4256,15 @@ class _AttackFacts:
             has_last_shot=self.has_last_shot,
             can_strike_hth=self.can_strike_hth,
             in_hth=self.in_hth,
+            swings_in_close=self.swings_in_close,
             **other_facts,
         )
+
+    @property
+    def swing_targets(self) -> list[CombatantState]:
+        """Whom an ATTACK (j) may be aimed at: in hand-to-hand its partners,
+        at range zero; out of it every enemy beside it."""
+        return self.hth_partners if self.in_hth else self.adjacent_enemies
 
     def attack_letters(self) -> frozenset[str]:
         """The attacks on the figure's menu: its melee blows
@@ -3874,23 +4293,29 @@ def _attack_facts(state: BattleState, figure: CombatantState) -> _AttackFacts:
     # Beasts have no hands to grapple or strike in close with. Any HTH needs
     # one of "Entering Hand-to-Hand"'s conditions against its target (#823).
     hth_targets = [] if figure.is_beast else _hth_targets(state, figure)
+    in_hth = movement.in_hand_to_hand(state, figure)
     return _AttackFacts(
         engaged=engaged,
         prone=figure.prone,
-        in_hth=movement.in_hand_to_hand(state, figure),
+        in_hth=in_hth,
         in_a_hold=hexes.figure_locked_by_grapple(figure.grappled_by, figure.grappling),
         has_melee_weapon=weapons.has_melee_weapon(figure),
         has_melee_target=nearest is not None and not figure.weapon.is_missile,
         has_missile=weapons.can_shoot(figure),
         has_last_shot=engaged and weapons.has_last_shot(figure),
-        can_strike_hth=bool(hth_targets)
-        and (figure.weapon.item_id == "" or figure.weapon.hth_usable),
+        can_strike_hth=bool(hth_targets),
+        swings_in_close=in_hth
+        and weapons.holds_weapon_unusable_in_close(figure)
+        and weapons.has_melee_weapon(figure),
         nearest=nearest,
         adjacent_enemies=[
             other
             for other in state.enemies_of(figure)
             if combat_math.figures_adjacent(figure, other)
         ],
+        hth_partners=movement.left_behind(state, figure, actions.HTH_DISENGAGE_OPTION)
+        if in_hth
+        else [],
         hth_targets=hth_targets,
     )
 
@@ -3910,8 +4335,11 @@ def _melee_blow_at(
     Read off the facts the striker's own menu is built from
     (:class:`_AttackFacts`), and priced as that menu prices it: an ATTACK
     (j), or for a striker not engaged a CHARGE ATTACK (b), by
-    :func:`_attack_forecast`; an HTH ATTACK (t) at an enemy an entry
-    condition admits, by :func:`_hth_strike_forecast`. A figure with a swing
+    :func:`_attack_forecast`, at range zero at a partner in hand-to-hand
+    (tarmar-engine #116); an HTH ATTACK (t) at an enemy an entry
+    condition admits, by :func:`_hth_strike_forecast`, unless it would drop
+    a weapon the AI keeps out of close (:func:`_ai_keeps_its_weapon`). A
+    figure with a swing
     and a strike in close to choose between makes one of them, and the one
     forecasting more is returned.
 
@@ -3933,9 +4361,13 @@ def _melee_blow_at(
     facts = _attack_facts(state, striker)
     letters = facts.attack_letters()
     blows: list[Forecast] = []
-    if letters & SWING_OPTIONS and _is_among(target, facts.adjacent_enemies):
+    if letters & SWING_OPTIONS and _is_among(target, facts.swing_targets):
         blows.append(_attack_forecast(striker, target, ranged=False)[0])
-    if "t" in letters and _is_among(target, facts.hth_targets):
+    if (
+        "t" in letters
+        and _is_among(target, facts.hth_targets)
+        and not _ai_keeps_its_weapon(striker, in_hth=facts.in_hth)
+    ):
         blows.append(_hth_strike_forecast(state, striker, target)[0])
     return max(blows, key=lambda blow: blow.score, default=None)
 
@@ -4089,6 +4521,8 @@ def _menu(
         if own is not None:
             decision.chosen = own
         decision.candidates.extend(counters)
+    if movement.in_hand_to_hand(state, actor):
+        _note_the_weapon_dropped_to_cast(actor, decision.candidates)
     return decision
 
 
@@ -5074,12 +5508,11 @@ def _score_options(
     A figure with a craft standing is offered that craft's continuation
     after every lettered option (:func:`_crafts_of`): the craft option
     again, carrying the craft's working, push and borrowing. It is there for
-    a prone figure, beside STAND UP, since a fall ends no craft. It is
-    withheld where the engine would refuse the craft action: in hand-to-hand
-    with a weapon in hand (:func:`_hth_allows_casting`). A figure it is
-    withheld from loses the working whatever it chooses (house reading
-    ``what_else_breaks_a_craft``). No craft stands in a grapple, which ends
-    one.
+    a prone figure, beside STAND UP, since a fall ends no craft, and in
+    hand-to-hand, where a weapon in hand is dropped, free, at the craft
+    action (Spencer's ruling of 2026-12-08, tarmar-engine #116; house
+    reading ``what_else_breaks_a_craft``). No craft stands in a grapple,
+    which ends one.
 
     Raises:
         ValueError: for a ``casting_failure`` that is not ``magic``'s own,
@@ -5100,7 +5533,6 @@ def _score_options(
     attacks = _attack_facts(state, actor)
     engaged = attacks.engaged
     enemy = attacks.nearest
-    adjacent_enemies = attacks.adjacent_enemies
     # Beasts land here with no missile weapon and no spells (adaptation gives
     # them neither), so their legal letters are the melee-only subset —
     # a/b/c plus j/k/n when engaged.
@@ -5112,8 +5544,11 @@ def _score_options(
     grapple_targets = _grapple_targets(hth_targets)
     # Inside hand-to-hand the HTH table is the whole menu (tarmar-engine #19).
     in_hth = attacks.in_hth
-    partners = movement.left_behind(state, actor, "v") if in_hth else []
+    partners = attacks.hth_partners
     can_grapple = engaged and bool(grapple_targets)
+    # Out of hand-to-hand the AI makes no strike that drops its weapon
+    # (tarmar-engine #116).
+    keeps_its_weapon = _ai_keeps_its_weapon(actor, in_hth=in_hth)
     # What DRAW DAGGER (u) would ready (tarmar-engine #86).
     dagger = weapons.dagger_to_draw(actor)
     rearm_choices = _rearm_choices(state, actor)
@@ -5125,9 +5560,22 @@ def _score_options(
     # then either flank; with no such hex, only a hex a player picks moves
     # the figure, so the AI does not take it.
     disengage_hexes = (
-        movement.legal_destinations(state, actor, "n") if engaged else frozenset()
+        movement.legal_destinations(state, actor, actions.DISENGAGE_OPTION)
+        if engaged
+        else frozenset()
     )
-    disengage_step = movement.step_away(state, actor, "n") if disengage_hexes else None
+    disengage_step = (
+        movement.step_away(state, actor, actions.DISENGAGE_OPTION)
+        if disengage_hexes
+        else None
+    )
+    # Every CHARGE ATTACK into hand-to-hand the figure may make (#116), read
+    # once for the option and for the MOVE (a) it leaves nothing to gain by.
+    hth_charges = (
+        _charges_into_hand_to_hand(state, actor)
+        if not engaged and not attacks.prone and not in_hth
+        else []
+    )
     letters = attacks.letters(
         has_spells=_may_cast(actor, magic, beyond_purse),
         can_grapple=can_grapple,
@@ -5144,6 +5592,8 @@ def _score_options(
         with_yields=True,
         can_draw_dagger=dagger is not None,
         can_disengage=bool(disengage_hexes),
+        can_charge_hth=bool(hth_charges),
+        can_sheathe=not actor.is_beast and bool(actor.weapon.item_id),
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
@@ -5163,7 +5613,9 @@ def _score_options(
     # What DEFEND (k) and DISENGAGE (n) are both priced by: the blows the
     # adjacent enemies' own menus would aim at the figure, read once.
     incoming_blows = (
-        _incoming_melee_blows(state, actor) if {"k", "n"} & set(letters) else []
+        _incoming_melee_blows(state, actor)
+        if {"k", actions.DISENGAGE_OPTION} & set(letters)
+        else []
     )
     incoming = _threat_damage(incoming_blows)
     threat_scale = min(1.0, incoming / FULL_THREAT)
@@ -5222,7 +5674,14 @@ def _score_options(
             )
         elif letter == "a" and bare_handed and enemy is not None:
             candidates.append(
-                _disarmed_move(state, actor, letter, dodge_jog, dodge_closes_on)
+                _disarmed_move(
+                    state,
+                    actor,
+                    letter,
+                    dodge_jog,
+                    dodge_closes_on,
+                    frozenset(charge.target.combatant_id for charge in hth_charges),
+                )
             )
         elif letter == "a":
             if enemy is None:
@@ -5435,9 +5894,10 @@ def _score_options(
                         forecast=forecast,
                     )
                 )
-        elif letter == "j" and adjacent_enemies:
+        elif letter == "j" and attacks.swing_targets:
             strikes = []
-            for defender in adjacent_enemies:
+            # In hand-to-hand, at its partners, at range zero (#116).
+            for defender in attacks.swing_targets:
                 forecast, rationale = _attack_forecast(actor, defender, ranged=False)
                 score, rationale = _beast_caution(
                     actor, hurt, forecast.score, rationale
@@ -5475,7 +5935,7 @@ def _score_options(
                     f"guarding itself = {score_text(score)}"
                 )
             candidates.append(Candidate(letter, name, score, rationale))
-        elif letter == "n" and disengage_step is None:
+        elif letter == actions.DISENGAGE_OPTION and disengage_step is None:
             # Only hexes still beside the enemy are clear: the engine's own
             # step would stand still, so the hex is the player's to pick
             # (tarmar-engine #85).
@@ -5490,14 +5950,19 @@ def _score_options(
                     f"not = {score_text(PLAYER_ONLY_SCORE)}",
                 )
             )
-        elif letter == "n":
+        elif letter == actions.DISENGAGE_OPTION:
             urgency = 4 if hurt else 1
             factors = [DISENGAGE_BASE_SCORE, urgency]
             working = (
                 f"{score_text(DISENGAGE_BASE_SCORE)} base x {urgency} "
                 f"({'hurt' if hurt else 'unhurt'})"
             )
-            if MELEE_BLOW_OPTIONS & frozenset(letters):
+            # A strike that drops a weapon the AI keeps is no blow it would
+            # make (#116).
+            ai_blows = MELEE_BLOW_OPTIONS - (
+                HTH_STRIKE_OPTIONS if keeps_its_weapon else frozenset()
+            )
+            if ai_blows & frozenset(letters):
                 # A figure with a blow to make where it stands gives that
                 # blow up for the step, and what the step buys it is being
                 # out of the enemies' blows: scaled by the same threat as
@@ -5524,17 +5989,6 @@ def _score_options(
                     f"= {score_text(score)}",
                 )
             )
-        elif letter == "r" and in_hth:
-            candidates.extend(
-                _hth_casts(
-                    state,
-                    actor,
-                    beyond_purse,
-                    casting_failure,
-                    every_target,
-                    magic=magic,
-                )
-            )
         elif letter in ("h", "r"):
             candidates.extend(
                 _cast_candidates(
@@ -5549,7 +6003,7 @@ def _score_options(
             )
         elif letter == "u" and partners and dagger is not None:
             candidates.append(_draw_dagger_candidate(state, actor, partners, dagger))
-        elif letter == "v" and partners:
+        elif letter == actions.HTH_DISENGAGE_OPTION and partners:
             candidates.append(_hth_disengage_candidate(state, actor, partners, magic))
         elif letter == "o" and grapple_targets:
             # Deterministic target pick (lowest id among the enemies an HTH
@@ -5619,6 +6073,17 @@ def _score_options(
                     f"{score_text(PLAYER_ONLY_SCORE)}",
                 )
             )
+        elif letter in actions.SHEATHE_OPTIONS:
+            candidates.append(
+                Candidate(
+                    letter,
+                    name,
+                    PLAYER_ONLY_SCORE,
+                    f"Sling the {actor.weapon.name}, hands free, the turn "
+                    f"taken; {AI_DOES_NOT_SHEATHE_NOTE} = "
+                    f"{score_text(PLAYER_ONLY_SCORE)}",
+                )
+            )
         elif letter == "l" and enemy is not None:
             # The AI shoots the adjacent enemy with the lowest id; the
             # every-target menu each adjacent enemy.
@@ -5640,17 +6105,57 @@ def _score_options(
             strikes = []
             for defender in hth_targets:
                 forecast, rationale = _hth_strike_forecast(state, actor, defender)
+                score = forecast.score
+                if keeps_its_weapon:
+                    score = PLAYER_ONLY_SCORE
+                    rationale = (
+                        f"{rationale}; but the {actor.weapon.name} would be "
+                        f"dropped, {AI_KEEPS_ITS_WEAPON_NOTE} = {score_text(score)}"
+                    )
                 strikes.append(
                     Candidate(
                         letter,
                         name,
-                        forecast.score,
+                        score,
                         f"Strike {defender.name} {rationale}",
                         target_id=defender.combatant_id,
                         forecast=forecast,
                     )
                 )
             candidates.extend(_best_first(strikes, every_target))
+        elif letter == actions.CHARGE_HTH_OPTION:
+            # A CHARGE ATTACK ending in an HTH strike (#116), priced as the
+            # strike an HTH ATTACK (t) would make from the hex the jog ends
+            # in; the AI's the best of them, as its t's is. A figure with no
+            # weapon in hand and one to take up scores it nothing.
+            spare = (
+                _weapon_to_take_up(state, actor, rearm_choices, dodge_jog)
+                if bare_handed
+                else None
+            )
+            charges = []
+            for charge in hth_charges:
+                forecast, rationale = _hth_strike_forecast(
+                    state, charge.arrival, charge.target
+                )
+                score = forecast.score
+                if keeps_its_weapon:
+                    score = PLAYER_ONLY_SCORE
+                    rationale = (
+                        f"{rationale}; but the {actor.weapon.name} would be "
+                        f"dropped, {AI_KEEPS_ITS_WEAPON_NOTE} = {score_text(score)}"
+                    )
+                elif spare is not None:
+                    score = 0.0
+                    rationale = (
+                        f"{rationale}; but the {spare.name} is there to take up, "
+                        "which it may not do in hand-to-hand = "
+                        f"{score_text(score)}"
+                    )
+                charges.append(
+                    _charge(letter, charge.target, score, rationale, forecast)
+                )
+            candidates.extend(_best_first(charges, every_target))
         elif letter in rearm_choices:
             choice = rearm_choices[letter]
             if choice is None:
@@ -5697,19 +6202,20 @@ def _score_options(
                 f"{actor.name} has a craft standing, and the menu was passed no "
                 "True Magic rules to name it"
             )
-        if not in_hth or _hth_allows_casting(actor, craft.spell_key):
-            candidates.extend(
-                _crafts_of(
-                    state,
-                    actor,
-                    magic,
-                    true_magic,
-                    craft,
-                    casting_failure,
-                    every_target,
-                    standing=True,
-                )
+        # In hand-to-hand too: a weapon in hand is dropped, free, at the
+        # craft action (Spencer's ruling of 2026-12-08, tarmar-engine #116).
+        candidates.extend(
+            _crafts_of(
+                state,
+                actor,
+                magic,
+                true_magic,
+                craft,
+                casting_failure,
+                every_target,
+                standing=True,
             )
+        )
     if not candidates:
         candidates = [Candidate("a", "MOVE", 0.0, "Nothing else is legal")]
     return Decision(chosen=_first_of_the_best(candidates), candidates=candidates)
