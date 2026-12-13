@@ -2310,8 +2310,79 @@ class CandidateDestinationTest(TestCase):
         self.assertEqual(state.by_id(1).position, (0, 0))
         self.assertIsNone(state.by_id(1).chosen_destination)
         refusal = events_of_type(events, "info")[0]
-        self.assertIn("cannot move to (-2, 0)", refusal["message"])
+        # Named by its bearing, as the board shows it, not by coordinates (#97).
+        self.assertEqual(
+            refusal["message"],
+            "Fighter 1 cannot move 2 hexes west: that hex is not next to Fighter 1",
+        )
+        self.assertEqual(refusal["payload"]["from"], [0, 0])
         self.assertEqual(refusal["payload"]["destination_refused"], [-2, 0])
+        self.assertEqual(
+            refusal["payload"]["bearing"],
+            {
+                "distance": 2,
+                "direction": "west",
+                "direction_hexes": 2,
+                "aside": None,
+                "aside_hexes": 0,
+                "compass": None,
+            },
+        )
+        # The reason as a code and the facts it uses, for a game to word.
+        self.assertEqual(
+            refusal["payload"]["refusal"],
+            {
+                "code": movement.NOT_NEXT_TO,
+                "key": "j",
+                "placement": "shift",
+                "gait": None,
+                "allowance": None,
+                "instead_key": None,
+            },
+        )
+
+    def test_a_hex_out_of_reach_is_refused_by_both_legs_of_its_bearing(self):
+        """A hex off the six lines is named by the two legs that reach it, so
+        the line names that hex and no other (#97)."""
+        state = BattleState(
+            arena_radius=10,
+            combatants=[
+                make_combatant(1, q=0, r=0, facing=0, move_jog=3),
+                make_combatant(2, q=9, r=0, facing=3),
+            ],
+        )
+        events = []
+        runner_for(state, events=events).phase_initial_movement(
+            [state.by_id(1)], choosing("d", destination=(3, -4))
+        )
+        refusal = events_of_type(events, "info")[0]
+        self.assertEqual(
+            refusal["message"],
+            "Fighter 1 cannot move 4 hexes (3 north-east, 1 north-west): that hex "
+            "is not within Fighter 1's 3-hex jog along a clear path",
+        )
+        self.assertEqual(
+            refusal["payload"]["bearing"],
+            {
+                "distance": 4,
+                "direction": "north-east",
+                "direction_hexes": 3,
+                "aside": "north-west",
+                "aside_hexes": 1,
+                "compass": None,
+            },
+        )
+        self.assertEqual(
+            refusal["payload"]["refusal"],
+            {
+                "code": movement.OUT_OF_REACH,
+                "key": "d",
+                "placement": "gait",
+                "gait": "jog",
+                "allowance": 3,
+                "instead_key": None,
+            },
+        )
 
     def test_a_charge_takes_no_hex(self):
         state = duel_state()
@@ -2320,6 +2391,77 @@ class CandidateDestinationTest(TestCase):
             "takes no placed move",
             movement.refusal(state, state.by_id(1), "b", (0, 1)) or "",
         )
+
+    def test_every_option_without_a_placed_move_is_refused_by_code(self):
+        """Every mover whose move is not placed (the CHARGE now, and any
+        option a later change leaves out of PLACED_GAITS) is refused with
+        its code and key, under the engine's fallback words (#97, #123)."""
+        state = duel_state()
+        figure = state.by_id(1)
+        unplaced = sorted(set(movement.MOVEMENT_GAITS) - set(movement.PLACED_GAITS))
+        self.assertIn("b", unplaced)
+        for key in unplaced:
+            with self.subTest(key=key):
+                refused = movement.move_refusal(state, figure, key, (0, 1))
+                assert refused is not None
+                self.assertEqual(
+                    refused.text, f"{actions.option_name(key)} takes no placed move"
+                )
+                self.assertEqual(
+                    refused.payload(),
+                    {
+                        "code": movement.NO_PLACED_MOVE,
+                        "key": key,
+                        "placement": "",
+                        "gait": None,
+                        "allowance": None,
+                        "instead_key": None,
+                    },
+                )
+
+    def test_each_refusal_carries_its_code_and_the_facts_it_names(self):
+        state = duel_state()
+        figure, enemy = state.by_id(1), state.by_id(2)
+        cases = (
+            ("j", (-2, 0), movement.NOT_NEXT_TO, {}),
+            ("j", enemy.position, movement.NOT_CLEAR, {}),
+            ("k", (-1, 0), movement.LEAVES_ENGAGEMENT, {"instead_key": "n"}),
+            ("n", (-2, 0), movement.NOT_NEXT_TO, {}),
+        )
+        for key, destination, code, facts in cases:
+            with self.subTest(key=key, code=code):
+                refused = movement.move_refusal(state, figure, key, destination)
+                assert refused is not None
+                self.assertEqual(refused.code, code)
+                self.assertEqual(
+                    refused.text, movement.refusal(state, figure, key, destination)
+                )
+                self.assertEqual(
+                    refused.payload(),
+                    {
+                        "code": code,
+                        "key": key,
+                        "placement": movement.placement(state, figure, key),
+                        "gait": None,
+                        "allowance": None,
+                        "instead_key": None,
+                        **facts,
+                    },
+                )
+        self.assertEqual(
+            len(set(movement.MOVE_REFUSAL_CODES)), len(movement.MOVE_REFUSAL_CODES)
+        )
+        self.assertEqual(
+            set(movement.MOVE_REFUSAL_CODES),
+            {
+                movement.NO_PLACED_MOVE,
+                movement.NOT_NEXT_TO,
+                movement.NOT_CLEAR,
+                movement.LEAVES_ENGAGEMENT,
+                movement.OUT_OF_REACH,
+            },
+        )
+        self.assertIsNone(movement.move_refusal(state, figure, "j", (0, 1)))
 
     def test_drop_jogs_to_its_hex_then_goes_prone(self):
         state = BattleState(
@@ -2386,9 +2528,26 @@ class CandidateDestinationTest(TestCase):
         events = []
         runner_for(state, events=events).phase_final_movement([figure])
         self.assertEqual(figure.position, (0, -5))
-        moved = events_of_type(events, "movement")[0]["payload"]
-        self.assertEqual((moved["gait"], moved["hexes"]), ("run", 5))
-        self.assertEqual(moved["destination"], [0, -5])
+        moved = events_of_type(events, "movement")[0]
+        self.assertEqual(
+            moved["message"],
+            "Fighter 1 runs 5 hexes, ending 5 hexes north-west of its start",
+        )
+        payload = moved["payload"]
+        self.assertEqual((payload["gait"], payload["hexes"]), ("run", 5))
+        self.assertEqual(payload["destination"], [0, -5])
+        self.assertEqual(payload["net_hexes"], 5)
+        self.assertEqual(
+            payload["bearing"],
+            {
+                "distance": 5,
+                "direction": "north-west",
+                "direction_hexes": 5,
+                "aside": None,
+                "aside_hexes": 0,
+                "compass": None,
+            },
+        )
 
     def test_a_path_stops_where_the_mover_is_engaged(self):
         state = BattleState(
@@ -2442,11 +2601,20 @@ class StepAwayNamesACompassPointTest(TestCase):
     def test_only_a_neighbour_has_a_compass_point(self):
         """A hex two away, or the same hex, lies at no one point; neither is
         rounded to the nearest."""
-        for target in ((4, -1), (2, -3), (2, -1)):
+        for target, lies in (
+            ((4, -1), "2 hexes east"),
+            ((2, -3), "2 hexes north-west"),
+            ((2, -1), "0 hexes"),
+        ):
+            # Named by its bearing and its coordinates (tarmar-engine #97).
+            refusal = (
+                rf"^\({target[0]}, {target[1]}\) lies {lies} from \(2, -1\), "
+                "not next to it$"
+            )
             with self.subTest(target=target):
-                with self.assertRaisesRegex(ValueError, "is not next to"):
+                with self.assertRaisesRegex(ValueError, refusal):
                     hexes.direction_name((2, -1), target)
-                with self.assertRaisesRegex(ValueError, "is not next to"):
+                with self.assertRaisesRegex(ValueError, refusal):
                     hexes.step_text((2, -1), target)
 
     def test_a_disengage_names_the_way_it_steps_in_each_direction(self):

@@ -5,10 +5,10 @@ working shares. ``tests/event_stream_scenarios.py`` holds the battles and
 says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
 threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
-DISENGAGE scores, #115's MOVE for a figure with no weapon in hand, and
-#116's CHARGE ATTACK into hand-to-hand); each is run here on the current
-engine and compared event for event, a decision's whole menu included, and
-by the state it ends in.
+DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
+#116's CHARGE ATTACK into hand-to-hand and #97's moves ending at a
+bearing); each is run here on the current engine and compared event for
+event, a decision's whole menu included, and by the state it ends in.
 """
 
 import hashlib
@@ -93,8 +93,8 @@ class EventStreamRegressionTest(TestCase):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
         # before the bonus holds once #88's, #115's, #65's, #89's and #116's
-        # changes are in it (the constant says how that is known), event for
-        # event, and ends as it did.
+        # changes and #97's movement lines are in it (the constant says how
+        # that is known), event for event, and ends as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(

@@ -2,7 +2,7 @@
 
 from unittest import TestCase
 
-from tarmar_engine import hexes
+from tarmar_engine import combat_math, hexes
 
 
 class DistanceAndNeighborsTest(TestCase):
@@ -286,3 +286,152 @@ class GrappleLockTest(TestCase):
 
     def test_the_grappler_is_locked(self):
         self.assertTrue(hexes.figure_locked_by_grapple(grappled_by=None, grappling=5))
+
+
+class FarHexBearingTest(TestCase):
+    """tarmar-engine #97 — a hex more than a step away is named by how far
+    and which way it lies, from the one compass table #92's words come from."""
+
+    def test_the_six_words_are_the_compass_points_nearest_each_line(self):
+        self.assertEqual(
+            hexes.DIRECTION_NAMES,
+            ("east", "north-east", "north-west", "west", "south-west", "south-east"),
+        )
+        for word in hexes.DIRECTION_NAMES:
+            self.assertIn(word, hexes.COMPASS_POINTS)
+
+    def test_a_hex_on_a_line_is_named_by_its_distance_and_compass_point(self):
+        for direction, word in enumerate(hexes.DIRECTION_NAMES):
+            with self.subTest(word):
+                target = (2, -1)
+                for _ in range(3):
+                    target = hexes.add(target, direction)
+                found = hexes.bearing((2, -1), target)
+                self.assertEqual(found.text, f"3 hexes {word}")
+                self.assertEqual(
+                    found.payload(),
+                    {
+                        "distance": 3,
+                        "direction": word,
+                        "direction_hexes": 3,
+                        "aside": None,
+                        "aside_hexes": 0,
+                        "compass": None,
+                    },
+                )
+
+    def test_a_neighbour_reads_as_one_hex_the_way_its_step_does(self):
+        for neighbour in hexes.neighbors((0, 0)):
+            with self.subTest(neighbour=neighbour):
+                self.assertEqual(
+                    hexes.bearing((0, 0), neighbour).text,
+                    f"1 hex {hexes.direction_name((0, 0), neighbour)}",
+                )
+
+    def test_a_hex_off_the_lines_is_named_by_its_two_legs_longer_first(self):
+        cases = (
+            ((3, -1), "3 hexes (2 east, 1 north-east)"),
+            ((1, -3), "3 hexes (2 north-west, 1 north-east)"),
+            ((-2, 3), "3 hexes (2 south-west, 1 south-east)"),
+            # Equal legs: the first counter-clockwise of the pair leads.
+            ((2, -1), "2 hexes (1 east, 1 north-east)"),
+            ((-4, 2), "4 hexes (2 west, 2 south-west)"),
+        )
+        for target, text in cases:
+            with self.subTest(target=target):
+                self.assertEqual(hexes.bearing((0, 0), target).text, text)
+
+    def test_the_same_hex_has_a_distance_and_no_direction(self):
+        found = hexes.bearing((4, -2), (4, -2))
+        self.assertEqual(found.text, "0 hexes")
+        self.assertEqual(found.payload()["direction"], None)
+
+    def test_the_legs_walk_to_the_hex_named_and_no_other(self):
+        """Never rounded: walking the legs from the origin reaches the hex,
+        for every hex within six, and the longer leg comes first."""
+        origin = (1, 2)
+        for q in range(-6, 7):
+            for r in range(-6, 7):
+                target = (origin[0] + q, origin[1] + r)
+                span = hexes.distance(origin, target)
+                if span == 0 or span > 6:
+                    continue
+                with self.subTest(target=target):
+                    found = hexes.bearing(origin, target)
+                    self.assertEqual(found.distance, span)
+                    self.assertEqual(found.direction_hexes + found.aside_hexes, span)
+                    self.assertGreaterEqual(found.direction_hexes, found.aside_hexes)
+                    walked = origin
+                    legs = [(found.direction, found.direction_hexes)]
+                    if found.aside is not None:
+                        legs.append((found.aside, found.aside_hexes))
+                    for word, count in legs:
+                        for _ in range(count):
+                            walked = hexes.add(
+                                walked, hexes.DIRECTION_NAMES.index(word)
+                            )
+                    self.assertEqual(walked, target)
+
+    def test_equal_legs_at_a_compass_point_are_named_by_that_point(self):
+        """Every hex within six whose two equal legs run exactly at a
+        compass point: on the Tarmar board, north between north-east and
+        north-west and south between south-west and south-east. Every other
+        pair of equal legs keeps its two legs."""
+        origin = (1, 2)
+        at_a_point: dict[tuple[str | None, str | None], str] = {
+            ("north-east", "north-west"): "north",
+            ("south-west", "south-east"): "south",
+        }
+        named = []
+        for q in range(-6, 7):
+            for r in range(-6, 7):
+                target = (origin[0] + q, origin[1] + r)
+                found = hexes.bearing(origin, target)
+                if found.aside is None or found.direction_hexes != found.aside_hexes:
+                    continue
+                with self.subTest(target=target):
+                    point = at_a_point.get((found.direction, found.aside))
+                    self.assertEqual(found.compass, point)
+                    if point is None:
+                        self.assertEqual(
+                            found.text,
+                            f"{hexes.hexes_text(found.distance)} "
+                            f"({found.direction_hexes} {found.direction}, "
+                            f"{found.aside_hexes} {found.aside})",
+                        )
+                    else:
+                        self.assertEqual(
+                            found.text, f"{hexes.hexes_text(found.distance)} {point}"
+                        )
+                        named.append((found.distance, point))
+        self.assertEqual(
+            sorted(named),
+            sorted((span, point) for span in (2, 4, 6) for point in ("north", "south")),
+        )
+
+    def test_a_hex_at_a_compass_point_keeps_its_legs_in_the_payload(self):
+        found = hexes.bearing((0, 0), (1, -2))
+        self.assertEqual(found.text, "2 hexes north")
+        self.assertEqual(
+            found.payload(),
+            {
+                "distance": 2,
+                "direction": "north-east",
+                "direction_hexes": 1,
+                "aside": "north-west",
+                "aside_hexes": 1,
+                "compass": "north",
+            },
+        )
+        self.assertEqual(hexes.bearing((0, 0), (-1, 2)).text, "2 hexes south")
+
+    def test_a_far_hex_is_not_a_neighbour_by_its_bearing(self):
+        with self.assertRaisesRegex(
+            ValueError, r"^\(2, 0\) lies 2 hexes east from \(0, 0\), not next to it$"
+        ):
+            hexes.direction_name((0, 0), (2, 0))
+
+    def test_combat_math_says_reach_with_the_same_words(self):
+        self.assertIs(combat_math.hexes_text, hexes.hexes_text)
+        self.assertEqual(hexes.hexes_text(1), "1 hex")
+        self.assertEqual(hexes.hexes_text(8), "8 hexes")

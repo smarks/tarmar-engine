@@ -18,8 +18,15 @@ from .replay_scenarios import RECORDED, SCENARIOS, SEEDS, fixture_path, record
 from .test_engine import SeededStubRoller
 
 #: The ground covered, added to every movement line after the fixtures were
-#: recorded (tarmar-engine #37): ", ending 3 hex(es) from its start".
-NET_DISTANCE_SUFFIX = re.compile(r", ending \d+ hex\(es\) from its start$")
+#: recorded (tarmar-engine #37), and named by its bearing since #97: ",
+#: ending 3 hexes north-east of its start", or ", ending where it started".
+NET_DISTANCE_SUFFIX = re.compile(r", ending (where it started|.+ of its start)$")
+#: A movement line's count of steps as the fixtures recorded it, "9 hex(es)",
+#: which tarmar-engine #97 words as every distance is ("9 hexes", "1 hex").
+RECORDED_STEP_COUNT = re.compile(r"\b(\d+) hex\(es\)")
+#: The payload keys a movement line gained after the fixtures were recorded:
+#: the ground covered (#37) and the bearing it ended at (#97).
+ADDED_MOVEMENT_KEYS = frozenset({"net_hexes", "bearing"})
 #: How the bleeding status ended when the fixtures were recorded, before
 #: tarmar-studio #198 named the Game Master in it.
 BLEEDING_ENDING_BEFORE_198 = (
@@ -38,12 +45,15 @@ def _comparable(event: dict) -> dict:
     dice then did, must not move.
 
     A movement line gained the ground it covered (#37), in its message and
-    as the payload's ``net_hexes``. Both are additive and are set aside; the
-    steps taken and the hexes moved from and to must not move.
+    as the payload's ``net_hexes``, and the bearing it ended at (#97), in
+    both too. All are additive and are set aside; the steps taken and the
+    hexes moved from and to must not move.
     """
     if event["event_type"] == "movement":
         payload = {
-            key: value for key, value in event["payload"].items() if key != "net_hexes"
+            key: value
+            for key, value in event["payload"].items()
+            if key not in ADDED_MOVEMENT_KEYS
         }
         message = NET_DISTANCE_SUFFIX.sub("", event["message"])
         return event | {"message": message, "payload": payload}
@@ -58,14 +68,22 @@ def _comparable(event: dict) -> dict:
 
 
 def as_logged_now(recorded: dict) -> dict:
-    """A recorded event with its bleeding status in today's wording.
+    """A recorded event in today's wording: its bleeding status, and a
+    movement line's count of steps.
 
     The fixtures keep the wording they were recorded with, so a bleeding line
-    recorded before tarmar-studio #198 is read in the Game Master wording.
-    Only the recorded side is rewritten: a replay that still logs
-    "GM-adjudicated" diverges.
+    recorded before tarmar-studio #198 is read in the Game Master wording,
+    and a movement line's "9 hex(es)" as tarmar-engine #97 counts it, "9
+    hexes". Only the recorded side is rewritten: a replay that still logs
+    "GM-adjudicated" or "hex(es)" diverges.
     """
     message = recorded["message"]
+    if recorded["event_type"] == "movement":
+        return recorded | {
+            "message": RECORDED_STEP_COUNT.sub(
+                lambda count: combat_math.hexes_text(int(count[1])), message
+            )
+        }
     if recorded["event_type"] != "status" or not message.endswith(
         BLEEDING_ENDING_BEFORE_198
     ):

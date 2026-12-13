@@ -13,9 +13,11 @@ practice bouts) stay in melee until milestone 4.
 # (ported melee tests place figures then use positions; Optional stays as-is)
 from __future__ import annotations
 
+import math
+
 import pytest
 from hexarena.dice import Dice
-from hexarena.hex import Hex
+from hexarena.hex import POINTY, Hex, HexLayout
 
 from tarmar_engine.classic.arena import DEFAULT_LAYOUT as LAYOUT
 from tarmar_engine.classic.arena import Arena
@@ -32,8 +34,9 @@ from tarmar_engine.classic.data import (
     max_missile_shots,
 )
 from tarmar_engine.classic.figure import Posture, Race, create_fighter, create_human
-from tarmar_engine.classic.options import Option
+from tarmar_engine.classic.options import Option, spec
 from tarmar_engine.classic.state import GameState, IllegalAction
+from tarmar_engine.hexes import COMPASS_POINTS
 
 
 def _aim(figure, target) -> None:
@@ -465,3 +468,241 @@ def test_an_elf_below_its_strength_floor_is_named_with_an() -> None:
         create_fighter("Yaria", 5, 19, "red", race=Race.ELF)
     with pytest.raises(ValueError, match="^a dwarf's ST may not begin below 10 "):
         create_fighter("Borin", 9, 15, "red", race=Race.DWARF)
+
+
+# ---- a hex is named by its bearing, not its coordinates (tarmar-engine #97) --
+# The words a neighbour is expected under are read from where its centre is
+# drawn, north up, not from any list of hexarena's directions: the comment on
+# hexarena.hex.CUBE_DIRECTIONS gives the pointy-top order one direction off.
+
+SQRT_THREE = math.sqrt(3)
+
+
+def drawn_centre(layout: HexLayout, position: Hex) -> tuple[float, float]:
+    """Where a hex's centre is drawn, (east, north), hexes of unit size, on
+    the odd offset map ``layout`` names: flat-top odd-q, odd columns shoved
+    half a hex south; pointy-top odd-r, odd rows shoved half a hex east (the
+    redblobgames schemes hexarena.hex follows)."""
+    assert layout.odd
+    column, row = position.col - 1, position.row - 1
+    if layout.orientation == POINTY:
+        return SQRT_THREE * (column + (row & 1) / 2), -1.5 * row
+    return 1.5 * column, -SQRT_THREE * (row + (column & 1) / 2)
+
+
+def drawn_compass_point(layout: HexLayout, start: Hex, end: Hex) -> str:
+    """The compass point ``end``'s centre lies at from ``start``'s, as drawn."""
+    (start_east, start_north), (end_east, end_north) = (
+        drawn_centre(layout, start),
+        drawn_centre(layout, end),
+    )
+    degrees = math.degrees(math.atan2(end_north - start_north, end_east - start_east))
+    return COMPASS_POINTS[round(degrees / 45) % len(COMPASS_POINTS)]
+
+
+def test_each_neighbour_is_named_by_the_compass_point_it_is_drawn_at() -> None:
+    for layout in (LAYOUT, HexLayout(orientation=POINTY, odd=True)):
+        arena = Arena(cols=9, rows=15, layout=layout)
+        for origin in (Hex(5, 5), Hex(4, 4)):
+            for neighbour in layout.neighbors(origin):
+                word = drawn_compass_point(layout, origin, neighbour)
+                assert arena.bearing(origin, neighbour).text == f"1 hex {word}"
+
+
+def test_the_drawn_compass_points_are_the_boards_six_lines() -> None:
+    """The flat-top board's lines run north, north-east, south-east, south,
+    south-west and north-west; the pointy-top board's east, north-east,
+    north-west, west, south-west and south-east."""
+    pointy = HexLayout(orientation=POINTY, odd=True)
+    for layout, expected in (
+        (
+            LAYOUT,
+            {"north", "north-east", "south-east", "south", "south-west", "north-west"},
+        ),
+        (
+            pointy,
+            {"east", "north-east", "north-west", "west", "south-west", "south-east"},
+        ),
+    ):
+        origin = Hex(5, 5)
+        assert {
+            drawn_compass_point(layout, origin, neighbour)
+            for neighbour in layout.neighbors(origin)
+        } == expected
+
+
+def test_a_far_classic_hex_is_named_by_distance_and_legs() -> None:
+    arena = Arena(cols=9, rows=15)
+    assert arena.bearing(Hex(5, 8), Hex(5, 5)).text == "3 hexes north"
+    # Three columns over on the same row zig-zags: off the six lines.
+    assert (
+        arena.bearing(Hex(4, 4), Hex(7, 4)).text
+        == "3 hexes (2 north-east, 1 south-east)"
+    )
+
+
+def test_classic_equal_legs_at_a_compass_point_are_east_and_west() -> None:
+    """On the flat-top board the lines run north and south, so the two
+    equal legs that meet exactly at a compass point are east (between
+    north-east and south-east) and west (between south-west and north-west);
+    every other pair of equal legs within six hexes keeps its two legs."""
+    arena = Arena(cols=15, rows=15)
+    origin = Hex(7, 7)
+    at_a_point = {
+        frozenset({"north-east", "south-east"}): "east",
+        frozenset({"south-west", "north-west"}): "west",
+    }
+    named = []
+    for col in range(arena.cols):
+        for row in range(arena.rows):
+            target = Hex(col, row)
+            found = arena.bearing(origin, target)
+            if found.distance > 6 or found.aside is None:
+                continue
+            if found.direction_hexes != found.aside_hexes:
+                continue
+            point = at_a_point.get(frozenset({found.direction, found.aside}))
+            assert found.compass == point, target
+            if point is None:
+                assert found.text == (
+                    f"{found.distance} hexes ({found.direction_hexes}"
+                    f" {found.direction}, {found.aside_hexes} {found.aside})"
+                ), target
+            else:
+                assert found.text == f"{found.distance} hexes {point}", target
+                named.append((found.distance, point))
+    assert sorted(named) == sorted(
+        (span, point) for span in (2, 4, 6) for point in ("east", "west")
+    )
+    assert arena.bearing(Hex(4, 4), Hex(6, 4)).text == "2 hexes east"
+    assert arena.bearing(Hex(4, 4), Hex(2, 4)).text == "2 hexes west"
+
+
+def _walker(arena: Arena | None = None):
+    """A lone mover at (5, 5) with a far, unengaging foe, for path refusals."""
+    arena = arena or Arena(cols=9, rows=15)
+    mover = create_human(
+        "A", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    foe = create_human("B", 12, 12, "b", weapons=[BROADSWORD], ready_weapon=BROADSWORD)
+    mover.position = Hex(5, 5)
+    foe.position = Hex(8, 14)
+    return arena, mover, foe
+
+
+def test_a_path_off_the_arena_is_refused_by_its_bearing() -> None:
+    arena, mover, foe = _walker()
+    mover.position = Hex(1, 5)
+    state = GameState(arena, [mover, foe])
+    off_board = LAYOUT.neighbor(Hex(1, 5), 5)  # north-west, past column 1
+    with pytest.raises(IllegalAction) as refused:
+        state.move(mover, Option.MOVE, path=[off_board])
+    assert str(refused.value) == (
+        "A's path leaves the arena 1 hex north-west of its start (column 0, row 4)"
+    )
+
+
+def test_a_path_that_jumps_is_refused_by_its_bearing() -> None:
+    arena, mover, foe = _walker()
+    state = GameState(arena, [mover, foe])
+    with pytest.raises(IllegalAction) as refused:
+        state.move(mover, Option.MOVE, path=[Hex(5, 3)])
+    assert str(refused.value) == (
+        "A's path step 1, 2 hexes north of its start (column 5, row 3), is not next"
+        " to the hex before it"
+    )
+
+
+def test_a_path_through_a_figure_is_refused_by_its_bearing() -> None:
+    arena, mover, foe = _walker()
+    friend = create_human(
+        "C", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    friend.position = Hex(5, 4)
+    state = GameState(arena, [mover, foe, friend])
+    with pytest.raises(IllegalAction) as refused:
+        state.move(mover, Option.MOVE, path=[Hex(5, 4), Hex(5, 3)])
+    assert str(refused.value) == (
+        "A's path is blocked 1 hex north of its start (column 5, row 4): that hex"
+        " is occupied"
+    )
+
+
+def test_a_path_past_an_enemy_front_is_refused_by_its_bearing() -> None:
+    arena, mover, foe = _walker()
+    foe.position = Hex(5, 2)
+    foe.facing = 3  # south, toward the mover: its front takes in (5, 3)
+    state = GameState(arena, [mover, foe])
+    with pytest.raises(IllegalAction) as refused:
+        state.move(
+            mover,
+            Option.MOVE,
+            path=[Hex(5, 4), Hex(5, 3), LAYOUT.neighbor(Hex(5, 3), 5)],
+        )
+    assert str(refused.value) == (
+        "A must stop on entering the enemy front 2 hexes north of its start"
+        " (column 5, row 3)"
+    )
+
+
+def test_a_flyer_landing_on_a_figure_is_refused_by_its_bearing() -> None:
+    arena, mover, foe = _walker()
+    friend = create_human(
+        "C", 12, 12, "a", weapons=[BROADSWORD], ready_weapon=BROADSWORD
+    )
+    friend.position = Hex(5, 3)
+    mover.flying = True
+    state = GameState(arena, [mover, foe, friend])
+    with pytest.raises(IllegalAction) as refused:
+        state.move(mover, Option.MOVE, path=[Hex(5, 4), Hex(5, 3)])
+    assert str(refused.value) == (
+        "A cannot land 2 hexes north of its start (column 5, row 3): that hex is"
+        " occupied"
+    )
+
+
+def test_a_disengage_into_a_taken_hex_is_refused_by_its_bearing() -> None:
+    arena = Arena(cols=9, rows=15)
+    runner = create_human(
+        "Runner", 12, 12, "a", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
+    foe = create_human(
+        "Foe", 12, 12, "b", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
+    friend = create_human(
+        "Friend", 12, 12, "a", weapons=[SHORTSWORD], ready_weapon=SHORTSWORD
+    )
+    runner.position = Hex(5, 5)
+    runner.facing = 0
+    foe.position = LAYOUT.neighbor(Hex(5, 5), 0)
+    foe.facing = LAYOUT.direction_to(foe.position, runner.position)
+    friend.position = LAYOUT.neighbor(Hex(5, 5), 3)  # south, where it would step
+    state = GameState(arena, [runner, foe, friend])
+    runner.current_option = Option.DISENGAGE
+    with pytest.raises(IllegalAction) as refused:
+        state.disengage_move(runner, friend.position)
+    assert str(refused.value) == (
+        "Runner cannot disengage 1 hex south, to column 5, row 6: that hex is not free"
+    )
+
+
+def test_a_move_too_far_to_attack_is_counted_as_every_line_counts() -> None:
+    # "moved 1 hex", not "moved 1 hex(es)" (tarmar-engine #97).
+    for moved, words in ((1, "1 hex"), (3, "3 hexes")):
+        state, a, b = _duel()
+        a.current_option = Option.ATTACK
+        a.moved_this_turn = moved
+        with pytest.raises(IllegalAction) as refused:
+            state.queue_attack(a, b)
+        assert str(refused.value).startswith(f"A moved {words} this turn — too far")
+
+
+def test_a_move_too_far_to_cast_is_counted_as_every_line_counts() -> None:
+    state, a, _b = _duel()
+    cast_budget = state.rules.movement_budget(
+        a.movement_allowance, spec(Option.CAST).movement_cap
+    )
+    for moved in (cast_budget + 1, cast_budget + 2):
+        a.moved_this_turn = moved
+        expected = "1 hex" if moved == 1 else f"{moved} hexes"
+        assert state.turn_cast_block_reason(a) == f"moved {expected} this turn"

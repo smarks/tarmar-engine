@@ -1192,7 +1192,8 @@ def _disarmed_jog(
             # if that ever stopped being so.
             assert path is not None, (
                 f"{actor.name} has no {actions.option_name(option_key)} path "
-                f"to {cell}, a hex the option may end in"
+                f"to go {hexes.bearing(here, cell).text}, to {cell}, though the "
+                "option may end there"
             )
             return _Jog(
                 destination=cell,

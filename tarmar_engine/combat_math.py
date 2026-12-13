@@ -26,6 +26,11 @@ from .dice import parse_dice_expression, sum_ways, with_added_modifier
 from .spells import get_spell
 from .state import BattleState, CombatantState, WeaponState
 
+#: ``"1 hex"`` / ``"8 hexes"``, here beside :func:`figure_distance` so the AI's
+#: forecast and the engine's resolution log say the same thing about reach.
+#: Defined in :mod:`hexes`, which names a far hex with it (tarmar-engine #97).
+hexes_text = hexes.hexes_text
+
 # attack-rolls.md §7 fumble table: off-balance is −2 to your next action.
 OFF_BALANCE_PENALTY = 2
 
@@ -44,15 +49,6 @@ class AttackNumbers:
     #: hand-to-hand, at range zero (:func:`swings_at_range_zero`)? Its
     #: ``range_penalty`` is then :data:`.hexes.RANGE_ZERO_TO_HIT`.
     at_range_zero: bool = False
-
-
-def hexes_text(distance: int) -> str:
-    """``"1 hex"`` / ``"8 hexes"`` — a distance that reads as English.
-
-    Lives here beside :func:`figure_distance` so the AI's forecast and the
-    engine's resolution log say the same thing about reach.
-    """
-    return f"{distance} hex" if distance == 1 else f"{distance} hexes"
 
 
 #: What a swing at range zero is called where it is printed.

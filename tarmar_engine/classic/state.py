@@ -37,6 +37,7 @@ from hexarena.dice import Dice
 from hexarena.hex import Hex
 from hexarena.pathfinding import Reach
 
+from .. import hexes
 from .arena import BODY_COST, CLEAR_COST, Arena
 from .combat import (
     SPELL_LANE_HIT,
@@ -1364,7 +1365,11 @@ class _MovementMixin:
             self.hth_attack(figure, occupant)
             return
         if not self.arena.contains(dest) or dest in self.occupied(exclude=figure):
-            raise IllegalAction(f"{dest} is not a free hex to disengage into")
+            raise IllegalAction(
+                f"{figure.name} cannot disengage "
+                f"{self.arena.bearing(figure.position, dest).text}, to column "
+                f"{dest.col}, row {dest.row}: that hex is not free"
+            )
         figure.position = dest
         figure.attacked_this_turn = True  # the move replaces its attack
         # Flag the disengage so resolve_combat's melee branch applies the p.19 DX
@@ -2223,31 +2228,49 @@ class _ShieldRushMixin:
         layout = self.arena.layout
         blocked = set(self.occupied(exclude=figure))
         stop_hexes = self._enemy_front_hexes(figure)
-        previous = figure.position
+        start = previous = figure.position
+
+        def where(hex_position: Hex) -> str:
+            # A hex the path reaches, by its bearing from the start and its
+            # column and row (tarmar-engine #97).
+            return (
+                f"{self.arena.bearing(start, hex_position).text} of its start "
+                f"(column {hex_position.col}, row {hex_position.row})"
+            )
+
         for index, step in enumerate(path):
             is_last = index == len(path) - 1
             footprint = footprint_for(layout, step, figure.facing, figure.size)
             for hex_position in footprint:
                 if not self.arena.contains(hex_position):
-                    raise IllegalAction(f"{hex_position} is off the arena")
+                    raise IllegalAction(
+                        f"{figure.name}'s path leaves the arena {where(hex_position)}"
+                    )
             if layout.distance(previous, step) != 1:
-                raise IllegalAction(f"path step to {step} is not adjacent")
+                raise IllegalAction(
+                    f"{figure.name}'s path step {index + 1}, {where(step)}, is "
+                    "not next to the hex before it"
+                )
             if figure.flying:
                 # Airborne: ignore obstacles in transit, but never finish on one.
                 if is_last and any(
                     hex_position in blocked for hex_position in footprint
                 ):
-                    raise IllegalAction(f"{step} is occupied; cannot land there")
+                    raise IllegalAction(
+                        f"{figure.name} cannot land {where(step)}: that hex is occupied"
+                    )
             else:
                 blocking = next((h for h in footprint if h in blocked), None)
                 if blocking is not None:
                     raise IllegalAction(
-                        f"{blocking} is occupied; cannot move through it"
+                        f"{figure.name}'s path is blocked {where(blocking)}: "
+                        "that hex is occupied"
                     )
                 # must stop on entering an enemy front hex
                 if step in stop_hexes and not is_last:
                     raise IllegalAction(
-                        f"{figure.name} must stop on entering {step} (enemy front)"
+                        f"{figure.name} must stop on entering the enemy front "
+                        f"{where(step)}"
                     )
             previous = step
 
@@ -2641,8 +2664,8 @@ class _CombatMixin:
         )
         if attacker.moved_this_turn > budget:
             raise IllegalAction(
-                f"{attacker.name} moved {attacker.moved_this_turn} hex(es) this "
-                f"turn — too far to attack with {option.value} "
+                f"{attacker.name} moved {hexes.hexes_text(attacker.moved_this_turn)} "
+                f"this turn — too far to attack with {option.value} "
                 f"(at most {budget})"
             )
         # Dodge/defend permits neither an attack nor a cast (wizard-rules lines
@@ -3283,7 +3306,7 @@ class _CombatMixin:
             caster.movement_allowance, spec(Option.CAST).movement_cap
         )
         if caster.moved_this_turn > cast_budget:
-            return f"moved {caster.moved_this_turn} hex(es) this turn"
+            return f"moved {hexes.hexes_text(caster.moved_this_turn)} this turn"
         if caster.dodging or caster.defending:
             return "dodging/defending this turn"
         if caster.attacked_this_turn or any(
