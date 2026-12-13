@@ -23,7 +23,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as eight changes
+#: :func:`recordings_hash` does. It is the #90 recording as ten changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -47,12 +47,18 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: offered to a figure holding a weapon that is no dagger, and the battle
 #: added for its anchor roll
 #: (15152a70d87afdee29a028857b5a39fb8d299f271f23978f63de6d25540a94fa); then
-#: #116's SHEATHE WEAPON, w and x on the menus. The last eight were measured
-#: against the recording before them with the term held at 0. (The #90
-#: recording itself hashed to
+#: #116's SHEATHE WEAPON, w and x on the menus
+#: (7ece598e19a9307f8619a8b04f676d2d5ad1c321100f0c73ec1292208e03ebca); then
+#: tarmar-engine #97's moves ending at a bearing and tarmar-studio #248's
+#: survival-save payloads, merged onto #116 for v0.9.31 and recorded
+#: together once. (Each alone, on the engine before #116, had hashed to
+#: dfccd8a303f2e48583682619dd2d3b5177af8a30785eacacbaf5af583bf10b43 and
+#: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.) The
+#: last nine were measured against the recording before them with the term
+#: held at 0. (The #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "7ece598e19a9307f8619a8b04f676d2d5ad1c321100f0c73ec1292208e03ebca"
+    "01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12"
 )
 
 

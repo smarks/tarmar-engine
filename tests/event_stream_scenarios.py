@@ -308,6 +308,19 @@ decision and no final state changed, and with the STR term held at 0 the
 same 42 lines change in the same battles and nothing else does. Each new
 bearing is ``hexes.bearing`` of the line's own ``from`` and ``to``.
 
+Re-recorded once more when #97 and tarmar-studio #248 were merged onto
+#116's engine for v0.9.31. Each had been recorded on the engine before
+#116, and #116 had moved where battles go, so their counts above no longer
+hold; this recording takes both onto #116's. Against #116's recording, 17
+of the 23 battles changed, and only in #97's movement lines and #248's
+survival-save payloads: 45 movement lines in 15 battles (32 moves toward a
+target, 13 steps back from one, 5 of them ending off the six lines and
+naming both legs), and 9 survival-save events in 4 battles (7 rolls and 2
+"clings to life" lines; teams-mages on seeds 2 and 4, teams-mages-lifted
+on seeds 1 and 2). No event of another kind, no decision, no event count
+and no final state changed, and with the STR term held at 0 the same
+events change in the same battles and nothing else does.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
