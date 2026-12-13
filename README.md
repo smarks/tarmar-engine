@@ -1686,10 +1686,20 @@ For a consuming game:
 - **Payloads.** No key is new. `Forecast.to_payload()` carries the fields it
   did; a caller that wants the flag reads the property.
 
-## Next release (v0.9.31, unreleased)
+## Hand-to-hand by the rulings, far hexes by bearing, saves by figure (v0.9.31)
 
-The release's own notes are written when its last change lands. What a
-consuming game needs to know so far:
+Four changes, each a rules reading or a log line a consuming game reads.
+A grapple's stale choice is refused and a held figure draws no dagger
+(#102, #122). Hand-to-hand follows Spencer's seventeen rulings on #116:
+it takes hands free or a dagger, a CHARGE ATTACK may end in it, a weapon
+kept in close swings at range zero, a choice made before an enemy came in
+plays out as ruled, and both figures' records always agree with the board.
+A far hex is named by its bearing instead of its coordinates (#97). A
+survival save names the figure it was rolled for (tarmar-studio #248).
+**Scores, choices and dice change only where the #116 rulings change what
+a figure may do;** #97 and #248 change wording and payloads alone.
+
+For a consuming game:
 
 - **A held figure draws no dagger (#102).** hand-to-hand-and-grappling.md
   gives a held figure no DRAW DAGGER, so it is no longer offered one:
@@ -1942,9 +1952,15 @@ consuming game needs to know so far:
   drops), j in close, and w and x, with their wording in that file's
   `[turn_menu]` table; and its own words for a refusal whose
   `stale_choice_refused` is "shot_in_hand_to_hand", where it words "held"
-  and "holding" now. Against this engine at the studio's 47f3eaf9 with the
-  final rules patch applied, 7 of its tests and 24 subtests fail and need
-  restating there: `test_log_lines`' option lines (the two missing
+  and "holding" now; and, if it words the engine's lines itself, the
+  `attack_out_of_reach` line ("… could not reach … to attack") and the
+  `hth_ended` status line ("… is no longer in hand-to-hand with …"). Its
+  hand-to-hand-and-grappling.md and special-combat-situations.md take
+  rulings 16 and 17 in the words of the vendored pages here, and its
+  players' guide is rebuilt from them. Against
+  #116's engine before rulings 16 and 17 (not re-measured since), at the
+  studio's 47f3eaf9 with the earlier rules patch applied, 7 of its tests
+  and 24 subtests failed and need restating there: `test_log_lines`' option lines (the two missing
   `[battle_log.options]` lines above, in one test and 16 subtests);
   `test_turn_menu_wording`'s two board tests (8 subtests: each engaged
   board's menu now carries w, which has no `[turn_menu]` words);
@@ -1992,11 +2008,12 @@ consuming game needs to know so far:
   `move_towards_target`, so once it merges its approach prints in this
   form, "X jogs 4 hexes toward Y, ending 4 hexes east of its start" for
   example, with no change of its own; its `charge_fell_short` line names the target and is not touched.
-- **Event streams re-recorded.** `tests/fixtures/event_streams/v0_9_21.json`
-  changes in 42 movement lines in 15 of its 22 battles (28 moves toward a
-  target, 14 steps back) and nowhere else: no decision, no other event, no
-  final state, in either mode. `RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256` is
-  re-measured and its chain notes the step. `test_replay`'s v0.9.4
+- **Event streams re-recorded.** On the engine before #116,
+  `tests/fixtures/event_streams/v0_9_21.json` changed for #97 in 42
+  movement lines in 15 of its 22 battles (28 moves toward a target, 14
+  steps back) and nowhere else: no decision, no other event, no final
+  state, in either mode. Merged onto #116 the count is 45 lines in 15 of 23
+  battles (see **Recordings**, below). `test_replay`'s v0.9.4
   baseline is not re-recorded: it sets the two new payload keys aside and
   reads the recorded side's "hex(es)" count and old ending through the new
   wording, so a changed decision still fails it.
@@ -2085,9 +2102,19 @@ consuming game needs to know so far:
   roll its `death` event's `fatal_chain` ends on. The messages are
   unchanged. `TurnRunner.roll` and `TurnRunner.emit_roll` take an optional
   `extra_payload`, the caller's keys added to the roll's payload; one the
-  roll payload already has raises `ValueError`. The recorded event streams
-  were re-recorded for these payloads: 13 events in 5 battles, nothing
-  else.
+  roll payload already has raises `ValueError`. On the engine before #116
+  the recorded event streams changed for these payloads in 13 events in 5
+  battles, nothing else; merged onto #116, 9 events in 4 battles.
+- **Recordings.** `tests/fixtures/event_streams/v0_9_21.json` is
+  re-recorded for #116 (its menus and the battles whose seeded draws they
+  move, and teams-mages on seed 6 added for its anchor roll), then once
+  more for #97 and #248 together on #116's engine: against #116's
+  recording, 17 of the 23 battles change, in 45 movement lines (#97's
+  wording and `bearing`) and 9 survival-save events (#248's payload keys),
+  and in nothing else, with the STR term on and held at 0 alike.
+  `RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256` is re-measured and its comment
+  chains each step. `tests/event_stream_scenarios.py`'s docstring says by
+  battle what moved.
 
 ## What it sits on
 
