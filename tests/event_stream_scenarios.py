@@ -410,6 +410,17 @@ survival save. No message, roll or order changed, and no final state. Skirmish
 on seeds 1 and 2 and standoff on seed 2 roll nothing so told, and replay as
 they were. With the STR term held at 0 it is 223 lines in the same 23 battles.
 
+Re-recorded for v0.9.33's fuller words for a DODGE, "+4 TN vs missiles and
+thrown weapons, -4 DEX to aim a spell at it" where they said "+4 TN vs
+missiles", on the menu and in the log's "Bowman dodges" line. 25 of the 26
+battles changed, all but duel-mages on seed 4, which offers no DODGE: 364
+decisions whose menu does, and 30 lines of a figure that dodged, in 17 battles.
+With the old words put back every event and final state is equal to the
+recording before. With the STR term held at 0 it is 366 decisions and the same
+30 lines. The rules for a held figure and for Weapon Parry that the release
+also has change nothing recorded here: run with them and without, every event
+and final state is equal.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's

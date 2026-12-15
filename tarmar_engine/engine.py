@@ -1788,8 +1788,7 @@ class TurnRunner:
             combatant.dodging = True
             self.emit(
                 "status",
-                f"{combatant.name} dodges (+{hexes.DEFEND_DODGE_TN_BONUS} TN "
-                "vs missiles this turn)",
+                f"{combatant.name} dodges ({combat_math.DODGE_TEXT}, this turn)",
                 actor=combatant.name,
                 payload={"dodging": True},
             )

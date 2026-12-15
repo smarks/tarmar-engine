@@ -409,6 +409,16 @@ def stops_counted(figure: CombatantState) -> int:
     return figure.stops
 
 
+#: What a DODGE gives the figure, as the log and the menu both print it:
+#: special-combat-situations.md's +4 against what is shot or thrown at it
+#: (:func:`attack_numbers`), and the same off the DEX of a spell's aim
+#: (:func:`dodge_against_spell`).
+DODGE_TEXT = (
+    f"{hexes.DEFEND_DODGE_TN_BONUS:+d} TN vs missiles and thrown weapons, "
+    f"{-DODGE_DEX_CHECK_PENALTY:+d} DEX to aim a spell at it"
+)
+
+
 def weapon_parry_bonus(figure: CombatantState) -> int:
     """What Weapon Parry adds to the figure's DEFEND, were it defending.
 

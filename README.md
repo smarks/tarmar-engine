@@ -2403,6 +2403,10 @@ The house rulings record has an entry for each.
   phase at a time; it is in a snapshot only when set, and the next turn's
   start clears it. A `ForcedRetreatRules` of a game's own gets no such wait
   unless it defines `fresh_from_a_hold`.
+- **What a Dodge says.** The log's line and the menu's DODGE now name all it
+  gives: "Corin dodges (+4 TN vs missiles and thrown weapons, -4 DEX to aim a
+  spell at it, this turn)". They said "+4 TN vs missiles". The rule is as it
+  was, and so is the payload. `combat_math.DODGE_TEXT` holds the words.
 - **Weapon Parry (#372, D14).** A figure that Defends with a melee weapon in
   hand adds 1 to its Target Number for each level of Weapon Parry, to a most
   of 3, on top of Defend's 4. Bare hands and a missile weapon in hand add

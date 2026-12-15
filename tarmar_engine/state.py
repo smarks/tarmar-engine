@@ -432,7 +432,8 @@ class CombatantState:
     granted_workings: list[str] = field(default_factory=list)
     # Defend chosen this turn (+4 TN vs melee, and Weapon Parry's on top)
     defending: bool = False
-    dodging: bool = False  # Dodge chosen this turn (+4 TN vs missiles)
+    # Dodge chosen this turn (combat_math.DODGE_TEXT is what it gives)
+    dodging: bool = False
     yielded: bool = False  # yielded initial movement, moves in phase 4
     # HTH grapple state (hand-to-hand-and-grappling.md). Exactly one of a
     # held pair: the captive's grappled_by names their captor, the captor's

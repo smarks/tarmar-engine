@@ -6385,7 +6385,7 @@ def _score_options(
                     letter,
                     name,
                     score,
-                    f"+4 TN vs missiles; {working} "
+                    f"{combat_math.DODGE_TEXT}; {working} "
                     f"= {score_text(score)}{movement_note}",
                     target_id=dodge_target,
                     destination=destination,

@@ -1299,6 +1299,32 @@ class CastingTest(TestCase):
         aim = events_of_type(events, "roll")[1]
         self.assertEqual(aim["payload"]["target_number"], 8)
 
+    def test_the_dodge_line_and_the_menu_say_all_it_gives(self):
+        """Each number in the words is the one its roll is made with."""
+        state = self._wizard_state()
+        caster, dodger = state.by_id(1), state.by_id(2)
+        target_number = combat_math.attack_numbers(
+            caster, dodger, ranged=True
+        ).target_number
+        dodger.chosen_letter = "c"
+        events = []
+        engine.TurnRunner(state, ScriptedRoller(), events.append).execute_action(dodger)
+        words = "+4 TN vs missiles and thrown weapons, -4 DEX to aim a spell at it"
+        (line,) = events
+        self.assertEqual(line["message"], f"{dodger.name} dodges ({words}, this turn)")
+        self.assertEqual(line["payload"], {"dodging": True})
+        self.assertEqual(
+            combat_math.attack_numbers(caster, dodger, ranged=True).target_number,
+            target_number + 4,
+        )
+        self.assertEqual(combat_math.dodge_against_spell(dodger), 4)
+        (dodge,) = (
+            candidate
+            for candidate in policy.choose_option(state, dodger).candidates
+            if candidate.letter == "c"
+        )
+        self.assertTrue(dodge.rationale.startswith(f"{words}; "), dodge.rationale)
+
     def test_continuing_spell_becomes_active(self):
         state = self._wizard_state()
         caster = state.by_id(1)
