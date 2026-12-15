@@ -9,11 +9,21 @@ battle lives entirely in these dataclasses, round-tripped through
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import MISSING, asdict, dataclass, field, fields
+from dataclasses import (
+    MISSING,
+    Field,
+    asdict,
+    dataclass,
+    field,
+    fields,
+    is_dataclass,
+)
+from typing import Any
 
 from tarmar_rules import dex_modifier
 
 from . import hexes
+from .snapshot_baseline import FIELDS_BEFORE_ADDITIONS
 
 # special-combat-situations.md — Bare-Handed Damage by STR, as
 # (top-of-band STR, damage expression) rows; the first band the STR fits wins.
@@ -599,28 +609,11 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
     "chosen_true_cast",
 )
 
-#: The snapshot's key for what a figure holds that v0.9.32 and before have no
-#: field for. Those versions refuse a figure with a field they do not know and
-#: pass over a key they do not know beside the figures, so a battle saved here
-#: still loads in them, without what is under it (tarmar-studio #365: the
-#: studio must be able to roll back).
+#: The snapshot's key for what its figures hold that v0.9.32 and before have
+#: no field for (:mod:`.snapshot_baseline`), by combatant id; and for what the
+#: weapons lying on the ground do, by their place in the list.
 FIGURE_ADDITIONS_KEY = "figure_additions"
-
-#: The combatant fields kept there, written only when set.
-ADDED_FIELDS: tuple[str, ...] = (
-    "weapon_parry_level",
-    "shield_stops",
-    "friend_spells",
-    "chosen_target_hex",
-    "hold_ended_this_turn",
-)
-
-#: The same for the states a combatant holds: by the combatant field, the
-#: fields of it kept there.
-ADDED_STATE_FIELDS: Mapping[str, tuple[str, ...]] = {
-    "runaway": ("target_id",),
-    "contest": ("target_hex",),
-}
+GROUND_WEAPON_ADDITIONS_KEY = "ground_weapon_additions"
 
 #: The combatant fields a snapshot holds as a mapping, and the state class
 #: :meth:`BattleState.from_dict` rebuilds each as.
@@ -632,57 +625,91 @@ _SNAPSHOT_STATE_CLASSES: Mapping[str, type] = {
 }
 
 
-def _snapshot_defaults() -> dict[str, object]:
-    """The default of each field in :data:`SNAPSHOT_FIELDS_WRITTEN_WHEN_SET`
-    and :data:`ADDED_FIELDS`, as :func:`dataclasses.asdict` writes it, for
-    comparison only."""
-    defaults: dict[str, object] = {}
-    for combatant_field in fields(CombatantState):
-        if combatant_field.name not in (
-            *SNAPSHOT_FIELDS_WRITTEN_WHEN_SET,
-            *ADDED_FIELDS,
-        ):
-            continue
-        if combatant_field.default_factory is not MISSING:
-            defaults[combatant_field.name] = combatant_field.default_factory()
-        else:
-            defaults[combatant_field.name] = combatant_field.default
-    return defaults
+def _default_of(held: Field) -> object:
+    """What a dataclass field holds when nothing is given for it;
+    :data:`~dataclasses.MISSING` for one that must be given."""
+    if held.default_factory is not MISSING:
+        return held.default_factory()
+    return held.default
 
 
 #: What each field written only when set holds when it is not.
-SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = _snapshot_defaults()
+SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = {
+    held.name: _default_of(held)
+    for held in fields(CombatantState)
+    if held.name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET
+}
 
 
-def _take_additions(figure: dict) -> dict:
-    """Take out of a figure's snapshot what goes under
-    :data:`FIGURE_ADDITIONS_KEY`, and return what of it is set."""
+def _take_additions(whole: Any, saved: dict) -> dict:
+    """Take out of a snapshot every field v0.9.32 and before have no name
+    for, and return those that are set.
+
+    Any field :data:`.snapshot_baseline.FIELDS_BEFORE_ADDITIONS` does not name
+    is one, on the figure or on whatever it holds at any depth, so a field
+    added to a class is saved apart by being added.
+
+    Args:
+        whole: The figure, weapon or state saved.
+        saved: What :func:`dataclasses.asdict` made of it, which loses them.
+
+    Returns:
+        Each field taken that holds something other than its default, by name;
+        and under a field left in place, what was taken from what it holds. A
+        list's are by their place in it, a string as JSON has it.
+    """
+    known = FIELDS_BEFORE_ADDITIONS[type(whole).__name__]
     additions: dict = {}
-    for name in ADDED_FIELDS:
-        value = figure.pop(name)
-        if value != SNAPSHOT_FIELD_DEFAULTS[name]:
-            additions[name] = value
-    for holder, names in ADDED_STATE_FIELDS.items():
-        held = figure.get(holder)
-        if held is None:
+    for held in fields(whole):
+        if held.name not in saved:
             continue
-        taken = {name: held.pop(name) for name in names}
-        kept = {name: value for name, value in taken.items() if value is not None}
-        if kept:
-            additions[holder] = kept
+        value = getattr(whole, held.name)
+        if held.name not in known:
+            taken = saved.pop(held.name)
+            if value != _default_of(held):
+                additions[held.name] = taken
+            continue
+        within: dict = {}
+        if is_dataclass(value):
+            within = _take_additions(value, saved[held.name])
+        elif isinstance(value, list) and value and is_dataclass(value[0]):
+            within = _take_additions_of_each(value, saved[held.name])
+        if within:
+            additions[held.name] = within
     return additions
 
 
-def _with_additions(figure: dict, additions: dict) -> dict:
-    """A figure's snapshot with its additions (:func:`_take_additions`) put
-    back; ``figure`` is left as it was."""
-    whole = {**figure}
+def _take_additions_of_each(whole: list, saved: list[dict]) -> dict[str, dict]:
+    """:func:`_take_additions` of each in a list, by its place, for those
+    that have any."""
+    taken = {
+        str(place): _take_additions(held, saved[place])
+        for place, held in enumerate(whole)
+    }
+    return {place: additions for place, additions in taken.items() if additions}
+
+
+def _with_additions(saved: dict, additions: dict) -> dict:
+    """A snapshot with its additions (:func:`_take_additions`) put back;
+    ``saved`` is left as it was. What is under a field that was left in place
+    goes back into what that field holds."""
+    whole = {**saved}
     for name, value in additions.items():
-        if name in ADDED_STATE_FIELDS:
-            whole[name] = {**figure[name], **value}
-        else:
+        if name not in saved:
             whole[name] = value
+        elif isinstance(saved[name], list):
+            whole[name] = _with_additions_to_each(saved[name], value)
+        else:
+            whole[name] = _with_additions(saved[name], value)
     return whole
+
+
+def _with_additions_to_each(saved: list[dict], additions: dict) -> list[dict]:
+    """:func:`_with_additions` for each in a list, by its place."""
+    return [
+        _with_additions(held, additions.get(str(place), {}))
+        for place, held in enumerate(saved)
+    ]
 
 
 @dataclass
@@ -842,17 +869,20 @@ class BattleState:
         # snapshots as it always has. "Set" is "not the default": a chosen
         # anchor may name combatant 0. What an older engine has no field for
         # goes beside the figures, by combatant id (a string, as JSON has
-        # it), and only when some figure has any.
+        # it), or beside the weapons on the ground, and only when there is any.
         added: dict[str, dict] = {}
-        for combatant in data["combatants"]:
+        for combatant, saved in zip(self.combatants, data["combatants"], strict=True):
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
-                if combatant[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
-                    del combatant[name]
-            additions = _take_additions(combatant)
+                if saved[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
+                    del saved[name]
+            additions = _take_additions(combatant, saved)
             if additions:
-                added[str(combatant["combatant_id"])] = additions
+                added[str(combatant.combatant_id)] = additions
         if added:
             data[FIGURE_ADDITIONS_KEY] = added
+        lying = _take_additions_of_each(self.ground_weapons, data["ground_weapons"])
+        if lying:
+            data[GROUND_WEAPON_ADDITIONS_KEY] = lying
         return data
 
     @classmethod
@@ -890,10 +920,11 @@ class BattleState:
                 CombatantState(weapon=weapon, spare_weapons=spares, **entry)
             )
         ground = [
-            GroundWeapon(
-                q=lying["q"], r=lying["r"], weapon=WeaponState(**lying["weapon"])
+            GroundWeapon(**{**lying, "weapon": WeaponState(**lying["weapon"])})
+            for lying in _with_additions_to_each(
+                data.get("ground_weapons", []),
+                data.get(GROUND_WEAPON_ADDITIONS_KEY, {}),
             )
-            for lying in data.get("ground_weapons", [])
         ]
         return cls(
             arena_radius=data.get("arena_radius", 8),

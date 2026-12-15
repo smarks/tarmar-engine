@@ -2196,12 +2196,9 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   working may not: the craft action is refused in the same event, gathers
   nothing, and a craft that stands goes on standing.
 - **Snapshot.** `CombatantState.chosen_target_hex` and a contest's
-  `target_hex` are written only when set, and not on the figure but under
-  `"figure_additions"` at the top of the snapshot, by combatant id. v0.9.32
-  and before refuse a figure with a field they do not know and ignore a key
-  they do not know there, so a battle saved by this release still loads in
-  them, with no hex. Save one figure through `to_dict`, not `asdict`, if it
-  must load there too. A snapshot saved before this loads with `None`.
+  `target_hex` are written only when set, and beside the figures, as every
+  field new in this release is ("Rolling back to v0.9.32"). A snapshot saved
+  before this loads with `None`.
 
 The readings are in `tarmar_engine.house_rulings`
 (`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,
@@ -2306,8 +2303,7 @@ Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
 - **Workings** that heal are as they were: any living teammate, at any
   distance, and no Body.
 - **Snapshot.** `friend_spells` and a Runaway's `target_id` are written only
-  when set, under `"figure_additions"` with the aimed hexes, so a battle saved
-  by this release loads in v0.9.32 and before, where no friend is shielded.
+  when set, beside the figures ("Rolling back to v0.9.32").
 
 The readings are in `tarmar_engine.house_rulings` (`heal_on_a_friend`,
 `heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
@@ -2393,10 +2389,9 @@ The house rulings record has an entry for each.
   | `stops` | as before: the Stops of everything worn **and** of the shield in use |
   | `shield_stops` | the Stops of the shield in use, exactly as counted in `stops`; 0 with none in use, and for a beast |
 
-  It defaults to 0, and is in a snapshot only when set, under
-  `"figure_additions"` as a chosen hex is, so a battle saved before it plays
-  on as it did, the held figure keeping the stops. A value below 0 or above
-  `stops` raises `ValueError`.
+  It defaults to 0, and is in a snapshot only when set, so a battle saved
+  before it plays on as it did, the held figure keeping the stops. A value
+  below 0 or above `stops` raises `ValueError`.
 - **No forced retreat in the turn a hold ends (#372, D13).** Neither figure
   of a grapple that ended this turn forces a retreat or is forced into one,
   whichever way it ended; both may the next turn. Where a retreat would
@@ -2427,6 +2422,28 @@ The house rulings record has an entry for each.
   is as it was. `combat_math.defend_bonus(figure)` is
   the one reading of what a Defend adds, the d20 attack's, the log's and the
   forecast's.
+
+## Rolling back to v0.9.32 (v0.9.33)
+
+A battle saved by this release loads in v0.9.31 and v0.9.32 and plays on there
+by their rules, so an app can go back to either (tarmar-studio #365).
+
+- **How.** Those releases refuse a figure, a weapon or a state it holds that
+  has a field they do not know, and pass over a key they do not know at the top
+  of the snapshot. So `BattleState.to_dict` writes a field new since v0.9.32,
+  when set, under `"figure_additions"`, by combatant id, or for a weapon on the
+  ground under `"ground_weapon_additions"`, by its place in the list.
+  `from_dict` puts each back.
+- **A later field** needs nothing more: one that
+  `snapshot_baseline.FIELDS_BEFORE_ADDITIONS`, the record of what v0.9.32 has,
+  does not name is saved apart.
+- **What a rollback loses** is what is under those keys. A battle that comes
+  back up after it loads without them: no hex aimed at, no friend shielded, no
+  shield's share of the stops and no level of Weapon Parry.
+- **For an app that saves one figure.** `asdict` writes every field in place,
+  which those releases refuse. `to_dict()["combatants"][0]` loads in them, but
+  leaves out what is in `to_dict().get("figure_additions")`: keep that too, and
+  give it back to `from_dict` under the same key.
 
 ## What it sits on
 
