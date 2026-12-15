@@ -321,6 +321,29 @@ on seeds 1 and 2). No event of another kind, no decision, no event count
 and no final state changed, and with the STR term held at 0 the same
 events change in the same battles and nothing else does.
 
+Re-recorded for tarmar-studio #368, the Ball's burst and scatter. Eleven of
+the 23 battles changed, every one of them drawn from its menus by mages who
+know Fire Ball, and each is as it was, every menu included, up to the moment
+a Fire Ball lands:
+
+* one that hit, where the line saying where it bursts and whom it strikes
+  comes between the aim and the damage roll: duel-mages on seeds 2 and 4 and
+  standoff-mages on seed 2, where the caster stood beside its target and took
+  half; teams-mages on seeds 3 and 4, where it caught a second figure; and
+  skirmish-mages on seed 2 and standoff-mages on seed 1, where it struck its
+  target alone, as before;
+* one that missed, where the roll for its direction comes after the line
+  saying so: skirmish-mages on seeds 1 and 4, standoff-mages on seed 4 and
+  teams-mages on seed 6.
+
+From there the dice and the draws fall differently and the battle is another
+one, ending in a different state. The other twelve, the four the AI plays
+among them, replay event for event. The one anchor roll the battles made, in
+teams-mages on seed 6, went with its draws, so teams-mages on seed 14, which
+makes one, joins the fixture; no Ball lands in it, and the engine before the
+change logs the same battle. With the STR term held at 0 the same eleven
+battles change from the same event.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
@@ -511,9 +534,11 @@ def _battles() -> list[RecordedBattle]:
     ]
     # tarmar-engine #116 grew the menus a seeded draw lands on, and the one
     # anchor roll the battles above made (skirmish-mages on seed 2) went with
-    # it: this battle makes one, so the guard still covers anchoring.
+    # it: seed 6 made one, until the Ball's burst (tarmar-studio #368) moved
+    # its dice too. Seed 14 makes one, so the guard still covers anchoring.
     anchored = [
-        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 6, 8)
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, seed, 8)
+        for seed in (6, 14)
     ]
     return plain + mages + lifted + anchored
 

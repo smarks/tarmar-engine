@@ -2179,7 +2179,8 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   option that casts nothing and names a hex is refused in the same event, and
   its action is lost.
 - **The step back.** The engine's own walk-slow step before a cast never
-  takes the caster into the hex they aimed at: they step elsewhere or stand.
+  takes the caster into the hex they aimed at, nor into a Ball's burst: they
+  step elsewhere or stand.
 - **Landing.** The aim roll is the same, and its payload gains `target_hex`.
   A dodging figure in the hex takes its dodge off the roll as if it had been
   named, so aiming at the hex never gets round a dodge. A hit strikes the
@@ -2201,6 +2202,38 @@ The readings are in `tarmar_engine.house_rulings`
 (`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,
 `workings_are_aimed_at_figures`, `step_back_shuns_the_aim`,
 `felled_by_their_own_spell`).
+
+## The Ball's burst and scatter (v0.9.32)
+
+Every element's Ball strikes an area (Spencer's ruling of 2026-12-15,
+tarmar-studio #368): full damage in the hex it lands in and half in the six
+around it, to everyone there, the caster and friends included. One that misses
+goes wide and bursts there the same way.
+
+- **The area is data.** `Spell.burst` is a `BurstRules` (`edge_divisor`,
+  `edge_radius`, `scatter_dice`, `miss_bands`) on every Ball and `None` on any
+  other spell, a working included. `tarmar_engine.burst` reads it against the
+  board (`burst_at`, `center_on`, `scattered_center`), for the engine and for a
+  caller drawing what a cast would cover.
+- **The center.** The hex the cast names, or the hex the named figure stands in
+  as it lands (of several, the one nearest the caster). An aim that missed by 1
+  to 3 goes one hex wide, by 4 to 6 two, by 7 or more three, in the direction
+  of a 1d6: 1 is east, then counter-clockwise (`hexes.DIRECTION_NAMES`). It may
+  land off the board; only hexes on the board are struck.
+- **Events.** After the aim roll (and the `info` line of a miss): a `roll` of
+  purpose `"spell scatter"`, for a miss only; a `status` with `{"spell",
+  "burst": true, "center", "hexes", "struck", "scattered"}`, the center first
+  in `hexes` and `struck` in the order struck; one `"spell damage"` roll, if it
+  struck anyone; and a `damage` event for each figure struck.
+- **A share.** A halved share's line says so, "takes 2 damage (half of 9 is 4,
+  less 2 stopped by armour; ...)", and its payload adds `rolled` (9) and
+  `divisor` (2); `raw` is the share (4), so `raw - stopped == net` holds as it
+  always has. A full share's line and payload are unchanged.
+- **At once.** Whom it strikes is settled as it lands, so a caster their own
+  Ball fells still strikes everyone in it.
+
+The readings are in `tarmar_engine.house_rulings` (`ball_burst` and the other
+`ball_` entries, `workings_do_not_burst`).
 
 ## What it sits on
 

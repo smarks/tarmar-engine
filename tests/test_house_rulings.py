@@ -12,7 +12,7 @@ from unittest import TestCase
 
 import tarmar_rules
 
-from tarmar_engine import actions, engine, hexes, movement, policy, spells
+from tarmar_engine import actions, burst, engine, hexes, movement, policy, spells
 from tarmar_engine.house_rulings import (
     HOUSE_RULINGS,
     PAGE,
@@ -26,6 +26,7 @@ from tarmar_engine.state import BattleState
 
 from .test_engine import ScriptedRoller, events_of_type
 from .test_state import make_combatant
+from .test_true_magic import example_true_magic_rules
 
 
 class HouseRulingsRecordTest(TestCase):
@@ -96,12 +97,95 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(
             ruling("step_back_shuns_the_aim").value, "steps elsewhere or stands"
         )
+        caster.chosen_letter = "h"
         caster.chosen_target_hex = (-3, 0)
         self.assertIn((-3, 0), runner._hexes_aimed_at(caster))
         self.assertEqual(
             ruling("felled_by_their_own_spell").value,
             {"debt_roll": False, "drain": True},
         )
+
+    def test_the_balls_burst(self):
+        # tarmar-studio #368: the area, held by every element's Ball and by
+        # nothing else, and each reading of it. test_ball_burst plays it out.
+        value = ruling("ball_burst").value
+        self.assertEqual(ruling("ball_burst").authority, SPENCER)
+        rules = spells.SPELLS["fire_ball"].burst
+        assert rules is not None
+        self.assertEqual(
+            value,
+            {
+                "edge_divisor": rules.edge_divisor,
+                "edge_radius": rules.edge_radius,
+                "scatter_dice": rules.scatter_dice,
+                "miss_bands": {band.missed_by: band.hexes for band in rules.miss_bands},
+            },
+        )
+        self.assertEqual(
+            {key for key, spell in spells.SPELLS.items() if spell.burst == rules},
+            {f"{element}_ball" for element in spells.ELEMENTS},
+        )
+        self.assertEqual(
+            {key for key, spell in spells.SPELLS.items() if spell.burst is not None},
+            {f"{element}_ball" for element in spells.ELEMENTS},
+        )
+        self.assertEqual(ruling("ball_scatter_directions").value, hexes.DIRECTION_NAMES)
+
+        state = BattleState(
+            arena_radius=6,
+            combatants=[
+                make_combatant(1, q=-4, r=0, dodging=False),
+                make_combatant(2, q=0, r=0, size_hexes=7, dodging=True),
+                make_combatant(3, q=2, r=0, stops=2),
+            ],
+        )
+        caster, beast, edge = state.combatants
+        self.assertEqual(
+            ruling("ball_centered_on_a_figure").value,
+            "the figure's hex nearest the caster",
+        )
+        self.assertEqual(burst.center_on(caster, beast), (-1, 0))
+        self.assertEqual(
+            ruling("ball_strikes_at_once").value,
+            {"order": "center, then around it", "strikes_per_figure": 1},
+        )
+        struck = burst.burst_at(state, rules, (1, 0)).struck
+        self.assertEqual(
+            [(strike.figure.combatant_id, strike.divisor) for strike in struck],
+            [(2, 1), (3, 2)],
+        )
+        # DEX 12 less the dodge's 4: a 13 misses the beast by 5.
+        self.assertEqual(ruling("ball_missed_by").value, "total - effective DEX")
+        events: list[dict] = []
+        runner = engine.TurnRunner(
+            state, ScriptedRoller([[5, 4, 4], [1], [5, 4]]), events.append
+        )
+        runner._land_spell(
+            caster, spells.SPELLS["fire_ball"], 0, 1, target_id=2, target_hex=None
+        )
+        # Two wide to the east of (-1, 0): the beast whole, the other half.
+        shares = ruling("ball_damage_shares").value
+        self.assertEqual(
+            [
+                event["payload"]["purpose"]
+                for event in events_of_type(events, "roll")
+                if event["payload"]["purpose"] == "spell damage"
+            ],
+            ["spell damage"] * shares["rolls"],
+        )
+        taken = {
+            event["payload"]["target"]: event["payload"]
+            for event in events_of_type(events, "damage")
+        }
+        self.assertEqual(taken[2]["net"], 9)
+        self.assertEqual(taken[edge.combatant_id]["raw"], shares["half_of_9"])
+        self.assertEqual(
+            taken[edge.combatant_id]["net"], shares["half_of_9_less_2_stops"]
+        )
+        self.assertIs(ruling("workings_do_not_burst").value, False)
+        working = example_true_magic_rules().working("scorch", 2)
+        self.assertIsNotNone(working.damage)
+        self.assertIsNone(working.burst)
 
     def test_geometry_and_tactics(self):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)

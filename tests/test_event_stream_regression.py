@@ -6,10 +6,10 @@ says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
 threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
-#116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing
-and tarmar-studio #248's survival-save payloads); each is run here on
-the current engine and compared event for event, a decision's whole
-menu included, and by the state it ends in.
+#116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
+tarmar-studio #248's survival-save payloads and #368's bursting Ball);
+each is run here on the current engine and compared event for event, a
+decision's whole menu included, and by the state it ends in.
 """
 
 import hashlib
@@ -23,7 +23,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as ten changes
+#: :func:`recordings_hash` does. It is the #90 recording as eleven changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -53,12 +53,14 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: survival-save payloads, merged onto #116 for v0.9.31 and recorded
 #: together once. (Each alone, on the engine before #116, had hashed to
 #: dfccd8a303f2e48583682619dd2d3b5177af8a30785eacacbaf5af583bf10b43 and
-#: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.) The
-#: last nine were measured against the recording before them with the term
-#: held at 0. (The #90 recording itself hashed to
+#: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.)
+#: (01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12); then
+#: tarmar-studio #368's Ball, which bursts and scatters, and the battle added
+#: for its anchor roll. The last ten were measured against the recording
+#: before them with the term held at 0. (The #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12"
+    "405f3cfe22209c34b9848f14048453f8a264009d7bc14172e0060338ba7c5067"
 )
 
 
@@ -100,8 +102,8 @@ class EventStreamRegressionTest(TestCase):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
         # before the bonus holds once #88's, #115's, #65's, #89's and #116's
-        # changes, #97's movement lines and tarmar-studio #248's
-        # survival-save payloads are in it (the constant says how that is
+        # changes, #97's movement lines, tarmar-studio #248's survival-save
+        # payloads and #368's Ball are in it (the constant says how that is
         # known), event for event, and ends as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}

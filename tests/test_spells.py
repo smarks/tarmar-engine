@@ -19,6 +19,8 @@ from tarmar_engine.spells import (
     GENERIC_COUNTER_LADDER,
     PROTECTION_SCHOOL,
     SPELLS,
+    BurstRules,
+    MissBand,
     Spell,
     _index_ladders,
     element_siblings,
@@ -60,6 +62,13 @@ SPELLS_BEFORE_THE_LADDERS = (
         targeted=True,
         damage="2d6",
         element="fire",
+        # Its area (tarmar-studio #368).
+        burst=BurstRules(
+            edge_divisor=2,
+            edge_radius=1,
+            scatter_dice="1d6",
+            miss_bands=(MissBand(1, 1), MissBand(4, 2), MissBand(7, 3)),
+        ),
     ),
     Spell(
         key="lightning_bolt",

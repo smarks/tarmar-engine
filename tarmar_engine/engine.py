@@ -69,7 +69,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from . import actions, combat_math, hexes, movement, policy, weapons
+from . import actions, burst, combat_math, hexes, movement, policy, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression
 from .magic import (
@@ -99,7 +99,14 @@ from .magic import (
     spell_for,
 )
 from .profile import TARMAR, RulesProfile
-from .spells import DODGE_DEX_CHECK_PENALTY, Spell, get_spell
+from .spells import (
+    AIM_DICE,
+    DODGE_DEX_CHECK_PENALTY,
+    SPELLS,
+    BurstRules,
+    Spell,
+    get_spell,
+)
 from .state import (
     BODY_POOL,
     CASTER_POOLS,
@@ -245,6 +252,11 @@ def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
     if ended.distance == 0:
         return ", ending where it started"
     return f", ending {ended.text} of its start"
+
+
+def _share_name(divisor: int) -> str:
+    """A share of the damage as a line names it: "half"."""
+    return "half" if divisor == 2 else f"one part in {divisor}"
 
 
 def _movement_payload(
@@ -1232,9 +1244,9 @@ class TurnRunner:
         """Phase-4 walk-slow adjustment: open distance to the nearest enemy.
 
         The player did not choose this step, so it never takes a caster into
-        the hex their cast is aimed at (house reading
-        ``step_back_shuns_the_aim``): another hex farther from the enemy is
-        taken, or none.
+        the hex their cast is aimed at, nor into the burst of one that
+        strikes an area (house reading ``step_back_shuns_the_aim``): another
+        hex farther from the enemy is taken, or none.
         """
         enemies = self.state.enemies_of(combatant)
         if not enemies:
@@ -1295,13 +1307,24 @@ class TurnRunner:
             )
         self._part_those_left_behind(combatant)
 
-    @staticmethod
-    def _hexes_aimed_at(combatant: CombatantState) -> frozenset[hexes.Hex]:
-        """The hexes the combatant's chosen cast will strike, as far as the
-        choice names them: the one it is aimed at."""
-        if combatant.chosen_target_hex is None:
+    def _hexes_aimed_at(self, combatant: CombatantState) -> frozenset[hexes.Hex]:
+        """The hexes the combatant's chosen cast strikes if it lands where it
+        is aimed, as the board stands: the hex it names, and the whole burst
+        of a spell that has one, around that hex or the figure it names. None
+        for another option, or a spell for one figure that names a figure."""
+        if actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS:
             return frozenset()
-        return frozenset({combatant.chosen_target_hex})
+        center = combatant.chosen_target_hex
+        # A key no spell has is cast_spell's error to raise, not a step's.
+        spell = SPELLS.get(combatant.chosen_spell)
+        if spell is None or spell.burst is None:
+            return frozenset() if center is None else frozenset({center})
+        if center is None:
+            target = self._living_target(combatant, combatant.chosen_target)
+            if target is None:
+                return frozenset()
+            center = burst.center_on(combatant, target)
+        return frozenset(burst.burst_at(self.state, spell.burst, center).cells)
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:
         """Charge a turn's movement at ``gait`` its Fatigue, if it costs any
@@ -4378,12 +4401,9 @@ class TurnRunner:
 
         The effect is the spell's own: a continuing spell begins, a healing
         one restores the pool it names to the figure it heals
-        (:meth:`_healed_figure`), and a damaging one is aimed, where it is
-        targeted, and lands on the figure the casting names
-        (:meth:`_living_target`), or on whoever is in the hex it names
-        (house reading ``spell_aimed_at_a_hex``). A working with a narrated
-        effect applies nothing and reports what it rolled
-        (:meth:`_narrate_working`).
+        (:meth:`_healed_figure`), and a damaging one is aimed and lands
+        (:meth:`_land_spell`). A working with a narrated effect applies
+        nothing and reports what it rolled (:meth:`_narrate_working`).
 
         Args:
             combatant: The caster.
@@ -4479,46 +4499,165 @@ class TurnRunner:
                 payload=heal_payload,
             )
             return True
+        self._land_spell(
+            combatant,
+            spell,
+            effect_bonus,
+            cast_sequence,
+            target_id=target_id,
+            target_hex=target_hex,
+        )
+        return True
+
+    def _land_spell(
+        self,
+        caster: CombatantState,
+        spell: Spell,
+        effect_bonus: int,
+        cast_sequence: int,
+        *,
+        target_id: int | None,
+        target_hex: hexes.Hex | None,
+    ) -> None:
+        """Aim a damaging spell that went off and deal its damage.
+
+        It is aimed, where it is targeted, at the figure the casting names
+        (:meth:`_living_target`) or at the hex, and strikes that figure, or
+        whoever is in that hex, or nobody (house reading
+        ``spell_aimed_at_a_hex``). One with an area
+        (:attr:`.spells.Spell.burst`) bursts there instead, and a miss
+        carries it wide, where it bursts the same way
+        (:meth:`_burst_strikes`); any other that misses strikes nobody.
+
+        Everyone struck is settled before the damage is rolled, once for all
+        of them, so a figure one share fells, the caster included, saves
+        nobody after it (house reading ``ball_strikes_at_once``).
+
+        Args:
+            caster: The caster.
+            spell: The spell.
+            effect_bonus: What the casting adds to the damage rolled.
+            cast_sequence: The casting roll's event sequence number.
+            target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
+        """
         if target_hex is None:
-            named = self._living_target(combatant, target_id)
+            named = self._living_target(caster, target_id)
             if named is None:
-                return True
+                return
             aimed_at = named.name
+            center = burst.center_on(caster, named)
         else:
             # Whoever is there now, which is when it lands, or nobody.
             named = next(iter(self.state.figures_in([target_hex])), None)
-            aimed_at = hexes.aimed_hex_text(combatant.position, target_hex)
-        if spell.targeted and self._aim_misses_by(combatant, named, target_hex) > 0:
+            aimed_at = hexes.aimed_hex_text(caster.position, target_hex)
+            center = target_hex
+        missed_by = (
+            self._aim_misses_by(caster, named, target_hex) if spell.targeted else 0
+        )
+        if missed_by > 0:
             self.emit(
                 "info",
-                f"{combatant.name}'s {spell.name} misses {aimed_at}",
-                actor=combatant.name,
+                f"{caster.name}'s {spell.name} misses {aimed_at}",
+                actor=caster.name,
             )
-            return True
-        if named is None:
+        if spell.burst is not None:
+            struck = self._burst_strikes(caster, spell, spell.burst, center, missed_by)
+        elif missed_by > 0:
+            return
+        elif named is None:
             self.emit(
                 "info",
-                f"{combatant.name}'s {spell.name} lands in {aimed_at} and "
-                "strikes nobody",
-                actor=combatant.name,
+                f"{caster.name}'s {spell.name} lands in {aimed_at} and strikes nobody",
+                actor=caster.name,
                 payload={"spell": spell.key, "struck": []},
             )
-            return True
+            return
+        else:
+            struck = (burst.StruckFigure(named, 1),)
+        if not struck:
+            return
         damage_record, damage_sequence = self.roll(
-            spell.damage or "1d6", purpose="spell damage", actor=combatant.name
+            spell.damage or "1d6", purpose="spell damage", actor=caster.name
         )
-        raw = max(0, damage_record.total + effect_bonus)
-        net = raw if spell.ignores_armour else max(0, raw - named.stops)
-        self.apply_damage(
-            combatant,
-            named,
-            net,
-            raw=raw,
-            reaches_body=spell.damage_pool == BODY_POOL,
-            chain=[cast_sequence, damage_sequence],
-            body_only=spell.damage_pool == BODY_POOL,
+        rolled = max(0, damage_record.total + effect_bonus)
+        for strike in struck:
+            share = rolled // strike.divisor
+            stops = 0 if spell.ignores_armour else strike.figure.stops
+            self.apply_damage(
+                caster,
+                strike.figure,
+                max(0, share - stops),
+                raw=share,
+                reaches_body=spell.damage_pool == BODY_POOL,
+                chain=[cast_sequence, damage_sequence],
+                body_only=spell.damage_pool == BODY_POOL,
+                share_of=None if strike.divisor == 1 else (rolled, strike.divisor),
+            )
+
+    def _burst_strikes(
+        self,
+        caster: CombatantState,
+        spell: Spell,
+        rules: BurstRules,
+        aimed_at: hexes.Hex,
+        missed_by: int,
+    ) -> tuple[burst.StruckFigure, ...]:
+        """Burst a spell where it lands, say so, and return whom it strikes.
+
+        Aimed true it bursts in ``aimed_at``. An aim that missed rolls the
+        direction it goes wide in, 1 the first hex direction (east) and so
+        round, and goes as far as its miss takes it
+        (:meth:`.spells.BurstRules.scatter_distance`), off the board or not
+        (house reading ``ball_scatter_directions``).
+
+        Args:
+            caster: The caster.
+            spell: The spell, for its events.
+            rules: Its area.
+            aimed_at: The hex it was aimed at.
+            missed_by: What the aim missed by; 0 or under for a hit.
+        """
+        center = aimed_at
+        scattered = 0
+        wide_note = ""
+        if missed_by > 0:
+            scattered = rules.scatter_distance(missed_by)
+            direction_record, _sequence = self.roll(
+                rules.scatter_dice,
+                purpose="spell scatter",
+                actor=caster.name,
+                judge=lambda roll: hexes.DIRECTION_NAMES[roll.total - 1],
+            )
+            center = burst.scattered_center(
+                aimed_at, direction_record.total - 1, scattered
+            )
+            wide_note = (
+                f", {hexes.hexes_text(scattered)} "
+                f"{hexes.DIRECTION_NAMES[direction_record.total - 1]} of its mark"
+            )
+            if not hexes.in_arena(center, self.state.arena_radius):
+                wide_note += " and off the board"
+            wide_note += ","
+        landed = burst.burst_at(self.state, rules, center)
+        struck_ids = [strike.figure.combatant_id for strike in landed.struck]
+        self.emit(
+            "status",
+            f"{caster.name}'s {spell.name} bursts in "
+            f"{hexes.aimed_hex_text(caster.position, center)}{wide_note} and "
+            f"strikes {self._names_of(struck_ids) if struck_ids else 'nobody'}",
+            actor=caster.name,
+            payload={
+                "spell": spell.key,
+                "burst": True,
+                "center": list(center),
+                "hexes": [list(cell) for cell in landed.cells],
+                "struck": struck_ids,
+                "scattered": scattered,
+            },
         )
-        return True
+        return landed.struck
 
     def _aim_misses_by(
         self,
@@ -4550,7 +4689,7 @@ class TurnRunner:
         if target is not None and target.active and target.dodging:
             effective_dex -= DODGE_DEX_CHECK_PENALTY
         aim_record, _sequence = self.roll(
-            "3d6",
+            AIM_DICE,
             purpose="spell aim",
             actor=caster.name,
             target_number=effective_dex,
@@ -5543,6 +5682,7 @@ class TurnRunner:
         reaches_body: bool,
         chain: list[int],
         body_only: bool = False,
+        share_of: tuple[int, int] | None = None,
     ) -> None:
         """Apply post-armour damage and record the roll chain that caused it.
 
@@ -5556,18 +5696,36 @@ class TurnRunner:
         (:meth:`_interruption_roll`; house reading
         ``craft_hit_is_damage_that_lands``). A blow the armour stops
         entirely lands nothing and forces none.
+
+        ``share_of`` is the damage rolled and what it was divided by, for a
+        figure that takes a share of a burst: ``raw`` is then that share, and
+        the line shows the division ("half of 9 is 4") so that it agrees with
+        the roll beside it.
         """
+        share_keys: dict[str, int] = {}
+        share_text = ""
+        if share_of is not None:
+            rolled, divisor = share_of
+            share_keys = {"rolled": rolled, "divisor": divisor}
+            share_text = f"{_share_name(divisor)} of {rolled} is {raw}"
         if net <= 0:
+            if share_text and raw == 0:
+                stopped_text = f"{defender.name} takes no damage ({share_text})"
+            else:
+                stopped_text = (
+                    f"{defender.name}'s armour stops the blow "
+                    f"({share_text or f'{raw} rolled'}, all of it stopped)"
+                )
             self.emit(
                 "damage",
-                f"{defender.name}'s armour stops the blow "
-                f"({raw} rolled, all of it stopped)",
+                stopped_text,
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
                     "net": 0,
                     "raw": raw,
                     "stopped": raw,
+                    **share_keys,
                 },
             )
             return
@@ -5591,7 +5749,8 @@ class TurnRunner:
         self.emit(
             "damage",
             f"{defender.name} takes {net} damage "
-            f"({raw} rolled less {stopped} stopped by armour; {pools})",
+            f"({f'{share_text},' if share_text else f'{raw} rolled'} less "
+            f"{stopped} stopped by armour; {pools})",
             actor=attacker.name,
             payload={
                 "target": defender.combatant_id,
@@ -5601,6 +5760,7 @@ class TurnRunner:
                 FATIGUE_POOL: defender.fatigue,
                 BODY_POOL: defender.body,
                 "chain": list(chain),
+                **share_keys,
             },
         )
         self.check_unconsciousness(defender, chain)

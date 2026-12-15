@@ -478,6 +478,12 @@ def arena_hexes(radius: int) -> tuple[Hex, ...]:
     return tuple(cell for span in range(radius + 1) for cell in ring(span))
 
 
+def hexes_around(center: Hex, radius: int) -> tuple[Hex, ...]:
+    """Every hex within ``radius`` steps of ``center``: itself, then each
+    :func:`ring` out, whether or not a board holds them."""
+    return tuple((center[0] + q, center[1] + r) for q, r in arena_hexes(radius))
+
+
 def step_towards(
     origin: Hex,
     target: Hex,

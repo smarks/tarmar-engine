@@ -52,8 +52,8 @@ class HouseRuling:
 HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     HouseRuling(
         "spell_magnitudes",
-        "Spell effects: every element's Missile 1d6, Ball 2d6 to one target "
-        "(the description's area is not modelled) and Bolt 3d6, Heal 1d6 "
+        "Spell effects: every element's Missile 1d6, Ball 2d6 in the hex it "
+        "lands in (ball_burst gives the area) and Bolt 3d6, Heal 1d6 "
         "Fatigue to the caster only, Fatigue 1d6+1, Wound 1d6 to Body, "
         "Shield +1 TN, Blur -2 to hit. schools-of-magic.md names the spells "
         "and levels; no page gives these numbers.",
@@ -76,9 +76,101 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "Damage from a spell that does not ignore armour is reduced by the "
         "target's armour stops, as a weapon's is.",
         True,
-        "tarmar_engine/engine.py _resolve_cast (_roll_and_resolve)",
+        "tarmar_engine/engine.py _land_spell (_resolve_cast)",
         RULING,
         "#826",
+    ),
+    HouseRuling(
+        "ball_burst",
+        "Every element's Ball strikes an area: its full damage in the hex it "
+        "lands in and half in the six hexes around it, to everyone there, the "
+        "caster and friends included. One that misses lands off target and "
+        "bursts there the same way: 1d6 gives the direction, and it goes one "
+        "hex wide for an aim missed by 1 to 3, two by 4 to 6 and three by 7 "
+        "or more. Missile and Bolt strike one figure.",
+        {
+            "edge_divisor": 2,
+            "edge_radius": 1,
+            "scatter_dice": "1d6",
+            "miss_bands": {1: 1, 4: 2, 7: 3},
+        },
+        "tarmar_engine/spells.py _ELEMENTAL_TIERS; tarmar_engine/burst.py "
+        "burst_at; tarmar_engine/engine.py _burst_strikes (_land_spell)",
+        SPENCER,
+        "#368",
+    ),
+    HouseRuling(
+        "ball_missed_by",
+        "A Ball's aim missed by the aim roll's total less the DEX it was "
+        "rolled against, after the caster's penalties and the target's dodge.",
+        "total - effective DEX",
+        "tarmar_engine/engine.py _aim_misses_by (_land_spell)",
+        RULING,
+        "#368",
+    ),
+    HouseRuling(
+        "ball_damage_shares",
+        "A Ball's damage is rolled once for everyone it strikes, anything the "
+        "casting adds to it included. The half around it rounds down, and "
+        "each figure's armour stops its own share after the halving.",
+        {"rolls": 1, "half_of_9": 4, "half_of_9_less_2_stops": 2},
+        "tarmar_engine/engine.py _land_spell, apply_damage",
+        RULING,
+        "#368",
+    ),
+    HouseRuling(
+        "ball_strikes_at_once",
+        "A Ball's burst is one moment. Everyone it strikes is settled from the "
+        "board as it lands: each living figure in it, conscious or not, and "
+        "none that is dead. A figure it fells, the caster included, saves "
+        "nobody struck after it. They are struck, and make any roll their "
+        "share forces, in the order of the hexes, the center first and then "
+        "round it, and in one hex by combatant id. A figure covering several "
+        "hexes is struck once, at full if any of it is in the center.",
+        {"order": "center, then around it", "strikes_per_figure": 1},
+        "tarmar_engine/burst.py burst_at; tarmar_engine/engine.py _land_spell",
+        RULING,
+        "#368",
+    ),
+    HouseRuling(
+        "ball_centered_on_a_figure",
+        "A Ball aimed at a figure is centered on the hex that figure stands in "
+        "when it lands, or for a figure of several hexes on the one nearest "
+        "the caster, and of two as near the first in the body's own order, "
+        "its head before the rest.",
+        "the figure's hex nearest the caster",
+        "tarmar_engine/burst.py center_on",
+        RULING,
+        "#368",
+    ),
+    HouseRuling(
+        "ball_scatter_directions",
+        "A missed Ball's 1d6 reads the six hex directions in the order the "
+        "engine numbers them everywhere: 1 east, then counter-clockwise, 2 "
+        "north-east, 3 north-west, 4 west, 5 south-west and 6 south-east. It "
+        "goes straight that way from the hex it was aimed at and may land off "
+        "the board, where only the hexes of the burst on the board are struck.",
+        (
+            "east",
+            "north-east",
+            "north-west",
+            "west",
+            "south-west",
+            "south-east",
+        ),
+        "tarmar_engine/engine.py _burst_strikes; tarmar_engine/burst.py "
+        "scattered_center, burst_at",
+        RULING,
+        "#368",
+    ),
+    HouseRuling(
+        "workings_do_not_burst",
+        "A working of True Magic strikes the figure it is aimed at and no "
+        "area. A True cast of a Ball is that Ball, and bursts.",
+        False,
+        "tarmar_engine/magic.py working; tarmar_engine/spells.py BurstRules",
+        RULING,
+        "#368",
     ),
     HouseRuling(
         "spell_aimed_at_any_hex",
@@ -109,8 +201,8 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
             "dodge_penalty": DODGE_DEX_CHECK_PENALTY,
             "strikes": "the living figure in the hex",
         },
-        "tarmar_engine/engine.py _aim_misses_by, _resolve_cast "
-        "(_roll_and_resolve), _aim_refused (cast_spell, _execute_option); "
+        "tarmar_engine/engine.py _aim_misses_by, _land_spell "
+        "(_resolve_cast), _aim_refused (cast_spell, _execute_option); "
         "tarmar_engine/state.py figures_in",
         RULING,
         "#365",
@@ -119,23 +211,24 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "step_back_shuns_the_aim",
         "The walk-slow step a cast takes back from the nearest enemy is the "
         "engine's and not the player's, so it never takes a caster into the "
-        "hex their spell is aimed at. They step to another hex farther from "
-        "that enemy, or with no other they stand.",
+        "hex their spell is aimed at, nor into any hex a Ball would burst in "
+        "if it landed there, aimed at a hex or at a figure. They step to "
+        "another hex farther from that enemy, or with no other they stand.",
         "steps elsewhere or stands",
         "tarmar_engine/engine.py _hexes_aimed_at (kite_step)",
         RULING,
-        "#365",
+        "#365, #368",
     ),
     HouseRuling(
         "felled_by_their_own_spell",
         "A caster their own spell knocks out, aimed at the hex they stand "
-        "in, makes no debt roll for what it borrowed, as a felled caster's "
-        "lost craft makes none. The debt stands, and a True cast's drain is "
-        "still taken.",
+        "in or bursting over them, makes no debt roll for what it borrowed, "
+        "as a felled caster's lost craft makes none. The debt stands, and a "
+        "True cast's drain is still taken.",
         {"debt_roll": False, "drain": True},
         "tarmar_engine/engine.py _roll_and_resolve (cast_spell, _complete_working)",
         RULING,
-        "#365",
+        "#365, #368",
     ),
     HouseRuling(
         "workings_are_aimed_at_figures",

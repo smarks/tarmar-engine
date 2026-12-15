@@ -35,6 +35,8 @@ values are chosen here and kept in one data table for easy revision.
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from . import hexes
+from .dice import parse_dice_expression
 from .state import BODY_POOL, FATIGUE_POOL, check_caster_pool
 
 # The school whose spells are studied element by element.
@@ -63,12 +65,83 @@ _FIELDS_A_GENERIC_COUNTER_LEAVES_UNSET: tuple[str, ...] = (
     "tn_bonus",
     "attacker_penalty",
     "element",
+    "burst",
 )
 
 # Dodge's +4-to-TN (special-combat-situations.md) is a d20 concept; for a
 # targeted spell's 3d6 ≤ DEX check the equivalent is a penalty on the caster's
 # effective DEX. Kept equal in magnitude, documented as the re-mapping.
 DODGE_DEX_CHECK_PENALTY = 4
+
+#: What a targeted spell's aim roll is made on, at or under DEX.
+AIM_DICE = "3d6"
+
+
+@dataclass(frozen=True)
+class MissBand:
+    """How far a missed burst goes wide: ``hexes`` for an aim that missed by
+    ``missed_by`` or more, up to the next band."""
+
+    missed_by: int
+    hexes: int
+
+
+@dataclass(frozen=True)
+class BurstRules:
+    """The area a spell strikes (tarmar-studio #368): the whole damage in the
+    hex it lands in and a share of it around, hit or miss, and where a miss
+    carries it. :mod:`.burst` reads it against the board.
+
+    Attributes:
+        edge_divisor: What the damage is divided by around the center,
+            rounding down.
+        edge_radius: How many hexes out from the center that share reaches.
+        scatter_dice: The die a miss rolls for its direction, one face for
+            each of the six hex directions, 1 the first of them.
+        miss_bands: How far a miss goes, from a miss by 1 up.
+
+    Raises:
+        ValueError: for a divisor or a radius under 1, a scatter die with a
+            face for no direction or none for one, or bands that do not begin
+            at a miss by 1 and rise.
+    """
+
+    edge_divisor: int
+    edge_radius: int
+    scatter_dice: str
+    miss_bands: tuple[MissBand, ...]
+
+    def __post_init__(self) -> None:
+        if self.edge_divisor < 1 or self.edge_radius < 1:
+            raise ValueError(
+                f"a burst's edge divisor {self.edge_divisor} and radius "
+                f"{self.edge_radius} must each be 1 or more"
+            )
+        if parse_dice_expression(self.scatter_dice) != (
+            1,
+            len(hexes.DIRECTION_NAMES),
+            0,
+        ):
+            raise ValueError(
+                f"a scatter rolled on {self.scatter_dice} does not have one face "
+                f"for each of the {len(hexes.DIRECTION_NAMES)} hex directions"
+            )
+        starts = [band.missed_by for band in self.miss_bands]
+        if starts[:1] != [1] or starts != sorted(set(starts)):
+            raise ValueError(f"miss bands begin at 1 and rise, not {starts}")
+
+    def scatter_distance(self, missed_by: int) -> int:
+        """How many hexes wide an aim that missed by ``missed_by`` goes.
+
+        Raises:
+            ValueError: for an aim that did not miss.
+        """
+        reached = [
+            band.hexes for band in self.miss_bands if band.missed_by <= missed_by
+        ]
+        if not reached:
+            raise ValueError(f"an aim that missed by {missed_by} did not miss")
+        return reached[-1]
 
 
 @dataclass(frozen=True)
@@ -91,9 +164,17 @@ class Spell:
     # ``generic_counter_is_learned_never_cast``): its level is the highest
     # spell level its holder's counter is helped against.
     generic_counter: bool = False
+    # The area it strikes, or None for a spell that strikes one figure.
+    burst: BurstRules | None = None
 
     def __post_init__(self) -> None:
         check_caster_pool(f"spell {self.key!r}'s damage_pool", self.damage_pool)
+        if self.burst is not None and (
+            self.damage is None or self.heals or not self.targeted
+        ):
+            raise ValueError(
+                f"spell {self.key!r} bursts, so it must be aimed and deal damage"
+            )
         if self.generic_counter:
             set_fields = [
                 field_name
@@ -132,6 +213,7 @@ class _ElementalTier:
     attribute: str
     targeted: bool
     damage: str
+    burst: BurstRules | None = None
 
 
 # One table for every element's ladder (schools-of-magic.md's Elemental
@@ -142,7 +224,19 @@ _ELEMENTAL_TIERS: tuple[_ElementalTier, ...] = (
         name_suffix="Missile", level=1, attribute="INT", targeted=True, damage="1d6"
     ),
     _ElementalTier(
-        name_suffix="Ball", level=2, attribute="INT", targeted=True, damage="2d6"
+        name_suffix="Ball",
+        level=2,
+        attribute="INT",
+        targeted=True,
+        damage="2d6",
+        # Spencer's ruling of 2026-12-15 (tarmar-studio #368; house reading
+        # ``ball_burst``).
+        burst=BurstRules(
+            edge_divisor=2,
+            edge_radius=1,
+            scatter_dice="1d6",
+            miss_bands=(MissBand(1, 1), MissBand(4, 2), MissBand(7, 3)),
+        ),
     ),
     _ElementalTier(
         name_suffix="Bolt", level=3, attribute="INT", targeted=True, damage="3d6"
@@ -161,6 +255,7 @@ def _elemental_spell(element: str, tier: _ElementalTier) -> Spell:
         targeted=tier.targeted,
         damage=tier.damage,
         element=element,
+        burst=tier.burst,
     )
 
 
