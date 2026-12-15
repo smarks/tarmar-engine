@@ -111,8 +111,8 @@ def _defense_beat_this_attack(target: Figure, result: AttackResult) -> bool:
 def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> str:
     """One vivid line for an attack's outcome (hit, miss, dodge, crit).
 
-    A blow that rolled nothing to hit, a whiff or an unavoidable hit, carries
-    no roll's outcome."""
+    A blow that rolled nothing to hit, a whiff or a free hit in a grapple,
+    carries no roll's outcome."""
     approach = _approach(
         attacker, target, result.weapon, result.zone, getattr(result, "thrown", False)
     )
@@ -170,9 +170,13 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
     # An auto-hit (a flying weapon that struck a figure mid-flight, an HTH free
     # hit) is not decided by the to-hit roll, so `needed`/`rolled` are NOT a
     # hit/miss test — narrating them as one prints "connects (needed 5, rolled
-    # 11)". Say plainly that it was unavoidable instead (#229).
+    # 11)". Say plainly that it was unavoidable instead (#229). The flying
+    # weapon did roll at the figure it met, and struck, so its line says so.
     if getattr(result, "auto_hit", False):
-        return _cap(f"{body} (an unavoidable hit{detail}).")
+        unavoidable = f"{body} (an unavoidable hit{detail})."
+        if result.met_in_flight:
+            return _told(unavoidable, to_hit_outcome(result.hit))
+        return _cap(unavoidable)
     threshold = "or less" if result.roll_under else "or more"
     # A Tarmar natural 20 rolled a second d20 to confirm the severe crit; say
     # how the confirm went so the upgrade (or its absence) is legible (#233).

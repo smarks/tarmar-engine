@@ -2262,17 +2262,21 @@ outcome = getattr(line, "outcome", None)  # any other line is a plain str
 - **The words.** A weapon's to-hit roll, a fumble's and a shield rush's:
   `"hits"` or `"misses"`. A cast: `"success"` or `"failure"`; but a missile
   spell that strikes someone other than its target `"hits"`, and one that dies
-  against a figure in its path is a `"failure"`. A save against being tripped,
-  a defence that throws a grapple off and an attempt to break out of one:
-  `"success"` or `"failure"`, for the figure that rolled.
+  against a figure in its path is a `"failure"`. A shot or a thrown weapon that
+  strikes whoever it meets on its way, or after a miss, `"hits"` too: the flight
+  rolled at them, though the line calls the hit unavoidable. A save against
+  being tripped, a defence that throws a grapple off and an attempt to break
+  out of one: `"success"` or `"failure"`, for the figure that rolled.
 - **No outcome.** A line that tells of no roll: moves, passes and turns; what a
-  spell or a blow then did; a blow with nothing in reach, a hit that was
-  automatic, a cast lost before it was rolled, a foe too heavy to rush, a
-  figure joining a brawl. Nor does a grapple that takes hold, whose line is
-  about the attacker, who rolled nothing.
+  spell or a blow then did; a blow with nothing in reach, the free hit a
+  defender gets in a grapple, a cast lost before it was rolled, a foe too heavy
+  to rush, a figure joining a brawl. Nor does a grapple that takes hold, whose
+  line is about the attacker, who rolled nothing.
 - **Snapshots.** `state_to_json` writes `log` as before and adds
   `log_outcomes`, one entry to a line, `null` for none. A snapshot without it,
-  or with a count that does not match its log, loads with plain lines.
+  or with a count that does not match its log, loads with plain lines, and so
+  does a line whose entry is none of the four words. Nothing else is compared:
+  a log edited to the same number of lines keeps the outcomes where they were.
 
 ## What it sits on
 

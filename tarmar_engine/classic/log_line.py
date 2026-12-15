@@ -11,6 +11,7 @@ string in every way, with the outcome beside it. Any other line is a plain
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 #: A to-hit roll's outcome.
 HITS = "hits"
@@ -18,6 +19,8 @@ MISSES = "misses"
 #: A cast's, a save's or an escape's, for the figure that rolled it.
 SUCCESS = "success"
 FAILURE = "failure"
+#: Every outcome a line may carry.
+OUTCOMES = (HITS, MISSES, SUCCESS, FAILURE)
 
 
 def to_hit_outcome(hit: bool) -> str:
@@ -64,16 +67,23 @@ def outcomes_of(lines: Iterable[str]) -> list[str | None]:
     return [line.outcome if isinstance(line, LogLine) else None for line in lines]
 
 
-def with_outcomes(lines: Sequence[str], outcomes: Sequence[str | None]) -> list[str]:
+def with_outcomes(lines: Sequence[str], outcomes: Any) -> list[str]:
     """The log a snapshot's sentences and :func:`outcomes_of` make.
 
-    Outcomes that are not one to a line belong to some other log: a snapshot
-    from before they were kept has none, and one whose log was edited since
-    cannot say whose they are. Every line is then plain.
+    A snapshot from before outcomes were kept has none, and one that gained or
+    lost a line since cannot say whose its outcomes are: every line is then
+    plain. The count is all that is compared, so a log whose lines were
+    reworded or moved about keeps the outcomes in the places they were in.
+
+    Args:
+        lines: The log's sentences.
+        outcomes: What the snapshot holds beside them, as JSON gave it.
+            Anything but a list counts as none kept, and an entry that is not
+            one of :data:`OUTCOMES` as a line with none.
     """
-    if len(outcomes) != len(lines):
+    if not isinstance(outcomes, list) or len(outcomes) != len(lines):
         return list(lines)
     return [
-        line if outcome is None else LogLine(line, outcome)
+        LogLine(line, outcome) if outcome in OUTCOMES else line
         for line, outcome in zip(lines, outcomes, strict=True)
     ]

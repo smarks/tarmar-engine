@@ -23,6 +23,7 @@ from tarmar_engine.classic.data import (
     NO_ARMOR,
     PLATE,
     SHORTSWORD,
+    SMALL_BOW,
     SMALL_SHIELD,
     Weapon,
 )
@@ -31,6 +32,7 @@ from tarmar_engine.classic.log_line import (
     FAILURE,
     HITS,
     MISSES,
+    OUTCOMES,
     SUCCESS,
     LogLine,
     outcomes_of,
@@ -132,6 +134,47 @@ def test_a_blow_at_thin_air_rolled_nothing() -> None:
     state.resolve_combat()
     line = told(state, "slips out of reach")
     assert type(line) is str
+
+
+def a_shot(dice: list[int], *, bystander_at: Hex) -> GameState:
+    """An archer of DX 12 shoots at a figure three hexes east, with another
+    figure on the same line."""
+    archer = create_human(
+        "Archer", 12, 12, "a", weapons=[SMALL_BOW], ready_weapon=SMALL_BOW
+    )
+    archer.position, archer.facing = Hex(2, 2), 0
+    target = Figure(name="Target", strength=10, dexterity=8, side="b")
+    target.position = Hex(5, 2)
+    bystander = Figure(name="Bystander", strength=30, dexterity=10, side="b")
+    bystander.position = bystander_at
+    state = GameState(
+        Arena(cols=12, rows=12),
+        [archer, target, bystander],
+        dice=Dice(scripted=[*dice, *SPARE]),
+    )
+    archer.current_option = Option.MISSILE_ATTACK
+    state.queue_attack(archer, target)
+    state.resolve_combat()
+    return state
+
+
+@pytest.mark.parametrize(
+    ("dice", "bystander_at"),
+    [
+        ([6, 6, 5], Hex(3, 2)),  # too high to fly past the one in its way
+        ([5, 5, 5, 2, 2, 2], Hex(7, 2)),  # misses, flies on, and strikes
+    ],
+)
+def test_a_shot_that_strikes_whoever_it_meets_says_it_hits(dice, bystander_at) -> None:
+    """The flight rolled at them, as a missile spell's does."""
+    state = a_shot(dice, bystander_at=bystander_at)
+    line = told(state, "an unavoidable hit")
+    assert "Bystander" in line and outcome(line) == HITS
+
+
+def test_a_shot_that_flies_on_is_still_a_miss_of_its_target() -> None:
+    state = a_shot([5, 5, 5, 2, 2, 2], bystander_at=Hex(7, 2))
+    assert outcome(told(state, "and misses")) == MISSES
 
 
 # ---- hand to hand -----------------------------------------------------------
@@ -464,6 +507,28 @@ def test_a_log_cut_short_takes_no_lines_outcome_for_anothers() -> None:
     restored = persistence.state_from_json(snapshot)
     assert restored.log == state.log[1:]
     assert all(type(line) is str for line in restored.log)
+
+
+@pytest.mark.parametrize("kept", [None, 7, "hits", {"0": HITS}, True])
+def test_outcomes_that_are_no_list_are_none_kept(kept) -> None:
+    state, _heard = a_fought_turn()
+    snapshot = {**persistence.state_to_json(state), "log_outcomes": kept}
+    restored = persistence.state_from_json(snapshot)
+    assert restored.log == state.log
+    assert all(type(line) is str for line in restored.log)
+
+
+def test_a_word_that_is_no_outcome_leaves_its_line_plain() -> None:
+    kept = ["banana", 7, "", None, ["hits"], *OUTCOMES]
+    lines = [f"Line {number}." for number in range(len(kept))]
+    rebuilt = with_outcomes(lines, kept)
+    assert rebuilt == lines
+    assert outcomes_of(rebuilt) == [None] * 5 + list(OUTCOMES)
+
+
+def test_a_reworded_log_of_the_same_length_keeps_its_outcomes_in_place() -> None:
+    """The count is all a snapshot can be checked by."""
+    assert outcomes_of(with_outcomes(["Edited."], [HITS])) == [HITS]
 
 
 def test_with_outcomes_undoes_outcomes_of() -> None:

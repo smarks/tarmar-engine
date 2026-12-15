@@ -965,12 +965,14 @@ class _MovementMixin:
         results: list,
         *,
         thrown: bool = False,
+        met_in_flight: bool = False,
         **resolve_kwargs,
     ) -> AttackResult:
         """Resolve one attack and funnel it through the single record path (#371).
 
         The "resolve -> tag thrown -> apply -> record" tail that every full attack
-        site shares: roll the attack via the ruleset, tag it with the thrown flag,
+        site shares: roll the attack via the ruleset, tag it with the thrown flag
+        and with whether the flight's own dice decided it (``met_in_flight``),
         apply it (``_apply`` is the damage/status/DamageEvent chokepoint), and
         append it to the returned ``results`` list. Extra keyword arguments pass
         straight through to :meth:`Ruleset.resolve_attack`. Making this one seam
@@ -983,6 +985,7 @@ class _MovementMixin:
             self.dice, attacker, target, **resolve_kwargs
         )
         result.thrown = thrown
+        result.met_in_flight = met_in_flight
         self._apply(attacker, target, result)
         results.append(result)
         return result
@@ -1091,6 +1094,7 @@ class _MovementMixin:
             victim,
             results,
             thrown=pending.thrown,
+            met_in_flight=True,
             zone=attack_zone(self.arena.layout, attacker, victim),
             ignore_facing=True,
             range_penalty=-dist,

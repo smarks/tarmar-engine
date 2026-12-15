@@ -82,6 +82,8 @@ class AttackResult:
     auto_hit: bool = False  # the hit was forced (a weapon striking
     #                              mid-flight, an HTH free hit) — rolled/needed
     #                              are not a test and must not narrate as one
+    met_in_flight: bool = False  # a flying weapon struck whoever it met, by
+    #                              dice of the flight's own, not `rolled`
     confirm_roll: int = 0  # a d20 model's §7 confirm roll for a natural-
     #                              20 crit (0 = no confirm rolled)
     severe_crit: bool = False  # the confirm hit — triple damage, the blow

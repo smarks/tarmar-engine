@@ -670,7 +670,7 @@ def state_from_json(data: dict) -> GameState:
     state.initiative_order = list(data.get("initiative_order", []))
     state.active_index = data.get("active_index", 0)
     state.passed = list(data.get("passed", []))
-    state.log = with_outcomes(data.get("log", []), data.get("log_outcomes", []))
+    state.log = with_outcomes(data.get("log", []), data.get("log_outcomes"))
     if data.get("victory_announced"):
         state._victory_announced = True
     state.dropped = [
