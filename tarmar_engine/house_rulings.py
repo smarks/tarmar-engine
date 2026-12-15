@@ -103,14 +103,37 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "friend, enemy, the caster or a living figure down unconscious, or "
         "nobody. A hex the cast may not name is refused "
         "before anything is rolled or spent, and the cast falls back on no "
-        "other target.",
+        "other target. So is any hex that an option which casts nothing "
+        "names, and its action is lost.",
         {
             "dodge_penalty": DODGE_DEX_CHECK_PENALTY,
             "strikes": "the living figure in the hex",
         },
         "tarmar_engine/engine.py _aim_misses_by, _resolve_cast "
-        "(_roll_and_resolve), _aim_refused (cast_spell); "
+        "(_roll_and_resolve), _aim_refused (cast_spell, _execute_option); "
         "tarmar_engine/state.py figures_in",
+        RULING,
+        "#365",
+    ),
+    HouseRuling(
+        "step_back_shuns_the_aim",
+        "The walk-slow step a cast takes back from the nearest enemy is the "
+        "engine's and not the player's, so it never takes a caster into the "
+        "hex their spell is aimed at. They step to another hex farther from "
+        "that enemy, or with no other they stand.",
+        "steps elsewhere or stands",
+        "tarmar_engine/engine.py _hexes_aimed_at (kite_step)",
+        RULING,
+        "#365",
+    ),
+    HouseRuling(
+        "felled_by_their_own_spell",
+        "A caster their own spell knocks out, aimed at the hex they stand "
+        "in, makes no debt roll for what it borrowed, as a felled caster's "
+        "lost craft makes none. The debt stands, and a True cast's drain is "
+        "still taken.",
+        {"debt_roll": False, "drain": True},
+        "tarmar_engine/engine.py _roll_and_resolve (cast_spell, _complete_working)",
         RULING,
         "#365",
     ),
@@ -803,9 +826,11 @@ HOUSE_RULINGS += (
         "is paid for before the caster learns the cost, and it is made on "
         "every cast that borrowed, whatever became of the spell: a failed "
         "casting roll that paid, a Control Roll that stopped the spell and "
-        "an aim that missed all still owe. A failure cannot take the spell "
-        "back; it lands in an injected band, which is narrated, takes its "
-        "cost and starts a Runaway when it is one (debt_roll_graded_bands). "
+        "an aim that missed all still owe. Only a caster the spell itself "
+        "felled makes none (felled_by_their_own_spell). A failure cannot "
+        "take the spell back; it lands in an injected band, which is "
+        "narrated, takes its cost and starts a Runaway when it is one "
+        "(debt_roll_graded_bands). "
         "It is made even when a tier's refund has paid the "
         "whole debt back, since the caster borrowed on this cast. The target "
         "is the injected attributes summed less the injected penalty per "

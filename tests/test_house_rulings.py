@@ -92,6 +92,16 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(ruling("workings_are_aimed_at_figures").value, "figures only")
         working = WORKING_KEY_SEPARATOR.join((WORKING_KEY_PREFIX, "any", "1"))
         self.assertIsNotNone(policy.aim_refusal(state, caster, working, (1, 0)))
+        # The step back and the debt roll after a self-inflicted knockout.
+        self.assertEqual(
+            ruling("step_back_shuns_the_aim").value, "steps elsewhere or stands"
+        )
+        caster.chosen_target_hex = (-3, 0)
+        self.assertIn((-3, 0), runner._hexes_aimed_at(caster))
+        self.assertEqual(
+            ruling("felled_by_their_own_spell").value,
+            {"debt_roll": False, "drain": True},
+        )
 
     def test_geometry_and_tactics(self):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)

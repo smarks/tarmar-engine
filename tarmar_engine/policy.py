@@ -52,8 +52,8 @@ the step it expects. A player may give any option
 **A cast may be aimed at a hex** (``Candidate.target_hex``, tarmar-studio
 #365). The menu lists a damaging cast at figures and the AI aims at enemies; a
 player may aim any such cast, its pushed, borrowing and True variants
-included, at any hex :func:`legal_aim_hexes` lists, and the engine refuses
-any other.
+included, at any hex :func:`legal_aim_hexes` lists, through
+:func:`aimed_at_hex`, and the engine refuses any other.
 
 **True Magic** (tarmar-engine #77). With True Magic rules among the injected
 magic rules, a figure with a level in the True skill is offered, wherever a
@@ -101,7 +101,13 @@ from .magic import (
 )
 from .reactions import TarmarReactions
 from .spells import DODGE_DEX_CHECK_PENALTY, SPELLS, Spell, get_spell
-from .state import BattleState, CombatantState, CraftState, WeaponState
+from .state import (
+    BattleState,
+    CombatantState,
+    ContestState,
+    CraftState,
+    WeaponState,
+)
 
 #: Whatever an option is aimed with (tarmar-engine #21): its targets, or its
 #: candidates at them.
@@ -193,6 +199,11 @@ GRAPPLE_CAST_MASTERY = 3
 # Fatigue a turn (movement.SPRINT_FATIGUE_COST), going prone, drawing a
 # dagger mid-hold.
 PLAYER_ONLY_SCORE = 0.0
+#: The options that are aimed, which alone may name a hex: a cast, and a craft
+#: so that its own refusal can say a working takes none (tarmar-studio #365).
+AIMING_OPTIONS: frozenset[str] = actions.CAST_OPTIONS | {actions.CRAFT_OPTION}
+#: Why any other option may not, in the words :func:`aim_refusal` would use.
+ONLY_SPELLS_AIM = "only a spell is aimed at a hex"
 # Anchoring one's own Runaway is the only way to stop it feeding (tarmar-
 # engine #30): flat, above every flat score here, and the AI's choice
 # whatever else scores (house reading ``ai_anchors_only_itself``).
@@ -531,17 +542,28 @@ class Candidate:
     #: The hex an aimed cast names in place of a figure, axial ``(q, r)``, or
     #: ``None`` (tarmar-studio #365). The menu and the AI name none; a player
     #: may aim any cast of a damaging, targeted spell at one of
-    #: :func:`legal_aim_hexes`, with ``target_id`` left ``None``, and the
-    #: engine refuses any other hex in its log.
+    #: :func:`legal_aim_hexes` (:func:`aimed_at_hex`), with ``target_id``
+    #: left ``None``, and the engine refuses any other hex in its log. A pair
+    #: given as a list is made a tuple.
     target_hex: hexes.Hex | None = None
 
     def __post_init__(self) -> None:
-        """Refuse an option aimed at a figure and at a hex both.
+        """Take the hex as a tuple (:func:`.hexes.as_hex`), and refuse an
+        option aimed at a figure and at a hex both.
 
         Raises:
-            ValueError: ``target_id`` and ``target_hex`` are both set.
+            ValueError: ``target_hex`` is not a pair of whole numbers, or
+                ``target_id`` and ``target_hex`` are both set.
         """
-        if self.target_id is not None and self.target_hex is not None:
+        if self.target_hex is None:
+            return
+        try:
+            self.target_hex = hexes.as_hex(self.target_hex)
+        except ValueError as error:
+            raise ValueError(
+                f"{self.name} cannot aim at {self.target_hex!r}: {error}"
+            ) from error
+        if self.target_id is not None:
             raise ValueError(
                 f"{self.name} is aimed at figure {self.target_id} and at hex "
                 f"{self.target_hex}; an aimed cast names one or the other"
@@ -1410,7 +1432,7 @@ def _casting_roll(
 
 
 def aim_refusal(
-    state: BattleState, actor: CombatantState, spell_key: str, target_hex: hexes.Hex
+    state: BattleState, actor: CombatantState, spell_key: str, target_hex: object
 ) -> str | None:
     """Why a cast of this spell may not be aimed at ``target_hex``, in words
     a player can read, or ``None`` for a hex it may name.
@@ -1419,7 +1441,8 @@ def aim_refusal(
     range (:func:`_cast_candidates`), so any hex on the board will do, the
     caster's own and an empty one included. Only a damaging spell that makes
     an aim roll takes one. A working of True Magic does not: it is aimed at
-    a figure (house reading ``spell_aimed_at_a_hex``).
+    a figure (house reading ``workings_are_aimed_at_figures``). Anything but
+    a pair of whole numbers is no hex (:func:`.hexes.as_hex`).
 
     The words follow "cannot aim at [the hex]: ", so they say "it" for the
     hex. ``actor`` is taken for the limits a range would set; none does.
@@ -1429,7 +1452,11 @@ def aim_refusal(
     spell = get_spell(spell_key)
     if not spell.targeted or spell.damage is None:
         return f"{spell.name} is not a spell that is aimed at a hex"
-    if not hexes.in_arena(target_hex, state.arena_radius):
+    try:
+        cell = hexes.as_hex(target_hex)
+    except ValueError as error:
+        return str(error)
+    if not hexes.in_arena(cell, state.arena_radius):
         return "it is off the board"
     return None
 
@@ -1449,6 +1476,63 @@ def legal_aim_hexes(
         cell
         for cell in hexes.arena_hexes(state.arena_radius)
         if aim_refusal(state, actor, spell_key, cell) is None
+    )
+
+
+def aimed_at_hex(
+    state: BattleState, actor: CombatantState, candidate: Candidate, target_hex: object
+) -> Candidate:
+    """A cast off the menu, aimed at a hex in place of the figure it names:
+    the one way to make one (tarmar-studio #365).
+
+    It stays the cast it was, pushed, borrowing or True, with the bounds it
+    goes past. What the menu worked out for the figure goes: the target, the
+    forecast, the score (:data:`PLAYER_ONLY_SCORE`) and the rationale, which
+    names the hex as the log will. It is marked ``escalate`` when the actor's
+    contest is over this spell at this hex, whatever the cast it was made
+    from pressed.
+
+    Args:
+        state: The battle.
+        actor: Who casts.
+        candidate: The cast, as the menu offers it.
+        target_hex: The hex, a pair of whole numbers.
+
+    Returns:
+        The new candidate; ``candidate`` is left as it was.
+
+    Raises:
+        ValueError: ``candidate`` is not a cast, or may not be aimed at that
+            hex (:func:`aim_refusal`, whose words it gives).
+        KeyError: its spell is neither a working nor in the catalog.
+    """
+    if actions.base_option(candidate.letter) not in AIMING_OPTIONS:
+        raise ValueError(f"{candidate.name} cannot aim at a hex: {ONLY_SPELLS_AIM}")
+    refusal = aim_refusal(state, actor, candidate.spell_key, target_hex)
+    if refusal is not None:
+        raise ValueError(f"{candidate.name} cannot aim at {target_hex!r}: {refusal}")
+    cell = hexes.as_hex(target_hex)
+    contest = actor.contest
+    escalate = (
+        contest is not None
+        and contest.spell_key == candidate.spell_key
+        and contest.target_hex == cell
+    )
+    pressing = ""
+    if contest is not None and escalate:
+        pressing = f"{_press_note(contest, get_spell(contest.spell_key))}; "
+    return replace(
+        candidate,
+        target_id=None,
+        target_hex=cell,
+        forecast=None,
+        score=PLAYER_ONLY_SCORE,
+        rationale=(
+            f"{pressing}Aimed at {hexes.aimed_hex_text(actor.position, cell)} and "
+            "at no figure, so no damage is forecast; the AI aims at no hex = "
+            f"{score_text(PLAYER_ONLY_SCORE)}"
+        ),
+        escalate=escalate,
     )
 
 
@@ -4850,6 +4934,14 @@ def _continues_craft(actor: CombatantState, candidate: Candidate) -> bool:
     return candidate.letter == actions.CRAFT_OPTION and actor.crafting is not None
 
 
+def _press_note(contest: ContestState, spell: Spell) -> str:
+    """What casting a countered spell again is, as a rationale opens."""
+    return (
+        f"Press the countered {spell.name} again (countered {contest.turns} "
+        "time(s)), paying again for another opposed roll"
+    )
+
+
 def _mark_escalations(
     actor: CombatantState, decision: Decision, magic: MagicRules
 ) -> None:
@@ -4864,7 +4956,7 @@ def _mark_escalations(
     chose with (:func:`_first_of_the_best`). Any other choice ends the contest
     when the engine records it. A contest over a cast aimed at a hex marks
     nothing, since the menu aims no cast at a hex; a player presses it by
-    naming the same hex again (``ContestState.target_hex``).
+    aiming at the same hex again, which :func:`aimed_at_hex` marks.
     """
     contest = actor.contest
     if contest is None:
@@ -4879,10 +4971,8 @@ def _mark_escalations(
         candidate.escalate = True
         candidate.score = PLAYER_ONLY_SCORE
         candidate.rationale = (
-            f"Press the countered {spell.name} again (countered "
-            f"{contest.turns} time(s)), paying again for another opposed roll; "
-            f"{candidate.rationale}; the AI does not escalate = "
-            f"{score_text(PLAYER_ONLY_SCORE)}"
+            f"{_press_note(contest, spell)}; {candidate.rationale}; the AI does "
+            f"not escalate = {score_text(PLAYER_ONLY_SCORE)}"
         )
     if not decision.chosen.escalate:
         return

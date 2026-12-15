@@ -11,6 +11,7 @@ borrowing, a Channel, a True cast and a saved battle all keep the aim.
 
 import json
 from dataclasses import replace
+from itertools import product
 from unittest import TestCase
 
 from tarmar_engine import actions, engine, hexes, policy
@@ -89,6 +90,15 @@ def refusals(events: list[dict]) -> list[dict]:
     ]
 
 
+def fire_missile_offered(state: BattleState) -> Candidate:
+    """The plain Fire Missile on figure 1's menu, aimed at a figure."""
+    return next(
+        candidate
+        for candidate in policy.choose_option(state, state.by_id(1)).candidates
+        if candidate.spell_key == "fire_missile"
+    )
+
+
 def chooser(choices: dict[int, Candidate]):
     """Each figure takes the candidate given for it, or stands and defends."""
 
@@ -146,13 +156,9 @@ class LegalAimHexesTest(TestCase):
 class AimedCandidateTest(TestCase):
     def test_the_payload_names_the_hex_only_when_one_is_named(self):
         state = wizard_state()
-        offered = next(
-            candidate
-            for candidate in policy.choose_option(state, state.by_id(1)).candidates
-            if candidate.spell_key == "fire_missile"
-        )
+        offered = fire_missile_offered(state)
         self.assertNotIn("target_hex", offered.to_payload())
-        aimed = replace(offered, target_id=None, target_hex=(2, -1))
+        aimed = policy.aimed_at_hex(state, state.by_id(1), offered, (2, -1))
         self.assertEqual(aimed.to_payload()["target_hex"], [2, -1])
         self.assertIsNone(aimed.to_payload()["target_id"])
 
@@ -160,10 +166,114 @@ class AimedCandidateTest(TestCase):
         with self.assertRaisesRegex(ValueError, "one or the other"):
             Candidate("h", "CAST", 0.0, "", target_id=0, target_hex=(0, 0))
 
+    def test_a_hex_given_as_a_list_is_taken_as_a_tuple(self):
+        """JSON has no tuples, and a list equals no hex on the board."""
+        named: list = json.loads("[2, -1]")
+        candidate = Candidate("h", "CAST", 0.0, "", target_hex=named)  # type: ignore[arg-type]
+        self.assertEqual(candidate.target_hex, (2, -1))
+        self.assertIsInstance(candidate.target_hex, tuple)
+
+    def test_anything_but_two_whole_numbers_is_refused_in_words(self):
+        state = wizard_state()
+        caster = state.by_id(1)
+        offered = fire_missile_offered(state)
+        for named in (
+            (0.5, 0),
+            (1.0, 0),
+            (1, 2, 3),
+            (1,),
+            (),
+            ("1", 0),
+            "10",
+            (True, 0),
+            (None, 0),
+            {"q": 1, "r": 0},
+            7,
+        ):
+            with self.subTest(named=named):
+                self.assertEqual(
+                    policy.aim_refusal(state, caster, "fire_missile", named),
+                    "a hex is named by two whole numbers",
+                )
+                with self.assertRaisesRegex(ValueError, "two whole numbers"):
+                    Candidate("h", "CAST", 0.0, "", target_hex=named)  # type: ignore[arg-type]
+                with self.assertRaisesRegex(ValueError, "two whole numbers"):
+                    policy.aimed_at_hex(state, caster, offered, named)
+
     def test_the_menu_names_no_hex(self):
         state = wizard_state()
         decision = policy.choose_option(state, state.by_id(1), every_target=True)
         self.assertEqual({c.target_hex for c in decision.candidates}, {None})
+
+
+class AimedAtHexTest(TestCase):
+    """:func:`policy.aimed_at_hex`, the one way to aim a menu's cast."""
+
+    def test_nothing_the_menu_worked_out_for_the_figure_is_left(self):
+        state = wizard_state()
+        offered = fire_missile_offered(state)
+        self.assertIsNotNone(offered.forecast)
+        self.assertGreater(offered.score, 0)
+        before = replace(offered)
+        aimed = policy.aimed_at_hex(state, state.by_id(1), offered, (-3, 2))
+        self.assertIsNone(aimed.target_id)
+        self.assertIsNone(aimed.forecast)
+        self.assertEqual(aimed.score, policy.PLAYER_ONLY_SCORE)
+        self.assertEqual(
+            aimed.rationale,
+            "Aimed at the hex 2 hexes south-east and at no figure, so no damage "
+            "is forecast; the AI aims at no hex = 0.000",
+        )
+        self.assertFalse(aimed.escalate)
+        self.assertEqual(offered, before)
+
+    def test_every_variant_stays_the_cast_it_was(self):
+        state = borrower()
+        menu = policy.choose_option(state, state.by_id(1), borrowing_magic_rules())
+        variants = [c for c in menu.candidates if c.spell_key in AIMED_SPELLS]
+        self.assertTrue(any(c.borrow for c in variants))
+        self.assertTrue(any(c.push_mana for c in variants))
+        for candidate in variants:
+            with self.subTest(candidate=candidate.name):
+                aimed = policy.aimed_at_hex(state, state.by_id(1), candidate, (0, 0))
+                self.assertEqual(aimed.target_hex, (0, 0))
+                self.assertNotIn(state.by_id(2).name, aimed.rationale)
+                self.assertEqual(
+                    replace(
+                        aimed,
+                        target_id=candidate.target_id,
+                        target_hex=None,
+                        score=candidate.score,
+                        rationale=candidate.rationale,
+                        forecast=candidate.forecast,
+                    ),
+                    candidate,
+                )
+
+    def test_a_true_cast_keeps_its_mark_and_the_bounds_it_passes(self):
+        state = wizard_state()
+        offered = replace(
+            fire_missile_offered(state), true_cast=True, lifted_bounds=("channel",)
+        )
+        aimed = policy.aimed_at_hex(state, state.by_id(1), offered, (0, 0))
+        self.assertTrue(aimed.true_cast)
+        self.assertEqual(aimed.lifted_bounds, ("channel",))
+
+    def test_what_may_not_be_aimed_at_the_hex_is_refused_in_words(self):
+        state = wizard_state()
+        offered = fire_missile_offered(state)
+        shield = Candidate("h", "CAST SPELL Shield", 0.0, "", spell_key="shield")
+        strike = Candidate("j", "MELEE ATTACK", 0.0, "", target_id=2)
+        for candidate, cell, words in (
+            (offered, (9, 0), "it is off the board"),
+            (shield, (0, 0), "Shield is not a spell that is aimed at a hex"),
+            (strike, (0, 0), "only a spell is aimed at a hex"),
+        ):
+            with (
+                self.subTest(candidate=candidate.name),
+                self.assertRaisesRegex(ValueError, words),
+            ):
+                policy.aimed_at_hex(state, state.by_id(1), candidate, cell)
 
 
 class CastAtAHexTest(TestCase):
@@ -360,6 +470,219 @@ class RefusedHexTest(TestCase):
         self.assertEqual(standing_craft(state.by_id(1)), before)
         self.assertEqual(state.by_id(1).mana, mana)
 
+    def test_an_option_that_casts_nothing_takes_no_hex(self):
+        """The action is lost: an attack falls back on no nearest enemy."""
+        for letter in ("j", "b", "f", "k", "c", "a", "o", "v", actions.COUNTER_OPTION):
+            with self.subTest(letter=letter):
+                state = wizard_state()
+                state.by_id(2).position = (-2, 0)
+                caster = aim_at(state, (0, 0), spell="")
+                caster.chosen_letter = letter
+                events: list[dict] = []
+                turn_runner = engine.TurnRunner(state, ScriptedRoller(), events.append)
+                turn_runner.execute_action(caster)
+                self.assert_nothing_happened(state, events)
+                self.assertEqual(
+                    events[0]["message"],
+                    "Fighter 1 cannot aim at the hex 3 hexes east: only a spell is "
+                    "aimed at a hex",
+                )
+                self.assertEqual(refusals(events)[0]["target_hex_refused"], [0, 0])
+                self.assertFalse(caster.defending or caster.dodging)
+
+
+class StepBackTest(TestCase):
+    """The engine's own step back before a cast keeps out of the aimed hex
+    (house reading ``step_back_shuns_the_aim``)."""
+
+    def step_back(
+        self,
+        cell: hexes.Hex | None,
+        *,
+        size_hexes: int = 1,
+        facing: int = 0,
+        friends=(),
+    ) -> CombatantState:
+        """A caster at the centre, with an enemy beside it to the east, after
+        its step back from a cast aimed at ``cell``; a friend stands in each
+        of the hexes ``friends``."""
+        state = BattleState(
+            arena_radius=6,
+            combatants=[
+                make_combatant(1, q=0, r=0, size_hexes=size_hexes, facing=facing),
+                make_combatant(2, q=2 if size_hexes > 1 else 1, r=0, facing=3),
+                *(
+                    make_combatant(index, q=q, r=r, team="Fighter 1")
+                    for index, (q, r) in enumerate(friends, start=3)
+                ),
+            ],
+        )
+        caster = aim_at(state, cell)
+        caster.team = "Fighter 1"
+        caster.yielded = True
+        engine.TurnRunner(state, ScriptedRoller(), [].append).phase_final_movement(
+            [caster]
+        )
+        return caster
+
+    def stepped(self, cell: hexes.Hex | None, **placing) -> hexes.Hex:
+        """The hex :meth:`step_back` leaves the caster in."""
+        return self.step_back(cell, **placing).position
+
+    def test_with_nothing_aimed_at_it_steps_straight_back(self):
+        self.assertEqual(self.stepped(None), (-2, 0))
+
+    def test_it_steps_round_the_hex_it_aims_at(self):
+        # Straight back from the east is (-1, 0); the flank comes next.
+        self.assertEqual(self.stepped((-1, 0)), (-2, 1))
+
+    def test_its_second_step_keeps_out_too(self):
+        self.assertEqual(self.stepped((-2, 0)), (-2, 1))
+
+    def test_with_nowhere_else_it_stands(self):
+        self.assertEqual(self.stepped((-1, 0), friends=[(-1, 1), (0, -1)]), (0, 0))
+
+    def test_no_part_of_a_large_body_steps_into_it(self):
+        """Neither as it steps nor once it has turned to the enemy, or not
+        turned where a friend leaves it no room to."""
+        moved = kept_its_facing = 0
+        for size_hexes, facing, cell, friends in product(
+            (3, 7), range(6), hexes.arena_hexes(4), ((), ((-2, 0),), ((-1, -1),))
+        ):
+            body = hexes.footprint((0, 0), facing, size_hexes)
+            if cell in body or not set(friends).isdisjoint(body):
+                continue
+            caster = self.step_back(
+                cell, size_hexes=size_hexes, facing=facing, friends=friends
+            )
+            if caster.position == (0, 0):
+                continue
+            moved += 1
+            kept_its_facing += caster.facing == facing != 0
+            self.assertNotIn(cell, caster.footprint, (size_hexes, facing, friends))
+        self.assertGreater(moved, 100)
+        self.assertGreater(kept_its_facing, 0)
+
+
+class FelledByTheirOwnSpellTest(TestCase):
+    """House reading ``felled_by_their_own_spell``."""
+
+    def test_a_borrowed_bolt_on_their_own_hex_leaves_the_debt_unrolled(self):
+        for fatigue, debt_rolls in ((10, 0), (40, 1)):
+            with self.subTest(fatigue=fatigue):
+                state = borrower()
+                caster = aim_at(state, state.by_id(1).position, "lightning_bolt")
+                caster.fatigue = fatigue
+                caster.chosen_borrow = True
+                turn_runner, events = runner(
+                    state, [CAST, [2, 2, 2], [6, 6, 6], [1, 1]], BORROWING_PROFILE
+                )
+                turn_runner.cast_spell(caster)
+                self.assertIs(caster.conscious, bool(debt_rolls))
+                self.assertEqual(len(rolls_of(events, "debt")), debt_rolls)
+                self.assertEqual(caster.debt, 1)
+
+    def test_a_true_casts_drain_is_still_taken(self):
+        state = true_mage()
+        caster = aim_at(state, state.by_id(1).position)
+        caster.chosen_true_cast = True
+        caster.chosen_push_mana = 1
+        caster.fatigue = 5
+        turn_runner, events = runner(
+            state, [CAST, [3, 3], [2, 2, 2], [6]], TRUE_CAST_PROFILE
+        )
+        turn_runner.cast_spell(caster)
+        self.assertFalse(caster.conscious)
+        drained = [
+            event["payload"]
+            for event in events_of_type(events, "status")
+            if event["payload"].get("reason") == engine.DRAIN_REASON
+        ]
+        self.assertEqual(len(drained), 1)
+        self.assertGreater(drained[0]["cost"], 0)
+
+
+class CastFromATightSpotTest(TestCase):
+    """A caster held, in hand-to-hand or prone aims at a hex as it casts at a
+    figure: what its place forbids or costs is the same."""
+
+    def beside_an_enemy(self, **caster_fields) -> BattleState:
+        state = wizard_state(**caster_fields)
+        state.by_id(2).position = (-2, 0)
+        return state
+
+    def cast_off_the_menu(self, state: BattleState, cell: hexes.Hex) -> list[dict]:
+        """Take the Fire Missile the menu offers, aim it at ``cell`` and act."""
+        caster = state.by_id(1)
+        aimed = policy.aimed_at_hex(state, caster, fire_missile_offered(state), cell)
+        aim_at(state, aimed.target_hex).chosen_letter = aimed.letter
+        turn_runner, events = runner(state, [CAST, ON_TARGET, DAMAGE], TARMAR)
+        turn_runner.execute_action(caster)
+        return events
+
+    def test_held_or_holding_a_mage_of_the_spell_may_aim_at_a_hex(self):
+        for held in (True, False):
+            for cell, struck in (((-2, 0), 2), ((-3, 0), 1), ((0, 0), None)):
+                with self.subTest(held=held, aimed_at=cell):
+                    state = self.beside_an_enemy(spell_mastery={"fire_missile": 3})
+                    captor, captive = (2, 1) if held else (1, 2)
+                    state.by_id(captor).grappling = captive
+                    state.by_id(captive).grappled_by = captor
+                    events = self.cast_off_the_menu(state, cell)
+                    damage = events_of_type(events, "damage")
+                    self.assertEqual(
+                        [event["payload"]["target"] for event in damage],
+                        [] if struck is None else [struck],
+                    )
+                    self.assertEqual(state.by_id(1).mana, 9)
+
+    def test_held_without_the_mastery_the_hex_changes_nothing(self):
+        state = self.beside_an_enemy()
+        state.by_id(1).grappled_by = 2
+        state.by_id(2).grappling = 1
+        caster = aim_at(state, (0, 0))
+        turn_runner, events = runner(state, [], TARMAR)
+        turn_runner.execute_action(caster)
+        self.assertEqual(len(events), 1)
+        self.assertIn("locked in a grapple", events[0]["message"])
+        self.assertEqual(caster.mana, 10)
+
+    def test_in_hand_to_hand_the_weapon_drops_for_the_cast_alone(self):
+        for cell, casts in (((-2, 0), True), ((9, 0), False)):
+            with self.subTest(aimed_at=cell):
+                state = self.beside_an_enemy()
+                caster = state.by_id(1)
+                caster.hth_with, state.by_id(2).hth_with = [2], [1]
+                armed = caster.weapon.item_id
+                self.assertTrue(armed)
+                if casts:
+                    events = self.cast_off_the_menu(state, cell)
+                    self.assertTrue(events[0]["payload"][engine.DROPPED_TO_CAST])
+                    self.assertEqual(state.by_id(2).fatigue, 35)
+                else:
+                    events = cast_at(state, cell)
+                    self.assertEqual(len(refusals(events)), 1)
+                self.assertEqual(caster.weapon.item_id, "" if casts else armed)
+
+    def test_a_caster_knocked_down_since_it_chose_still_casts_at_the_hex(self):
+        state = wizard_state(prone=True)
+        # Down, its menu is to stand; only a cast already chosen comes here.
+        menu = policy.choose_option(state, state.by_id(1)).candidates
+        self.assertEqual([c.spell_key for c in menu], [""])
+        events = cast_at(state, (3, 0))
+        (aim,) = rolls_of(events, "spell aim")
+        self.assertEqual(aim["payload"]["target_number"], 12)
+        self.assertEqual(state.by_id(2).fatigue, 35)
+        self.assertTrue(state.by_id(1).prone)
+
+    def test_down_in_hand_to_hand_the_menus_cast_takes_a_hex(self):
+        state = self.beside_an_enemy(prone=True)
+        state.by_id(1).hth_with, state.by_id(2).hth_with = [2], [1]
+        events = self.cast_off_the_menu(state, (-2, 0))
+        self.assertTrue(events[0]["payload"][engine.DROPPED_TO_CAST])
+        self.assertEqual(state.by_id(2).fatigue, 35)
+        self.assertTrue(state.by_id(1).prone)
+
 
 class EveryKindOfCastKeepsTheAimTest(TestCase):
     def test_a_pushed_cast(self):
@@ -405,12 +728,9 @@ class EveryKindOfCastKeepsTheAimTest(TestCase):
 
     def test_the_players_aimed_choice_runs_through_a_whole_turn(self):
         state = wizard_state()
-        offered = next(
-            candidate
-            for candidate in policy.choose_option(state, state.by_id(1)).candidates
-            if candidate.spell_key == "fire_missile"
-        )
-        aimed = replace(offered, target_id=None, target_hex=(3, 0))
+        offered = fire_missile_offered(state)
+        # As JSON brings it, a list.
+        aimed = policy.aimed_at_hex(state, state.by_id(1), offered, [3, 0])
         events: list[dict] = []
         roller = PurposeRoller(
             {"casting": [CAST], "spell aim": [ON_TARGET], "spell damage": [DAMAGE]}
@@ -500,6 +820,46 @@ class ContestedAimTest(TestCase):
         assert contest is not None
         self.assertEqual((contest.turns, contest.target_hex), (2, (3, 0)))
 
+    def test_a_cast_aimed_at_a_hex_presses_only_that_hexes_contest(self):
+        """``escalate`` follows the contest's own hex, never the mark the cast
+        carried off the menu for a figure."""
+        at_the_hex = self.countered_at((3, 0))
+        at_the_figure = counter_state()
+        aim_at(at_the_figure, None).chosen_target = 2
+        countered_cast(at_the_figure, [CASTER_LOW, DEFENDER_HIGH])
+        for name, state, cell, presses in (
+            ("the contest's hex", at_the_hex, (3, 0), True),
+            ("another hex", at_the_hex, (2, 0), False),
+            ("the hex of a contest's figure", at_the_figure, (3, 0), False),
+        ):
+            with self.subTest(aimed_at=name):
+                caster = state.by_id(1)
+                menu = policy.choose_option(
+                    state, caster, counterspell_magic_rules(), every_target=True
+                )
+                offered = next(
+                    c for c in menu.candidates if c.spell_key == "fire_missile"
+                )
+                self.assertIs(offered.escalate, state is at_the_figure)
+                aimed = policy.aimed_at_hex(state, caster, offered, cell)
+                self.assertIs(aimed.escalate, presses)
+                self.assertIs(
+                    aimed.rationale.startswith(
+                        "Press the countered Fire Missile again (countered 1 time(s))"
+                    ),
+                    presses,
+                )
+                caster.chosen_letter = aimed.letter
+                caster.chosen_target = aimed.target_id
+                caster.chosen_target_hex = aimed.target_hex
+                self.assertIs(engine.TurnRunner._escalates(caster), presses)
+
+    def test_a_contest_over_another_spell_is_not_pressed_at_its_hex(self):
+        state = self.countered_at((3, 0))
+        ball = Candidate("h", "CAST", 0.0, "", target_id=2, spell_key="fire_ball")
+        aimed = policy.aimed_at_hex(state, state.by_id(1), ball, (3, 0))
+        self.assertFalse(aimed.escalate)
+
     def test_the_menu_flags_no_cast_at_a_figure_as_pressing_one_at_a_hex(self):
         state = self.countered_at((3, 0))
         menu = policy.choose_option(
@@ -552,20 +912,3 @@ class SavedAimTest(TestCase):
         assert caster.contest is not None
         self.assertIsNone(caster.chosen_target_hex)
         self.assertIsNone(caster.contest.target_hex)
-
-
-class BorrowingMenuTest(TestCase):
-    def test_every_variant_of_a_cast_can_be_aimed_at_a_hex(self):
-        """A caller aims any cast on the menu by naming the hex in place of
-        the figure; nothing else about the variant changes."""
-        state = borrower()
-        menu = policy.choose_option(state, state.by_id(1), borrowing_magic_rules())
-        variants = [c for c in menu.candidates if c.spell_key in AIMED_SPELLS]
-        self.assertTrue(any(c.borrow for c in variants))
-        self.assertTrue(any(c.push_mana for c in variants))
-        for candidate in variants:
-            with self.subTest(candidate=candidate.name):
-                aimed = replace(candidate, target_id=None, target_hex=(0, 0))
-                self.assertEqual(
-                    replace(aimed, target_id=2, target_hex=None), candidate
-                )

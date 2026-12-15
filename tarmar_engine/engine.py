@@ -247,15 +247,6 @@ def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
     return f", ending {ended.text} of its start"
 
 
-def _hex_text(figure: CombatantState, cell: hexes.Hex) -> str:
-    """A hex as the log names it from where a figure stands: "the hex 3 hexes
-    north-east", or "their own hex" (tarmar-engine #97: by its bearing, never
-    by its coordinates)."""
-    if cell == figure.position:
-        return "their own hex"
-    return f"the hex {hexes.bearing(figure.position, cell).text}"
-
-
 def _movement_payload(
     start: tuple[int, int], end: tuple[int, int], gait: str, steps: int
 ) -> dict[str, object]:
@@ -1238,7 +1229,13 @@ class TurnRunner:
         self._pay_gait_fatigue(combatant, gait)
 
     def kite_step(self, combatant: CombatantState) -> None:
-        """Phase-4 walk-slow adjustment: open distance to the nearest enemy."""
+        """Phase-4 walk-slow adjustment: open distance to the nearest enemy.
+
+        The player did not choose this step, so it never takes a caster into
+        the hex their cast is aimed at (house reading
+        ``step_back_shuns_the_aim``): another hex farther from the enemy is
+        taken, or none.
+        """
         enemies = self.state.enemies_of(combatant)
         if not enemies:
             return
@@ -1249,6 +1246,7 @@ class TurnRunner:
                 enemy.combatant_id,
             ),
         )
+        shunned = self._hexes_aimed_at(combatant)
         start = combatant.position
         steps = 0
         for _step in range(WALK_SLOW_MAX):
@@ -1266,6 +1264,15 @@ class TurnRunner:
                     continue
                 if hexes.distance(destination, nearest.position) <= hexes.distance(
                     combatant.position, nearest.position
+                ):
+                    continue
+                # The body as it steps, and as it turns to the enemy after.
+                turned = hexes.direction_towards(destination, nearest.position)
+                if any(
+                    not shunned.isdisjoint(
+                        hexes.footprint(destination, facing, combatant.size_hexes)
+                    )
+                    for facing in (combatant.facing, turned)
                 ):
                     continue
                 combatant.position = destination
@@ -1287,6 +1294,14 @@ class TurnRunner:
                 ),
             )
         self._part_those_left_behind(combatant)
+
+    @staticmethod
+    def _hexes_aimed_at(combatant: CombatantState) -> frozenset[hexes.Hex]:
+        """The hexes the combatant's chosen cast will strike, as far as the
+        choice names them: the one it is aimed at."""
+        if combatant.chosen_target_hex is None:
+            return frozenset()
+        return frozenset({combatant.chosen_target_hex})
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:
         """Charge a turn's movement at ``gait`` its Fatigue, if it costs any
@@ -1470,6 +1485,10 @@ class TurnRunner:
 
     def _execute_option(self, combatant: CombatantState) -> None:
         letter = actions.base_option(combatant.chosen_letter)
+        # A cast and a craft check the hex themselves, after their own
+        # caller's errors; nothing else takes one.
+        if letter not in policy.AIMING_OPTIONS and self._aim_refused(combatant):
+            return
         if letter in ("a", "sprint"):
             # Movement only, and the movement is made in phase 3 or 4, before
             # any grapple of this turn takes hold: there is no action left to
@@ -3070,20 +3089,27 @@ class TurnRunner:
         )
 
     def _aim_refused(self, caster: CombatantState) -> bool:
-        """Is the chosen cast or craft aimed at a hex it may not name
-        (:func:`.policy.aim_refusal`)? The refusal is logged here, and the
-        caller makes no cast and takes no craft turn. A cast the log refused
-        falls back on no other target: the player named this hex and no
+        """Is the chosen option aimed at a hex it may not name: a cast or a
+        craft at one :func:`.policy.aim_refusal` refuses, or any other option
+        at any hex? The refusal is logged here, and the caller takes no
+        action. A cast the log refused falls back on no other target, nor an
+        attack on the nearest enemy: the player named this hex and no
         figure."""
         target_hex = caster.chosen_target_hex
         if target_hex is None:
             return False
-        reason = policy.aim_refusal(self.state, caster, caster.chosen_spell, target_hex)
+        if actions.base_option(caster.chosen_letter) in policy.AIMING_OPTIONS:
+            reason = policy.aim_refusal(
+                self.state, caster, caster.chosen_spell, target_hex
+            )
+        else:
+            reason = policy.ONLY_SPELLS_AIM
         if reason is None:
             return False
         self.emit(
             "info",
-            f"{caster.name} cannot aim at {_hex_text(caster, target_hex)}: {reason}",
+            f"{caster.name} cannot aim at "
+            f"{hexes.aimed_hex_text(caster.position, target_hex)}: {reason}",
             actor=caster.name,
             payload={
                 "spell": caster.chosen_spell,
@@ -3393,7 +3419,9 @@ class TurnRunner:
         (:meth:`_oppose_cast`); the casting roll; the payment, on a success
         or on a failing total that loses the mana; the ``action`` event; the
         effect of a success (:meth:`_resolve_cast`) or the Runaway a failing
-        total starts; the debt roll of a casting that paid and borrowed; and
+        total starts; the debt roll of a casting that paid and borrowed,
+        unless its own effect felled its caster (house reading
+        ``felled_by_their_own_spell``); and
         the drain of a True cast that paid (:meth:`_take_drain`): for a
         casting that went off, for one whose roll failed
         (:attr:`~.magic.CastingEnding.FAILED`) or for one a Control band
@@ -3612,7 +3640,8 @@ class TurnRunner:
                 and sum(record.faces) == casting_failure.runaway_total
             ):
                 self._begin_runaway(caster, spell, cost)
-        if borrowed and borrowing is not None:
+        # Only their own spell can have felled the caster since the roll.
+        if borrowed and borrowing is not None and caster.active:
             self._debt_roll(caster, spell, borrowing, cost=cost)
         if true_cast and pays:
             # A working is drained for its whole mana, a catalog spell for
@@ -4458,7 +4487,7 @@ class TurnRunner:
         else:
             # Whoever is there now, which is when it lands, or nobody.
             named = next(iter(self.state.figures_in([target_hex])), None)
-            aimed_at = _hex_text(combatant, target_hex)
+            aimed_at = hexes.aimed_hex_text(combatant.position, target_hex)
         if spell.targeted and self._aim_misses_by(combatant, named, target_hex) > 0:
             self.emit(
                 "info",
@@ -4517,6 +4546,7 @@ class TurnRunner:
                 roll's payload, or ``None``.
         """
         effective_dex = caster.dexterity - self._action_roll_penalty(caster)
+        # A figure the cast names is always active here (_living_target).
         if target is not None and target.active and target.dodging:
             effective_dex -= DODGE_DEX_CHECK_PENALTY
         aim_record, _sequence = self.roll(

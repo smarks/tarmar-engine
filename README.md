@@ -2163,23 +2163,33 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   in `to_payload()` as `"target_hex": [q, r]` only when one is named, so a
   candidate without one logs as before. A candidate aimed at a hex has no
   `target_id`; one with both raises `ValueError`. The menu lists casts at
-  figures, as it did, and the AI names no hex: a caller takes a cast off the
+  figures, as it did, and the AI names no hex. A caller takes a cast off the
   menu, plain, pushed, borrowing or True, and aims it with
-  `replace(candidate, target_id=None, target_hex=cell)`.
+  `policy.aimed_at_hex(state, actor, candidate, target_hex)`, the one way to
+  make such a cast: it clears the figure, its forecast and its score, words
+  the rationale for the hex, sets `escalate` from the contest's own hex, and
+  raises `ValueError` for a hex the cast may not name. A hex is any pair of
+  whole numbers, a list from JSON included, and is made a tuple; a
+  `Candidate` given anything else raises `ValueError`.
 - **Which hexes.** `policy.legal_aim_hexes(state, actor, spell_key)` is every
   hex such a cast may name, and `()` for a spell that takes none.
   `policy.aim_refusal` gives the reason for any other. The engine refuses it
   in an `info` event (`target_hex_refused`, `bearing`, `reason`, `spell`)
-  before anything is rolled or spent, and casts at nobody else instead.
+  before anything is rolled or spent, and casts at nobody else instead. An
+  option that casts nothing and names a hex is refused in the same event, and
+  its action is lost.
+- **The step back.** The engine's own walk-slow step before a cast never
+  takes the caster into the hex they aimed at: they step elsewhere or stand.
 - **Landing.** The aim roll is the same, and its payload gains `target_hex`.
   A dodging figure in the hex takes its dodge off the roll as if it had been
   named, so aiming at the hex never gets round a dodge. A hit strikes the
   living figure in that hex, whoever it is; with nobody there an `info` event
-  says so (`struck: []`).
+  says so (`struck: []`). A caster it knocks out, aiming at their own hex,
+  makes no debt roll; a True cast's drain is still taken.
 - **Contests.** `ContestState.target_hex` keeps the aim of a countered cast.
   Casting the spell at the same hex again presses it; any other choice ends
   the contest. The menu names no hex, so it flags no cast `escalate` for
-  such a contest.
+  such a contest; `aimed_at_hex` does.
 - **True Magic.** A True cast of a catalog spell may be aimed at a hex. A
   working may not: the craft action is refused in the same event, gathers
   nothing, and a craft that stands goes on standing.
@@ -2189,7 +2199,8 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
 
 The readings are in `tarmar_engine.house_rulings`
 (`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,
-`workings_are_aimed_at_figures`).
+`workings_are_aimed_at_figures`, `step_back_shuns_the_aim`,
+`felled_by_their_own_spell`).
 
 ## What it sits on
 
