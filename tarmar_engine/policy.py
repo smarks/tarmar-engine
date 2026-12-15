@@ -49,6 +49,12 @@ the figure acts (straight back, then either flank), the forecast printing
 the step it expects. A player may give any option
 :func:`movement.legal_destinations` allows a hex, and the engine checks it.
 
+**A cast may be aimed at a hex** (``Candidate.target_hex``, tarmar-studio
+#365). The menu lists a damaging cast at figures and the AI aims at enemies; a
+player may aim any such cast, its pushed, borrowing and True variants
+included, at any hex :func:`legal_aim_hexes` lists, and the engine refuses
+any other.
+
 **True Magic** (tarmar-engine #77). With True Magic rules among the injected
 magic rules, a figure with a level in the True skill is offered, wherever a
 cast is, a True cast of each spell it may True cast and each working it may
@@ -522,6 +528,24 @@ class Candidate:
     #: the AI breaks a tie and nothing a menu shows, so it is no part of the
     #: payload.
     yields_ties: bool = False
+    #: The hex an aimed cast names in place of a figure, axial ``(q, r)``, or
+    #: ``None`` (tarmar-studio #365). The menu and the AI name none; a player
+    #: may aim any cast of a damaging, targeted spell at one of
+    #: :func:`legal_aim_hexes`, with ``target_id`` left ``None``, and the
+    #: engine refuses any other hex in its log.
+    target_hex: hexes.Hex | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse an option aimed at a figure and at a hex both.
+
+        Raises:
+            ValueError: ``target_id`` and ``target_hex`` are both set.
+        """
+        if self.target_id is not None and self.target_hex is not None:
+            raise ValueError(
+                f"{self.name} is aimed at figure {self.target_id} and at hex "
+                f"{self.target_hex}; an aimed cast names one or the other"
+            )
 
     def to_payload(self) -> dict:
         payload = {
@@ -546,7 +570,10 @@ class Candidate:
         # And only a True cast its own.
         if self.true_cast:
             payload["true_cast"] = True
-        # The same for a hex: a candidate that names none logs as it did.
+        # The same for a hex, the one aimed at or the one moved to: a
+        # candidate that names none logs as it did.
+        if self.target_hex is not None:
+            payload["target_hex"] = list(self.target_hex)
         if self.destination is not None:
             payload["destination"] = list(self.destination)
         # And for an anchor, only on the anchor option.
@@ -1379,6 +1406,49 @@ def _casting_roll(
     return _CastingRoll(
         probability,
         f"3d6 ≤ {roll.text}{floor_note} — P(cast) {score_text(probability)}",
+    )
+
+
+def aim_refusal(
+    state: BattleState, actor: CombatantState, spell_key: str, target_hex: hexes.Hex
+) -> str | None:
+    """Why a cast of this spell may not be aimed at ``target_hex``, in words
+    a player can read, or ``None`` for a hex it may name.
+
+    A cast aimed at a hex is aimed as one at a figure is, and a spell has no
+    range (:func:`_cast_candidates`), so any hex on the board will do, the
+    caster's own and an empty one included. Only a damaging spell that makes
+    an aim roll takes one. A working of True Magic does not: it is aimed at
+    a figure (house reading ``spell_aimed_at_a_hex``).
+
+    The words follow "cannot aim at [the hex]: ", so they say "it" for the
+    hex. ``actor`` is taken for the limits a range would set; none does.
+    """
+    if is_working_key(spell_key):
+        return "a working is aimed at a figure, never at a hex"
+    spell = get_spell(spell_key)
+    if not spell.targeted or spell.damage is None:
+        return f"{spell.name} is not a spell that is aimed at a hex"
+    if not hexes.in_arena(target_hex, state.arena_radius):
+        return "it is off the board"
+    return None
+
+
+def legal_aim_hexes(
+    state: BattleState, actor: CombatantState, spell_key: str
+) -> tuple[hexes.Hex, ...]:
+    """Every hex a cast of this spell may be aimed at, from the board's
+    centre out: the hexes a player's :attr:`Candidate.target_hex` may name
+    (tarmar-studio #365). The engine refuses any other
+    (:func:`aim_refusal`). None for a spell that takes no hex.
+
+    Raises:
+        KeyError: for a key that is neither a working's nor in the catalog.
+    """
+    return tuple(
+        cell
+        for cell in hexes.arena_hexes(state.arena_radius)
+        if aim_refusal(state, actor, spell_key, cell) is None
     )
 
 
@@ -4792,7 +4862,9 @@ def _mark_escalations(
     does not escalate (house reading ``ai_neither_counters_nor_escalates``),
     so when it had chosen one it takes the best of the rest by the rule it
     chose with (:func:`_first_of_the_best`). Any other choice ends the contest
-    when the engine records it.
+    when the engine records it. A contest over a cast aimed at a hex marks
+    nothing, since the menu aims no cast at a hex; a player presses it by
+    naming the same hex again (``ContestState.target_hex``).
     """
     contest = actor.contest
     if contest is None:

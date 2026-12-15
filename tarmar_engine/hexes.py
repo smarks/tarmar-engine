@@ -444,6 +444,12 @@ def in_arena(position: Hex, radius: int) -> bool:
     return distance((0, 0), position) <= radius
 
 
+def arena_hexes(radius: int) -> tuple[Hex, ...]:
+    """Every hex of the open circular arena of the given radius: the centre,
+    then each :func:`ring` out to the rim."""
+    return tuple(cell for span in range(radius + 1) for cell in ring(span))
+
+
 def step_towards(
     origin: Hex,
     target: Hex,

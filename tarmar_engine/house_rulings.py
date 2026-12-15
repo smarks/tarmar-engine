@@ -79,6 +79,47 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#826",
     ),
     HouseRuling(
+        "spell_aimed_at_any_hex",
+        "A player may aim a damaging spell that makes an aim roll at any hex "
+        "on the board, the caster's own and an empty one included, in place "
+        "of a figure. The cast costs and rolls what it would at a figure, "
+        "and a counterspell keeps the hex: pressing the spell again means "
+        "the same hex.",
+        "any hex on the board",
+        "tarmar_engine/policy.py legal_aim_hexes, aim_refusal; "
+        "tarmar_engine/engine.py _aim_refused (cast_spell)",
+        SPENCER,
+        "#365",
+    ),
+    HouseRuling(
+        "spell_aimed_at_a_hex",
+        "A spell aimed at a hex makes the same aim roll as one aimed at a "
+        "figure, with no dodge to allow for, even when a dodging figure "
+        "stands there. A Missile or Bolt strikes whoever is in that hex when "
+        "it lands, friend, enemy, the caster or a living figure down "
+        "unconscious, or nobody. A hex the cast may not name is refused "
+        "before anything is rolled or spent, and the cast falls back on no "
+        "other target.",
+        {"dodge_penalty": 0, "strikes": "the living figure in the hex"},
+        "tarmar_engine/engine.py _aim_misses_by, _resolve_cast "
+        "(_roll_and_resolve), _aim_refused (cast_spell); "
+        "tarmar_engine/state.py figures_in",
+        RULING,
+        "#365",
+    ),
+    HouseRuling(
+        "workings_are_aimed_at_figures",
+        "A working of True Magic is aimed at a figure, never at a hex: a "
+        "craft action that names a hex is refused, gathers nothing and "
+        "leaves a craft that stands as it was. A True cast of a catalog "
+        "spell is that spell, and may be aimed at a hex as it may.",
+        "figures only",
+        "tarmar_engine/policy.py aim_refusal; tarmar_engine/engine.py "
+        "_aim_refused (craft_working)",
+        RULING,
+        "#365",
+    ),
+    HouseRuling(
         "megahex_step",
         "One megahex of missile range spans 3 hexes centre to centre "
         "(movement.md defines the 7-hex megahex, not the step).",

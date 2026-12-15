@@ -8,7 +8,7 @@ battle lives entirely in these dataclasses, round-tripped through
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import MISSING, asdict, dataclass, field, fields
 
 from tarmar_rules import dex_modifier
@@ -184,12 +184,16 @@ class ContestState:
         target_id: The target it was cast at.
         defender_ids: The combatants whose counter stopped it last.
         turns: How many times it has been countered in this contest.
+        target_hex: The hex it was aimed at, for a cast that named a hex and
+            no figure (tarmar-studio #365), or ``None``. Written to a
+            snapshot only when set.
     """
 
     spell_key: str
     target_id: int | str | None
     defender_ids: list[int]
     turns: int
+    target_hex: tuple[int, int] | None = None
 
 
 @dataclass
@@ -392,6 +396,11 @@ class CombatantState:
     # constrains both the move allowance and the phase-5 action.
     chosen_letter: str = ""
     chosen_target: int | None = None
+    #: The hex the chosen cast is aimed at, axial ``(q, r)``, or ``None`` for
+    #: one aimed at a figure (tarmar-studio #365;
+    #: ``tarmar_engine.policy.legal_aim_hexes``). Written to a snapshot only
+    #: when set.
+    chosen_target_hex: tuple[int, int] | None = None
     chosen_spell: str = ""
     #: Extra mana the chosen cast pushes into its spell (tarmar-engine #27);
     #: 0 is an ordinary cast. Only a profile with injected Push rules acts on
@@ -495,6 +504,7 @@ class CombatantState:
         self.yielded = False
         self.chosen_letter = ""
         self.chosen_target = None
+        self.chosen_target_hex = None
         self.chosen_spell = ""
         self.chosen_push_mana = 0
         self.chosen_borrow = False
@@ -529,6 +539,7 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
     "crafting",
     "granted_workings",
     "chosen_true_cast",
+    "chosen_target_hex",
 )
 
 #: The combatant fields a snapshot holds as a mapping, and the state class
@@ -672,6 +683,19 @@ class BattleState:
             for cell in combatant.footprint
         }
 
+    def figures_in(self, cells: Iterable[tuple[int, int]]) -> list[CombatantState]:
+        """Every living figure, conscious or not, whose body covers any of
+        ``cells``, each listed once: in the order of the first of the cells
+        it covers, then by combatant id."""
+        found: dict[int, CombatantState] = {}
+        for cell in cells:
+            for combatant in sorted(
+                self.combatants, key=lambda figure: figure.combatant_id
+            ):
+                if combatant.alive and cell in combatant.footprint:
+                    found.setdefault(combatant.combatant_id, combatant)
+        return list(found.values())
+
     def by_id(self, combatant_id: int) -> CombatantState:
         for combatant in self.combatants:
             if combatant.combatant_id == combatant_id:
@@ -683,8 +707,9 @@ class BattleState:
         # A Game Master's agreement (tarmar-studio #867) and lifted magic
         # bounds (tarmar-studio #37), Borrowing's debt
         # and choice (tarmar-engine #28), a Runaway and its anchor choice
-        # (#30), a counter, a contest and a counter choice (#31) and a
-        # craft, granted workings and a True cast choice (#77) are
+        # (#30), a counter, a contest and a counter choice (#31), a
+        # craft, granted workings and a True cast choice (#77) and the hex a
+        # cast or a contest is aimed at (tarmar-studio #365) are
         # written only when set, so a battle that uses none of them
         # snapshots as it always has. "Set" is "not the default": a chosen
         # anchor may name combatant 0.
@@ -692,6 +717,9 @@ class BattleState:
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
                 if combatant[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
                     del combatant[name]
+            contest = combatant.get("contest")
+            if contest is not None and contest["target_hex"] is None:
+                del contest["target_hex"]
         return data
 
     @classmethod
@@ -705,9 +733,10 @@ class BattleState:
             if entry.pop("weapon_stressed", False):
                 weapon.stressed = True
             spares = [WeaponState(**spare) for spare in entry.pop("spare_weapons", [])]
-            # JSON has no tuple: a hex (tarmar-engine #20) and a counter
-            # choice (#31) come back as lists, and each is compared as a tuple.
-            for name in ("chosen_destination", "chosen_counter"):
+            # JSON has no tuple: a hex (tarmar-engine #20, tarmar-studio
+            # #365) and a counter choice (#31) come back as lists, and each is
+            # compared as a tuple.
+            for name in ("chosen_destination", "chosen_counter", "chosen_target_hex"):
                 pair = entry.pop(name, None)
                 if pair is not None:
                     entry[name] = tuple(pair)
@@ -715,6 +744,9 @@ class BattleState:
                 held = entry.pop(name, None)
                 if held is not None:
                     entry[name] = state_class(**held)
+            contest = entry.get("contest")
+            if contest is not None and contest.target_hex is not None:
+                contest.target_hex = tuple(contest.target_hex)
             combatants.append(
                 CombatantState(weapon=weapon, spare_weapons=spares, **entry)
             )

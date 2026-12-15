@@ -2153,6 +2153,42 @@ the held figure has against being hit. It is a spec-only release: no code,
 score, die, catalog entry or event changes. Two drift tests and the comments
 that quoted the old wording quote the new.
 
+## Spells aimed at a hex (v0.9.32)
+
+A player may aim a damaging, targeted spell (every element's Missile, Ball
+and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
+2026-12-15, tarmar-studio #365).
+
+- **Choosing.** `Candidate.target_hex` is an axial `(q, r)` or `None`, and is
+  in `to_payload()` as `"target_hex": [q, r]` only when one is named, so a
+  candidate without one logs as before. A candidate aimed at a hex has no
+  `target_id`; one with both raises `ValueError`. The menu lists casts at
+  figures, as it did, and the AI names no hex: a caller takes a cast off the
+  menu, plain, pushed, borrowing or True, and aims it with
+  `replace(candidate, target_id=None, target_hex=cell)`.
+- **Which hexes.** `policy.legal_aim_hexes(state, actor, spell_key)` is every
+  hex such a cast may name, and `()` for a spell that takes none.
+  `policy.aim_refusal` gives the reason for any other. The engine refuses it
+  in an `info` event (`target_hex_refused`, `bearing`, `reason`, `spell`)
+  before anything is rolled or spent, and casts at nobody else instead.
+- **Landing.** The aim roll is the same, with no dodge to allow for, and its
+  payload gains `target_hex`. A hit strikes the living figure in that hex,
+  whoever it is; with nobody there an `info` event says so (`struck: []`).
+- **Contests.** `ContestState.target_hex` keeps the aim of a countered cast.
+  Casting the spell at the same hex again presses it; any other choice ends
+  the contest. The menu names no hex, so it flags no cast `escalate` for
+  such a contest.
+- **True Magic.** A True cast of a catalog spell may be aimed at a hex. A
+  working may not: the craft action is refused in the same event, gathers
+  nothing, and a craft that stands goes on standing.
+- **Snapshot.** `CombatantState.chosen_target_hex` and a contest's
+  `target_hex` are written only when set; a snapshot saved before this loads
+  with `None`.
+
+The readings are in `tarmar_engine.house_rulings`
+(`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,
+`workings_are_aimed_at_figures`).
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

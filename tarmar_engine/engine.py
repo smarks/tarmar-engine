@@ -247,6 +247,15 @@ def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
     return f", ending {ended.text} of its start"
 
 
+def _hex_text(figure: CombatantState, cell: hexes.Hex) -> str:
+    """A hex as the log names it from where a figure stands: "the hex 3 hexes
+    north-east", or "their own hex" (tarmar-engine #97: by its bearing, never
+    by its coordinates)."""
+    if cell == figure.position:
+        return "their own hex"
+    return f"the hex {hexes.bearing(figure.position, cell).text}"
+
+
 def _movement_payload(
     start: tuple[int, int], end: tuple[int, int], gait: str, steps: int
 ) -> dict[str, object]:
@@ -726,6 +735,7 @@ class TurnRunner:
             decision = choose_option(self.state, combatant)
             combatant.chosen_letter = decision.chosen.letter
             combatant.chosen_target = decision.chosen.target_id
+            combatant.chosen_target_hex = decision.chosen.target_hex
             combatant.chosen_spell = decision.chosen.spell_key
             combatant.chosen_push_mana = decision.chosen.push_mana
             combatant.chosen_borrow = decision.chosen.borrow
@@ -1098,8 +1108,12 @@ class TurnRunner:
     def _face_chosen_target(
         self, combatant: CombatantState, *, part: bool = True
     ) -> None:
-        """Face the chosen target, if it is up (:meth:`face_towards`, whose
-        ``part`` this passes on)."""
+        """Face the chosen target, if it is up, or the hex the chosen cast is
+        aimed at, unless the combatant stands in it (:meth:`face_towards`,
+        whose ``part`` this passes on)."""
+        aimed_hex = combatant.chosen_target_hex
+        if aimed_hex is not None and aimed_hex != combatant.position:
+            self.face_towards(combatant, aimed_hex, part=part)
         if combatant.chosen_target is None:
             return
         target = self.state.by_id(combatant.chosen_target)
@@ -2970,6 +2984,11 @@ class TurnRunner:
         push, with Push's Control Roll and bonus, and each point pushed
         drains its caster once the casting is done (:meth:`_take_drain`).
 
+        A player may aim the cast at a hex in place of a figure
+        (``CombatantState.chosen_target_hex``, tarmar-studio #365). One the
+        spell may not name is refused in the log (:meth:`_aim_refused`): no
+        cast is made, and nothing is spent.
+
         The checks are made here. The guard on where a figure may cast
         (:meth:`_cast_blocked`) and the casting itself, from the counter to
         the debt roll (:meth:`_roll_and_resolve`), are the pieces a working
@@ -3024,6 +3043,8 @@ class TurnRunner:
             if magic is None
             else magic.lifted_bounds_passed(combatant, spell, push_mana, kind=kind)
         )
+        if self._aim_refused(combatant):
+            return
         if self._cast_blocked(combatant, spell):
             return
         if combatant.mana < cost and not shortfall:
@@ -3038,6 +3059,7 @@ class TurnRunner:
             spell,
             push_mana=push_mana,
             target_id=combatant.chosen_target,
+            target_hex=combatant.chosen_target_hex,
             true_cast=true_cast,
             roll_target=attribute_score(combatant, spell.attribute),
             versus=spell.attribute,
@@ -3046,6 +3068,31 @@ class TurnRunner:
             channel_used=channel_used,
             lifted_past=lifted_past,
         )
+
+    def _aim_refused(self, caster: CombatantState) -> bool:
+        """Is the chosen cast or craft aimed at a hex it may not name
+        (:func:`.policy.aim_refusal`)? The refusal is logged here, and the
+        caller makes no cast and takes no craft turn. A cast the log refused
+        falls back on no other target: the player named this hex and no
+        figure."""
+        target_hex = caster.chosen_target_hex
+        if target_hex is None:
+            return False
+        reason = policy.aim_refusal(self.state, caster, caster.chosen_spell, target_hex)
+        if reason is None:
+            return False
+        self.emit(
+            "info",
+            f"{caster.name} cannot aim at {_hex_text(caster, target_hex)}: {reason}",
+            actor=caster.name,
+            payload={
+                "spell": caster.chosen_spell,
+                "target_hex_refused": list(target_hex),
+                "bearing": hexes.bearing(caster.position, target_hex).payload(),
+                "reason": reason,
+            },
+        )
+        return True
 
     def _check_true_cast(self, caster: CombatantState, spell: Spell) -> None:
         """Refuse a True cast its caster may not make. The menu offers none
@@ -3337,6 +3384,7 @@ class TurnRunner:
         craft: CraftState | None,
         channel_used: tuple[int, str] | None,
         lifted_past: tuple[str, ...],
+        target_hex: hexes.Hex | None = None,
     ) -> None:
         """A casting from the counter to the drain: the one copy of the
         sequence, for a cast and for a working.
@@ -3378,6 +3426,8 @@ class TurnRunner:
             spell: The spell cast.
             push_mana: The mana pushed past the spell's cost.
             target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
             true_cast: Is this a True cast?
             roll_target: The casting roll's target before the caster's own
                 penalties: the injury band and the off-balance penalty come
@@ -3410,6 +3460,7 @@ class TurnRunner:
             spell,
             cost,
             target_id=target_id,
+            target_hex=target_hex,
             true_cast=true_cast,
             stands=craft is None,
         )
@@ -3550,6 +3601,7 @@ class TurnRunner:
                 refund_cap,
                 push_mana=push_mana,
                 target_id=target_id,
+                target_hex=target_hex,
             )
             if not went_off:
                 ending = CastingEnding.STOPPED
@@ -3670,6 +3722,11 @@ class TurnRunner:
         other choice ends it, abandoned or blocked, as it would any craft
         (:meth:`_settle_craft_choice`).
 
+        A working is aimed at a figure, never at a hex: an action that names
+        a hex is refused in the log (:meth:`_aim_refused`), beginning and
+        gathering nothing, and a craft that stands goes on standing with that
+        turn not counted.
+
         Raises:
             ValueError: with no True Magic rules injected, for a craft the
                 combatant may not begin (:meth:`_begin_craft`), or for a
@@ -3683,6 +3740,8 @@ class TurnRunner:
                 f"{combatant.name} lost their craft this turn, which took their action",
                 actor=combatant.name,
             )
+            return
+        if self._aim_refused(combatant):
             return
         true_magic = self._true_magic_rules(combatant)
         standing = combatant.crafting
@@ -4284,6 +4343,7 @@ class TurnRunner:
         *,
         push_mana: int,
         target_id: int | None,
+        target_hex: hexes.Hex | None = None,
     ) -> bool:
         """A successful cast's tier, Control Roll, aim and effect, in order.
 
@@ -4291,8 +4351,10 @@ class TurnRunner:
         one restores the pool it names to the figure it heals
         (:meth:`_healed_figure`), and a damaging one is aimed, where it is
         targeted, and lands on the figure the casting names
-        (:meth:`_living_target`). A working with a narrated effect applies
-        nothing and reports what it rolled (:meth:`_narrate_working`).
+        (:meth:`_living_target`), or on whoever is in the hex it names
+        (house reading ``spell_aimed_at_a_hex``). A working with a narrated
+        effect applies nothing and reports what it rolled
+        (:meth:`_narrate_working`).
 
         Args:
             combatant: The caster.
@@ -4303,12 +4365,14 @@ class TurnRunner:
             refund_cap: The most a tier's refund may hand back.
             push_mana: The mana pushed past the spell's cost.
             target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
 
         Returns:
             Whether the spell went off. Only a Control band whose spell does
-            not take effect stops it: a missed aim, no living target, damage
-            the armour stops, a narrated effect and a continuing spell all
-            went off.
+            not take effect stops it: a missed aim, no living target, an
+            empty hex, damage the armour stops, a narrated effect and a
+            continuing spell all went off.
         """
         effect_bonus = 0
         bonus_sources: list[str] = []
@@ -4386,43 +4450,41 @@ class TurnRunner:
                 payload=heal_payload,
             )
             return True
-        target = self._living_target(combatant, target_id)
-        if target is None:
-            return True
-        if spell.targeted:
-            # casting-spells.md: magic requiring hitting a target needs an
-            # additional DEX roll — 3d6 ≤ DEX. A dodging target's +4-TN is
-            # re-mapped onto the caster's effective DEX for this check, and
-            # so is the injury-thresholds-death.md -1/-2 band (#296).
-            effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
-            if target.dodging:
-                effective_dex -= DODGE_DEX_CHECK_PENALTY
-            aim_record, _sequence = self.roll(
-                "3d6",
-                purpose="spell aim",
-                actor=combatant.name,
-                target_number=effective_dex,
-                versus="DEX",
-                roll_under=True,
-                judge=lambda aim: (
-                    "misses" if aim.total > effective_dex else "on target"
-                ),
-            )
-            if aim_record.total > effective_dex:
-                self.emit(
-                    "info",
-                    f"{combatant.name}'s {spell.name} misses {target.name}",
-                    actor=combatant.name,
-                )
+        named: CombatantState | None = None
+        if target_hex is None:
+            named = self._living_target(combatant, target_id)
+            if named is None:
                 return True
+            aimed_at = named.name
+        else:
+            aimed_at = _hex_text(combatant, target_hex)
+        if spell.targeted and self._aim_misses_by(combatant, named, target_hex) > 0:
+            self.emit(
+                "info",
+                f"{combatant.name}'s {spell.name} misses {aimed_at}",
+                actor=combatant.name,
+            )
+            return True
+        if target_hex is not None:
+            # Whoever is there as it lands: the cast named nobody.
+            named = next(iter(self.state.figures_in([target_hex])), None)
+        if named is None:
+            self.emit(
+                "info",
+                f"{combatant.name}'s {spell.name} lands in {aimed_at} and "
+                "strikes nobody",
+                actor=combatant.name,
+                payload={"spell": spell.key, "struck": []},
+            )
+            return True
         damage_record, damage_sequence = self.roll(
             spell.damage or "1d6", purpose="spell damage", actor=combatant.name
         )
         raw = max(0, damage_record.total + effect_bonus)
-        net = raw if spell.ignores_armour else max(0, raw - target.stops)
+        net = raw if spell.ignores_armour else max(0, raw - named.stops)
         self.apply_damage(
             combatant,
-            target,
+            named,
             net,
             raw=raw,
             reaches_body=spell.damage_pool == BODY_POOL,
@@ -4430,6 +4492,40 @@ class TurnRunner:
             body_only=spell.damage_pool == BODY_POOL,
         )
         return True
+
+    def _aim_misses_by(
+        self,
+        caster: CombatantState,
+        target: CombatantState | None,
+        target_hex: hexes.Hex | None,
+    ) -> int:
+        """A targeted spell's aim roll, at a figure or at a hex, and how far
+        it missed by: its total less the DEX it was rolled against, 0 or
+        under for a hit.
+
+        casting-spells.md: magic requiring hitting a target needs an
+        additional DEX roll, 3d6 ≤ DEX. A dodging target's +4-TN is
+        re-mapped onto the caster's effective DEX for this check, and so is
+        the injury-thresholds-death.md -1/-2 band (#296). A hex dodges
+        nothing, whoever is in it (house reading ``spell_aimed_at_a_hex``);
+        the roll's payload then names it under ``target_hex``.
+        """
+        effective_dex = caster.dexterity - self._action_roll_penalty(caster)
+        if target is not None and target.dodging:
+            effective_dex -= DODGE_DEX_CHECK_PENALTY
+        aim_record, _sequence = self.roll(
+            "3d6",
+            purpose="spell aim",
+            actor=caster.name,
+            target_number=effective_dex,
+            versus="DEX",
+            roll_under=True,
+            judge=lambda aim: "misses" if aim.total > effective_dex else "on target",
+            extra_payload=(
+                None if target_hex is None else {"target_hex": list(target_hex)}
+            ),
+        )
+        return aim_record.total - effective_dex
 
     def _healed_figure(
         self, caster: CombatantState, spell: Spell, target_id: int | None
@@ -5072,13 +5168,15 @@ class TurnRunner:
     @staticmethod
     def _escalates(caster: CombatantState) -> bool:
         """Does the caster's chosen action press its countered spell again:
-        a cast of the contest's spell at the contest's target?"""
+        a cast of the contest's spell at the contest's target, the same
+        figure or the same hex?"""
         contest = caster.contest
         return (
             contest is not None
             and actions.base_option(caster.chosen_letter) in actions.CAST_OPTIONS
             and caster.chosen_spell == contest.spell_key
             and caster.chosen_target == contest.target_id
+            and caster.chosen_target_hex == contest.target_hex
         )
 
     def _end_contest(self, caster: CombatantState, reason: str) -> None:
@@ -5194,6 +5292,7 @@ class TurnRunner:
         cost: int,
         *,
         target_id: int | None,
+        target_hex: hexes.Hex | None = None,
         true_cast: bool = False,
         stands: bool = True,
     ) -> ContestState | None:
@@ -5228,6 +5327,8 @@ class TurnRunner:
             spell: The spell cast.
             cost: The casting's whole mana, pushed mana included.
             target_id: The figure the casting names, which a contest keeps.
+            target_hex: The hex it is aimed at in place of a figure, which a
+                contest keeps too.
             true_cast: Is this a True cast? The caster's familiarity turns
                 on it (house reading ``true_cast_familiarity``).
             stands: Does a countered casting leave its contest standing on
@@ -5368,6 +5469,7 @@ class TurnRunner:
             target_id=target_id,
             defender_ids=defender_ids,
             turns=turns,
+            target_hex=target_hex,
         )
         if stands:
             caster.contest = contest

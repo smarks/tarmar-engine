@@ -21,9 +21,11 @@ from tarmar_engine.house_rulings import (
     TACTIC,
     ruling,
 )
+from tarmar_engine.magic import WORKING_KEY_PREFIX, WORKING_KEY_SEPARATOR
 from tarmar_engine.state import BattleState
 
-from .test_engine import events_of_type
+from .test_engine import ScriptedRoller, events_of_type
+from .test_state import make_combatant
 
 
 class HouseRulingsRecordTest(TestCase):
@@ -57,6 +59,38 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(
             spells.SPELLS["blur"].attacker_penalty, value["blur_attacker_penalty"]
         )
+
+    def test_spells_aimed_at_a_hex(self):
+        # tarmar-studio #365: which hexes, what the aim allows for and whom
+        # it strikes. test_aimed_spells plays each out.
+        state = BattleState(
+            arena_radius=3,
+            combatants=[
+                make_combatant(1, q=-2, r=0),
+                make_combatant(2, q=1, r=0, dodging=True, conscious=False),
+            ],
+        )
+        caster = state.by_id(1)
+        self.assertEqual(ruling("spell_aimed_at_any_hex").value, "any hex on the board")
+        self.assertEqual(
+            set(policy.legal_aim_hexes(state, caster, "fire_bolt")),
+            set(hexes.arena_hexes(state.arena_radius)),
+        )
+        value = ruling("spell_aimed_at_a_hex").value
+        events: list[dict] = []
+        runner = engine.TurnRunner(state, ScriptedRoller([[2, 2, 2]]), events.append)
+        runner._aim_misses_by(caster, None, (1, 0))
+        self.assertEqual(
+            events[0]["payload"]["target_number"],
+            caster.dexterity - value["dodge_penalty"],
+        )
+        self.assertEqual(value["strikes"], "the living figure in the hex")
+        self.assertEqual(state.figures_in([(1, 0)]), [state.by_id(2)])
+        state.by_id(2).alive = False
+        self.assertEqual(state.figures_in([(1, 0)]), [])
+        self.assertEqual(ruling("workings_are_aimed_at_figures").value, "figures only")
+        working = WORKING_KEY_SEPARATOR.join((WORKING_KEY_PREFIX, "any", "1"))
+        self.assertIsNotNone(policy.aim_refusal(state, caster, working, (1, 0)))
 
     def test_geometry_and_tactics(self):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)
