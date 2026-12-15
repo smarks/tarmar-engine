@@ -477,6 +477,20 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#826",
     ),
     HouseRuling(
+        "held_figure_dodge_and_spells",
+        "A held figure's Dodge counts for nothing against a spell aimed at it, "
+        "as it counts for nothing against a weapon "
+        "(hand-to-hand-and-grappling.md: a held figure cannot 'gain any benefit "
+        "from a shield, or Dodge/Defend'). The caster aims against their full "
+        "DEX, less their own penalties. A figure can dodge and be held in one "
+        "turn: it dodges, and a slower enemy then takes hold of it.",
+        0,
+        "tarmar_engine/combat_math.py dodge_counts (dodge_against_spell); "
+        "engine.py _aim_misses_by; policy.py _aim_roll",
+        SPENCER + " (2026-12-15)",
+        "#127 (tarmar-engine), #372",
+    ),
+    HouseRuling(
         "one_last_shot_per_engagement",
         "ONE LAST SHOT is one shot per engagement: taken, it returns only "
         "after the figure starts a turn disengaged.",

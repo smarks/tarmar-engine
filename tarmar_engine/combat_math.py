@@ -362,6 +362,29 @@ def spell_aim_penalty(target: CombatantState | None) -> int:
     return sum(get_spell(key).aim_penalty for key in spells_on(target))
 
 
+def is_held(figure: CombatantState) -> bool:
+    """Is the figure held in a grapple by someone else?
+
+    hand-to-hand-and-grappling.md, "Being Grappled": among what a held
+    figure cannot do is "gain any benefit from a shield, or Dodge/Defend".
+    That describes the held figure's own state, not who is striking at it,
+    so it binds every attacker and not the captor alone (tarmar-engine #13).
+    The figure doing the holding is not held.
+    """
+    return figure.grappled_by is not None
+
+
+def dodge_counts(figure: CombatantState) -> bool:
+    """Does the figure's DODGE count against what is loosed at it?
+
+    The one reading of it, for a missile or a thrown weapon
+    (:func:`attack_numbers`) and for a spell's aim roll, the engine's and
+    the forecast's: a figure dodging, unless it is held (:func:`is_held`;
+    Spencer's ruling of 2026-12-15, tarmar-engine #127).
+    """
+    return figure.dodging and not is_held(figure)
+
+
 def attack_numbers(
     attacker: CombatantState,
     defender: CombatantState,
@@ -456,21 +479,18 @@ def attack_numbers(
         situational=situational,
     )
 
-    # hand-to-hand-and-grappling.md, "Being Grappled": among what a held
-    # figure cannot do is "gain any benefit from a shield, or Dodge/Defend".
-    # That describes the held figure's own state, not who is swinging at it,
-    # so it binds a third party's blow as much as the captor's Squeeze —
-    # derived here from ``grappled_by`` rather than left to the one call site
-    # that passed ``ignore_defender_bonuses`` (#13). The page takes away the
-    # shield and the two defensive stances and nothing else, so a Shield
-    # spell already up and the defender's DEX dodge modifier both stand.
-    defender_is_held = defender.grappled_by is not None
+    # A held figure loses its shield and its two defensive stances and
+    # nothing else (:func:`is_held`), so a Shield spell already up and the
+    # defender's DEX dodge modifier both stand. Read off the defender rather
+    # than left to the one call site that passed ``ignore_defender_bonuses``
+    # (#13), so a third party's blow finds it as the captor's Squeeze does.
+    defender_is_held = is_held(defender)
 
     defend_dodge = 0
-    if not ignore_defender_bonuses and not defender_is_held:
-        if ranged and defender.dodging:
+    if not ignore_defender_bonuses:
+        if ranged and dodge_counts(defender):
             defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
-        if not ranged and defender.defending:
+        if not ranged and defender.defending and not defender_is_held:
             defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
 
     if ignore_defender_bonuses:
@@ -524,9 +544,10 @@ def stops_against_spell(spell: Spell, target: CombatantState) -> int:
 
 def dodge_against_spell(target: CombatantState | None) -> int:
     """What a spell's target takes off the DEX it is aimed on by dodging: the
-    dodge's re-mapped +4 TN (#56), or nothing for a figure that is not
-    dodging, one that has fallen since it dodged, or an empty hex."""
-    dodges = target is not None and target.active and target.dodging
+    dodge's re-mapped +4 TN (#56), or nothing for a figure whose dodge does
+    not count (:func:`dodge_counts`: it is not dodging, or is held), one that
+    has fallen since it dodged, or an empty hex."""
+    dodges = target is not None and target.active and dodge_counts(target)
     return DODGE_DEX_CHECK_PENALTY if dodges else 0
 
 

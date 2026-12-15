@@ -333,6 +333,19 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(ruling("unconscious_caster_spells_end").authority, RULING)
         self.assertEqual(ruling("dodge_closes_on_missile_threat").authority, TACTIC)
 
+    def test_a_held_figures_dodge_is_worth_nothing_to_a_spell(self):
+        from .test_engine import rolls_of
+        from .test_magic import cast, wizard_state
+
+        entry = ruling("held_figure_dodge_and_spells")
+        self.assertIn(SPENCER, entry.authority)
+        state = wizard_state()
+        held = state.by_id(2)
+        held.dodging, held.grappled_by = True, 99
+        aim = rolls_of(cast(state, [[1, 1, 1], [6, 6, 6]]), "spell aim")[0]
+        taken_off = state.by_id(1).dexterity - aim["payload"]["target_number"]
+        self.assertEqual(taken_off, entry.value)
+
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
 

@@ -2369,6 +2369,18 @@ carries both too, so an app can mark that line with the dice hidden
   `outcome` beside `attack_roll`, and a cast's keeps `success`. None of them
   carries a `purpose`. A failed survival save is told by the `death` event.
 
+## Held figures, the turn a hold ends, and Weapon Parry (v0.9.33)
+
+Spencer's rulings of 2026-12-15 (tarmar-studio #372, tarmar-engine #127).
+The house rulings record has an entry for each.
+
+- **A held figure's Dodge and a spell (#127).** A figure that dodged and was
+  then taken hold of got its -4 on the aim roll of a spell cast at it, where
+  a missile at the same figure already found no Dodge. Now neither does.
+  `combat_math.dodge_counts(figure)` is the one reading of whether a Dodge
+  counts; the d20 attack, the aim roll and the forecasts of both ask it, and
+  `combat_math.is_held(figure)` says whether a figure is held.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
