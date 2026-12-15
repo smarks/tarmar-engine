@@ -184,7 +184,7 @@ def left_behind(
       leaves hand-to-hand with each of them.
 
     The held branch checks neither that the captor is active nor that it is
-    beside the figure: a hold locks both sides to the shared hex, so neither
+    beside the figure: a hold locks both sides in place, so neither
     can move apart, and death or unconsciousness releases it
     (``TurnRunner._release_grapples_involving``), so a live hold's captor is
     always active and beside its captive.

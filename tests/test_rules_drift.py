@@ -365,7 +365,8 @@ class GrappleDriftGuard(TestCase):
 
     def test_movement_lock_matches_the_page(self):
         self.assertIn(
-            "Neither combatant moves — both are locked to the shared hex",
+            "Neither combatant moves — both are locked in place, side by side, "
+            "until the grapple ends.",
             self.markdown,
         )
 

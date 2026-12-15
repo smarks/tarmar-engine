@@ -1010,8 +1010,8 @@ class GrappleTurnChoicesTest(TestCase):
 class GrappleEndsWhenACombatantLeavesTheFightTest(TestCase):
     """A hold ends the moment either side stops fighting (#11).
 
-    hand-to-hand-and-grappling.md locks both combatants "to the shared hex
-    until the grapple ends" and names only Struggle Free and Release as the
+    hand-to-hand-and-grappling.md locks both combatants "in place, side
+    by side, until the grapple ends" and names only Struggle Free and Release as the
     ways out, publishing no case in which a felled figure keeps holding or
     keeps being held. Before this, nothing cleared ``grappling``/
     ``grappled_by`` on death or unconsciousness, so a grappler holding a
@@ -1125,7 +1125,7 @@ class GrappleEndsWhenACombatantLeavesTheFightTest(TestCase):
 
     def test_a_grapple_locked_figure_cannot_plain_disengage_out_of_the_hold(self):
         """Struggle Free is the published way out; a plain Disengage must not
-        walk a held figure out of the shared hex with the hold still on."""
+        walk a held figure out of its place with the hold still on."""
         state, captor, captive = self._held_pair()
         start = captive.position
         events = []
@@ -1402,7 +1402,7 @@ class CastingTest(TestCase):
 
 
 class InjuryRollPenaltyTest(TestCase):
-    """#296: injury-thresholds-death.md's -1/-2 "to all rolls" band, worst
+    """#296: injury-thresholds-death.md's -1/-2 "to your rolls" band, worst
     pool governing, applied as a situational modifier on attack, casting,
     spell-aim, and escape rolls. Survival saves carry their own penalty
     arithmetic (reactions.TarmarReactions.survival_save_penalty) and are

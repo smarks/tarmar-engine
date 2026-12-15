@@ -74,7 +74,7 @@ class TarmarReactionsTest(TestCase):
 
 
 class TarmarReactionsInjuryPenaltyTest(TestCase):
-    """injury-thresholds-death.md's -1/-2 "to all rolls" band (issue #296).
+    """injury-thresholds-death.md's -1/-2 "to your rolls" band (issue #296).
     Down to half (but above 5) costs -1; between 1 and 5 costs -2; worst of
     Fatigue/Body governs. This is distinct from survival_save_penalty, which
     covers the negative-pool save arithmetic further down the same table."""

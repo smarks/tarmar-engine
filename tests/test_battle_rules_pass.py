@@ -768,12 +768,12 @@ class ManaOnFailureTest(TestCase):
 
 
 class InjuryPenaltyEverywhereTest(TestCase):
-    """#817 — injury-thresholds-death.md: "Between 1 and 5 | −2 to all
-    rolls"."""
+    """#817 — injury-thresholds-death.md: "Between 1 and 5 | −2 to
+    your rolls"."""
 
     def test_the_page_says_so(self):
         text = (SPEC / "characters" / "injury-thresholds-death.md").read_text()
-        self.assertIn("| Between 1 and 5              | −2 to all rolls ", text)
+        self.assertIn("| Between 1 and 5              | −2 to your rolls ", text)
 
     def test_initiative_carries_the_band(self):
         state = duel_state()

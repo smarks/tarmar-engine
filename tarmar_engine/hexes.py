@@ -500,7 +500,7 @@ def figure_locked_by_grapple(grappled_by: int | None, grappling: int | None) -> 
     """Is a figure locked in place by a grapple (hand-to-hand-and-grappling.md)?
 
     The turn-sequence table's Phases 3-4 row: "Neither combatant moves —
-    both are locked to the shared hex until the grapple ends." True for
+    both are locked in place, side by side, until the grapple ends." True for
     either side of the hold — the captive (``grappled_by`` set) or the
     captor (``grappling`` set).
     """
