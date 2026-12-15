@@ -594,8 +594,8 @@ class TurnRunner:
         )
         rolls: dict[int, int] = {}
         for combatant in self.state.active_combatants():
-            # injury-thresholds-death.md: "−2 to all rolls" (or −1) — the
-            # initiative roll among them (#817).
+            # injury-thresholds-death.md: "−2 to your rolls" (or −1), the
+            # initiative roll among those it lists (#817).
             record, _sequence = self.roll(
                 "1d6",
                 purpose="initiative",
@@ -760,8 +760,8 @@ class TurnRunner:
                 combatant.grappled_by, combatant.grappling
             ):
                 # turn-sequence table: "Neither combatant moves — both are
-                # locked to the shared hex until the grapple ends." Neither
-                # Initial nor Final Movement applies.
+                # locked in place, side by side, until the grapple ends."
+                # Neither Initial nor Final Movement applies.
                 continue
             option = actions.base_option(decision.chosen.letter)
             placed = combatant.chosen_destination is not None
@@ -925,8 +925,8 @@ class TurnRunner:
         """
         destinations = self.profile.retreat.retreat_hexes(self.state, pusher, victim)
         if not destinations:
-            # injury-thresholds-death.md's "−2 to all rolls" reaches the
-            # save too (#817).
+            # injury-thresholds-death.md's "−2 to your rolls" reaches this
+            # save too: the page lists it (#817).
             save_target = self.profile.retreat.blocked_save_target(
                 victim
             ) - self.profile.reactions.injury_penalty(victim)
@@ -2342,7 +2342,7 @@ class TurnRunner:
         ):
             # "Escaping": Struggle Free (4d6 <= effective DEX) is the way out
             # of a hold. A plain Disengage must not walk a locked figure out
-            # of the shared hex with the hold still standing (#11).
+            # of its place with the hold still standing (#11).
             self.emit(
                 "info",
                 f"{combatant.name} is locked in a grapple and must "
@@ -2634,8 +2634,8 @@ class TurnRunner:
     def _release_grapples_involving(self, combatant: CombatantState) -> None:
         """End every hold ``combatant`` is part of, as captor or as captive.
 
-        hand-to-hand-and-grappling.md locks both sides "to the shared hex
-        until the grapple ends" and publishes no case in which a figure that
+        hand-to-hand-and-grappling.md locks both sides "in place, side by
+        side, until the grapple ends" and publishes no case in which a figure that
         has left the fight keeps holding, or keeps being held. Called
         wherever a combatant stops being ``active`` — unconsciousness and
         death — so a hold never outlives one of its two parties (#11).

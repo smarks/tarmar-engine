@@ -55,7 +55,7 @@ class InjuryReactions:
         raise NotImplementedError
 
     def injury_penalty(self, combatant: CombatantState) -> int:
-        """This turn's -1/-2 "to all rolls" band penalty (a positive
+        """This turn's -1/-2 "to your rolls" band penalty (a positive
         magnitude — callers subtract it), for the attack/casting/aim/escape
         rolls that carry it. Distinct from ``survival_save_penalty``, which
         covers the deep-negative-pool save arithmetic further down the same

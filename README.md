@@ -2139,6 +2139,20 @@ For a consuming game:
   chains each step. `tests/event_stream_scenarios.py`'s docstring says by
   battle what moved.
 
+## The rules pages with every table (v0.9.32)
+
+Eleven vendored `spec/` pages take the text tarmar-studio publishes with
+its #370 and #372: the tables and numbers this engine rolls against are now
+on pages a Game Master can run a fight from, except Ball, which waits for
+#368, and the magic the Game Master settles, and the pages say what the
+engine does where the two disagreed (Spencer's rulings of 2026-12-15 on
+tarmar-studio #372). Being hurt counts against the rolls the injury page
+lists instead of "all rolls", two figures in hand-to-hand or a grapple stand
+side by side instead of sharing a hex, and a squeeze ignores every defence
+the held figure has against being hit. It is a spec-only release: no code,
+score, die, catalog entry or event changes. Two drift tests and the comments
+that quoted the old wording quote the new.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
