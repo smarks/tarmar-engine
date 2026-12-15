@@ -729,6 +729,61 @@ class ShieldProtectsTest(TestCase):
         self.assertEqual(combat_math.spell_tn_bonus(state.by_id(FRIEND)), 1)
 
 
+class HeldFriendTest(TestCase):
+    """A friend in an enemy's hold: what it loses there (hand-to-hand-and-
+    grappling.md, "Being Grappled"; tarmar-studio #372, D10) is its dodge and
+    the shield it carries, and neither spell is either."""
+
+    def held(self, state: BattleState) -> BattleState:
+        """The caster's friend held by a second enemy beside them both."""
+        captor = make_combatant(5, q=-1, r=1, facing=0, team="blue", grappling=FRIEND)
+        state.combatants.append(captor)
+        state.by_id(FRIEND).grappled_by = 5
+        return state
+
+    def test_both_are_offered_on_it(self):
+        self.assertIn(FRIEND, offered(self.held(party())))
+        self.assertIn(FRIEND, offered(self.held(mages()), "shield"))
+
+    def test_it_is_healed_where_it_is_held(self):
+        state = self.held(party())
+        cast(state, FRIEND, [PLAIN, FOUR])
+        friend = state.by_id(FRIEND)
+        self.assertEqual(friend.fatigue, 24)
+        self.assertEqual((friend.grappled_by, state.by_id(5).grappling), (5, FRIEND))
+
+    def test_a_shield_goes_up_on_it_and_stays(self):
+        state = self.held(mages())
+        cast(state, FRIEND, [PLAIN], spell="shield")
+        self.assertEqual(keepers(state), [CASTER])
+        renew(state)
+        self.assertEqual(keepers(state), [CASTER])
+
+    def test_a_third_partys_blow_and_spell_still_meet_it(self):
+        bare, state = self.held(mages()), self.held(shielded(CASTER))
+        for ranged in (False, True):
+            with self.subTest(ranged=ranged):
+                numbers = [
+                    combat_math.attack_numbers(
+                        board.by_id(ENEMY), board.by_id(FRIEND), ranged=ranged
+                    ).target_number
+                    for board in (bare, state)
+                ]
+                self.assertEqual(numbers[1], numbers[0] + 1)
+        enemy = state.by_id(ENEMY)
+        turn_runner, events = runner_on(state, [[2, 2, 2]])
+        turn_runner._aim_misses_by(enemy, state.by_id(FRIEND), None)
+        self.assertEqual(events[0]["payload"]["target_number"], enemy.dexterity - 1)
+
+    def test_the_squeeze_does_not(self):
+        numbers = []
+        for state in (self.held(mages()), self.held(shielded(CASTER))):
+            turn_runner, events = runner_on(state, [[2]])
+            turn_runner.grapple_squeeze(state.by_id(5))
+            numbers.append(events_of_type(events, "roll")[0]["payload"])
+        self.assertEqual(numbers[0]["target_number"], numbers[1]["target_number"])
+
+
 class ShieldRenewedTest(TestCase):
     """The caster pays, and it ends when they stop or either is lost."""
 

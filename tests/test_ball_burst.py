@@ -278,6 +278,60 @@ class BurstOnTheBoardTest(TestCase):
                 self.assertEqual(burst.center_on(caster, target), first)
 
 
+def held_board(*, held: bool) -> BattleState:
+    """An enemy that dodges with 3 stops, 2 of them its shield's, a friend of
+    the caster in the same kit who holds it when ``held``, and another such
+    friend on its other side."""
+    kit = {"stops": 3, "shield_stops": 2, "dodging": True}
+    state = ball_state(
+        make_combatant(2, q=0, r=0, team="blue", **kit),
+        make_combatant(3, q=1, r=0, team="red", **kit),
+        make_combatant(4, q=-1, r=1, team="red", **kit),
+        team="red",
+    )
+    if held:
+        state.by_id(2).grappled_by = 3
+        state.by_id(3).grappling = 2
+    return state
+
+
+class HeldFigureInABurstTest(TestCase):
+    """tarmar-engine #127 and tarmar-studio #372, D10, where they meet the
+    burst: a held figure keeps neither its dodge nor its shield's stops, and
+    nobody else in the burst loses either."""
+
+    def test_the_held_target_neither_dodges_nor_stops_with_its_shield(self):
+        events = throw(held_board(held=True), [ON_TARGET, NINE], at=2)
+        (aim,) = rolls_of(events, "spell aim")
+        self.assertEqual(aim["payload"]["target_number"], 12)
+        self.assertEqual(the_burst(events)["scattered"], 0)
+        # 9 less its armour's 1; 4 less the 3 of those no one holds.
+        self.assertEqual(taken(events), {2: 8, 3: 1, 4: 1})
+
+    def test_let_go_it_does_both(self):
+        state = held_board(held=False)
+        events = throw(state, [[1, 1, 1], NINE], at=2)
+        (aim,) = rolls_of(events, "spell aim")
+        self.assertEqual(aim["payload"]["target_number"], 12 - DODGE_DEX_CHECK_PENALTY)
+        self.assertEqual(taken(events), {2: 6, 3: 1, 4: 1})
+
+    def test_a_halved_share_meets_the_armour_alone_too(self):
+        for held, hurt in ((True, 3), (False, 1)):
+            with self.subTest(held=held):
+                state = held_board(held=held)
+                events = throw(state, [ON_TARGET, NINE], cell=(0, 1))
+                self.assertEqual(taken(events), {2: hurt, 3: 1, 4: 1})
+
+    def test_the_forecast_reads_what_the_engine_rolls(self):
+        for held, stops, dodge in ((True, 1, False), (False, 3, True)):
+            with self.subTest(held=held):
+                ball = ball_on_the_menu(held_board(held=held))
+                self.assertEqual(ball.target_id, 2)
+                assert ball.forecast is not None
+                self.assertEqual(ball.forecast.armour_stops, stops)
+                self.assertEqual("for the target's dodge" in ball.rationale, dodge)
+
+
 class HitTest(TestCase):
     def test_full_in_the_hex_aimed_at_and_half_around_it(self):
         state = ball_state(
@@ -963,6 +1017,7 @@ class PricedByEveryoneStruckTest(TestCase):
                 make_combatant(4, q=2, r=0, team="red", conscious=False),
                 team="red",
             ),
+            "a held target that dodges, its captor beside it": held_board(held=True),
             "a large target two hexes off, the caster in the way of a miss": ball_state(
                 make_combatant(2, q=-1, r=0, size_hexes=7)
             ),
