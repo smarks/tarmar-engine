@@ -209,20 +209,46 @@ class CastAtAHexTest(TestCase):
         self.assertEqual(state.by_id(2).fatigue, 40)
         self.assertEqual(state.by_id(1).mana, 9)
 
-    def test_a_hex_dodges_nothing_and_a_figure_does(self):
-        state = wizard_state()
-        state.by_id(2).dodging = True
-        events = cast_at(state, (3, 0))
-        (at_the_hex,) = rolls_of(events, "spell aim")
-        self.assertEqual(at_the_hex["payload"]["target_number"], 12)
-        caster = aim_at(state, None)
-        caster.chosen_target = 2
-        turn_runner, events = runner(state, [CAST, ON_TARGET, DAMAGE], TARMAR)
-        turn_runner.cast_spell(caster)
-        (at_the_figure,) = rolls_of(events, "spell aim")
-        self.assertEqual(
-            at_the_figure["payload"]["target_number"], 12 - DODGE_DEX_CHECK_PENALTY
-        )
+    def test_aiming_at_the_hex_never_gets_round_a_dodge(self):
+        """A dodging figure's dodge comes off the aim whether it or its hex
+        is named: 9 hits DEX 12 and misses it less the dodge's 4."""
+        for name, cell, figure in (
+            ("the figure", None, 2),
+            ("its hex", (3, 0), None),
+            ("another hex of a large one", (4, 0), None),
+        ):
+            for dodging, left in ((True, 40), (False, 35)):
+                with self.subTest(named=name, dodging=dodging):
+                    state = wizard_state()
+                    state.by_id(2).size_hexes = 7
+                    state.by_id(2).dodging = dodging
+                    caster = aim_at(state, cell)
+                    caster.chosen_target = figure
+                    turn_runner, events = runner(state, [CAST, [3, 3, 3], DAMAGE])
+                    turn_runner.cast_spell(caster)
+                    (aim,) = rolls_of(events, "spell aim")
+                    self.assertEqual(
+                        aim["payload"]["target_number"],
+                        12 - (DODGE_DEX_CHECK_PENALTY if dodging else 0),
+                    )
+                    self.assertEqual(state.by_id(2).fatigue, left)
+
+    def test_nobody_else_dodges_for_the_hex(self):
+        """A figure that fell after it dodged, a dead one, and one dodging in
+        the next hex take nothing off the aim."""
+        for name, cell, changes in (
+            ("unconscious", (3, 0), {"conscious": False}),
+            ("dead", (3, 0), {"alive": False}),
+            ("next hex", (2, 0), {}),
+        ):
+            with self.subTest(dodger=name):
+                state = wizard_state()
+                dodger = state.by_id(2)
+                dodger.dodging = True
+                for field, value in changes.items():
+                    setattr(dodger, field, value)
+                (aim,) = rolls_of(cast_at(state, cell), "spell aim")
+                self.assertEqual(aim["payload"]["target_number"], 12)
 
     def test_the_casters_own_injury_still_comes_off_the_aim(self):
         state = wizard_state(fatigue=9)

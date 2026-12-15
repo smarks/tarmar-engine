@@ -23,6 +23,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .spells import DODGE_DEX_CHECK_PENALTY
+
 #: Authority for an entry.
 PAGE = "page"
 RULING = "ruling — marked for Spencer"
@@ -94,13 +96,18 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     HouseRuling(
         "spell_aimed_at_a_hex",
         "A spell aimed at a hex makes the same aim roll as one aimed at a "
-        "figure, with no dodge to allow for, even when a dodging figure "
-        "stands there. A Missile or Bolt strikes whoever is in that hex when "
-        "it lands, friend, enemy, the caster or a living figure down "
-        "unconscious, or nobody. A hex the cast may not name is refused "
+        "figure. A figure in that hex that is dodging takes its dodge off "
+        "the roll as it would had it been named, so aiming at the hex never "
+        "gets round a dodge; one that has fallen unconscious dodges nothing. "
+        "A Missile or Bolt strikes whoever is in that hex when it lands, "
+        "friend, enemy, the caster or a living figure down unconscious, or "
+        "nobody. A hex the cast may not name is refused "
         "before anything is rolled or spent, and the cast falls back on no "
         "other target.",
-        {"dodge_penalty": 0, "strikes": "the living figure in the hex"},
+        {
+            "dodge_penalty": DODGE_DEX_CHECK_PENALTY,
+            "strikes": "the living figure in the hex",
+        },
         "tarmar_engine/engine.py _aim_misses_by, _resolve_cast "
         "(_roll_and_resolve), _aim_refused (cast_spell); "
         "tarmar_engine/state.py figures_in",

@@ -67,7 +67,7 @@ class HouseRulingsRecordTest(TestCase):
             arena_radius=3,
             combatants=[
                 make_combatant(1, q=-2, r=0),
-                make_combatant(2, q=1, r=0, dodging=True, conscious=False),
+                make_combatant(2, q=1, r=0, dodging=True),
             ],
         )
         caster = state.by_id(1)
@@ -79,12 +79,13 @@ class HouseRulingsRecordTest(TestCase):
         value = ruling("spell_aimed_at_a_hex").value
         events: list[dict] = []
         runner = engine.TurnRunner(state, ScriptedRoller([[2, 2, 2]]), events.append)
-        runner._aim_misses_by(caster, None, (1, 0))
+        runner._aim_misses_by(caster, state.by_id(2), (1, 0))
         self.assertEqual(
             events[0]["payload"]["target_number"],
             caster.dexterity - value["dodge_penalty"],
         )
         self.assertEqual(value["strikes"], "the living figure in the hex")
+        state.by_id(2).conscious = False
         self.assertEqual(state.figures_in([(1, 0)]), [state.by_id(2)])
         state.by_id(2).alive = False
         self.assertEqual(state.figures_in([(1, 0)]), [])

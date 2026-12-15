@@ -2171,9 +2171,11 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   `policy.aim_refusal` gives the reason for any other. The engine refuses it
   in an `info` event (`target_hex_refused`, `bearing`, `reason`, `spell`)
   before anything is rolled or spent, and casts at nobody else instead.
-- **Landing.** The aim roll is the same, with no dodge to allow for, and its
-  payload gains `target_hex`. A hit strikes the living figure in that hex,
-  whoever it is; with nobody there an `info` event says so (`struck: []`).
+- **Landing.** The aim roll is the same, and its payload gains `target_hex`.
+  A dodging figure in the hex takes its dodge off the roll as if it had been
+  named, so aiming at the hex never gets round a dodge. A hit strikes the
+  living figure in that hex, whoever it is; with nobody there an `info` event
+  says so (`struck: []`).
 - **Contests.** `ContestState.target_hex` keeps the aim of a countered cast.
   Casting the spell at the same hex again presses it; any other choice ends
   the contest. The menu names no hex, so it flags no cast `escalate` for

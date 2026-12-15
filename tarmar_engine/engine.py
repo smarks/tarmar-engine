@@ -4450,13 +4450,14 @@ class TurnRunner:
                 payload=heal_payload,
             )
             return True
-        named: CombatantState | None = None
         if target_hex is None:
             named = self._living_target(combatant, target_id)
             if named is None:
                 return True
             aimed_at = named.name
         else:
+            # Whoever is there now, which is when it lands, or nobody.
+            named = next(iter(self.state.figures_in([target_hex])), None)
             aimed_at = _hex_text(combatant, target_hex)
         if spell.targeted and self._aim_misses_by(combatant, named, target_hex) > 0:
             self.emit(
@@ -4465,9 +4466,6 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return True
-        if target_hex is not None:
-            # Whoever is there as it lands: the cast named nobody.
-            named = next(iter(self.state.figures_in([target_hex])), None)
         if named is None:
             self.emit(
                 "info",
@@ -4506,12 +4504,20 @@ class TurnRunner:
         casting-spells.md: magic requiring hitting a target needs an
         additional DEX roll, 3d6 ≤ DEX. A dodging target's +4-TN is
         re-mapped onto the caster's effective DEX for this check, and so is
-        the injury-thresholds-death.md -1/-2 band (#296). A hex dodges
-        nothing, whoever is in it (house reading ``spell_aimed_at_a_hex``);
-        the roll's payload then names it under ``target_hex``.
+        the injury-thresholds-death.md -1/-2 band (#296).
+
+        Args:
+            caster: The caster.
+            target: The figure the spell would strike: the one named, or the
+                one in the hex named, whose dodge counts the same (house
+                reading ``spell_aimed_at_a_hex``); ``None`` for an empty
+                hex. A figure that has fallen since it dodged dodges
+                nothing.
+            target_hex: The hex the cast named in place of a figure, for the
+                roll's payload, or ``None``.
         """
         effective_dex = caster.dexterity - self._action_roll_penalty(caster)
-        if target is not None and target.dodging:
+        if target is not None and target.active and target.dodging:
             effective_dex -= DODGE_DEX_CHECK_PENALTY
         aim_record, _sequence = self.roll(
             "3d6",
