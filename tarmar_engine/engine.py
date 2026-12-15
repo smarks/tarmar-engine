@@ -1112,15 +1112,56 @@ class TurnRunner:
     ) -> None:
         """Face the chosen target, if it is up, or the hex the chosen cast is
         aimed at, unless the combatant stands in it (:meth:`face_towards`,
-        whose ``part`` this passes on)."""
+        whose ``part`` this passes on). A cast put on the combatant or on a
+        friend beside it turns it nowhere (:meth:`_recipient_named`)."""
         aimed_hex = self._aimed_hex(combatant)
         if aimed_hex is not None and aimed_hex != combatant.position:
             self.face_towards(combatant, aimed_hex, part=part)
-        if combatant.chosen_target is None:
+        if combatant.chosen_target is None or self._recipient_named(combatant):
             return
         target = self.state.by_id(combatant.chosen_target)
         if target.active:
             self.face_towards(combatant, target.position, part=part)
+
+    def _recipient_named(self, combatant: CombatantState) -> CombatantState | None:
+        """The figure the combatant's chosen cast names to have its spell put
+        on, for a catalog spell that may go on the caster or a friend beside
+        them (:attr:`.spells.Spell.friend_beside`); ``None`` for another
+        option or spell, and for a cast that names no one, which is the
+        caster's own."""
+        if (
+            actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS
+            or combatant.chosen_target is None
+        ):
+            return None
+        # A key no spell has is cast_spell's error to raise, not this one's.
+        spell = SPELLS.get(combatant.chosen_spell)
+        if spell is None or not spell.friend_beside:
+            return None
+        return self.state.by_id(combatant.chosen_target)
+
+    def _recipient_refused(self, caster: CombatantState, spell: Spell) -> bool:
+        """Does the chosen cast name a figure its spell may not be put on as
+        the board now stands (:func:`.policy.recipient_refusal`)? The refusal
+        is logged here and the caller makes no cast: the spell falls back on
+        no one else, the caster included."""
+        if not spell.friend_beside or caster.chosen_target is None:
+            return False
+        figure = self.state.by_id(caster.chosen_target)
+        reason = policy.recipient_refusal(self.state, caster, figure)
+        if reason is None:
+            return False
+        self.emit(
+            "info",
+            f"{caster.name} cannot cast {spell.name} on {figure.name}: {reason}",
+            actor=caster.name,
+            payload={
+                "spell": spell.key,
+                "target_refused": figure.combatant_id,
+                "reason": reason,
+            },
+        )
+        return True
 
     @staticmethod
     def _aimed_hex(combatant: CombatantState) -> hexes.Hex | None:
@@ -1263,6 +1304,10 @@ class TurnRunner:
         enemy, made whether or not a step is, swings no part of a large body
         into it either: the caster then keeps its facing. A part that is in
         it already holds no turn back.
+
+        Nor does either take a caster away from a friend beside them whom
+        their cast names (:meth:`_recipient_named`; house reading
+        ``step_back_stays_by_the_friend``).
         """
         enemies = self.state.enemies_of(combatant)
         if not enemies:
@@ -1275,6 +1320,15 @@ class TurnRunner:
             ),
         )
         shunned = self._hexes_aimed_at(combatant)
+        friend = self._recipient_named(combatant)
+        if friend is not None and not combat_math.figures_adjacent(combatant, friend):
+            friend = None
+
+        def leaves_the_friend(body: tuple[hexes.Hex, ...]) -> bool:
+            return friend is not None and not hexes.figures_adjacent(
+                body, friend.footprint
+            )
+
         start = combatant.position
         steps = 0
         for _step in range(WALK_SLOW_MAX):
@@ -1296,11 +1350,13 @@ class TurnRunner:
                     continue
                 # The body as it steps, and as it turns to the enemy after.
                 turned = hexes.direction_towards(destination, nearest.position)
-                if any(
-                    not shunned.isdisjoint(
-                        hexes.footprint(destination, facing, combatant.size_hexes)
-                    )
+                bodies = [
+                    hexes.footprint(destination, facing, combatant.size_hexes)
                     for facing in (combatant.facing, turned)
+                ]
+                if any(
+                    not shunned.isdisjoint(body) or leaves_the_friend(body)
+                    for body in bodies
                 ):
                     continue
                 combatant.position = destination
@@ -1310,10 +1366,9 @@ class TurnRunner:
             if not moved:
                 break
         turned = hexes.direction_towards(combatant.position, nearest.position)
-        swung_into = set(
-            hexes.footprint(combatant.position, turned, combatant.size_hexes)
-        ).difference(combatant.footprint)
-        if shunned.isdisjoint(swung_into):
+        body = hexes.footprint(combatant.position, turned, combatant.size_hexes)
+        swung_into = set(body).difference(combatant.footprint)
+        if shunned.isdisjoint(swung_into) and not leaves_the_friend(body):
             self.face_towards(combatant, nearest.position, part=False)
         if steps:
             combatant.moved_this_turn = True
@@ -3050,7 +3105,8 @@ class TurnRunner:
         A player may aim the cast at a hex in place of a figure
         (``CombatantState.chosen_target_hex``, tarmar-studio #365). One the
         spell may not name is refused in the log (:meth:`_aim_refused`): no
-        cast is made, and nothing is spent.
+        cast is made, and nothing is spent. So is a Heal named for a figure
+        it may not be put on (:meth:`_recipient_refused`).
 
         The checks are made here. The guard on where a figure may cast
         (:meth:`_cast_blocked`) and the casting itself, from the counter to
@@ -3106,7 +3162,7 @@ class TurnRunner:
             if magic is None
             else magic.lifted_bounds_passed(combatant, spell, push_mana, kind=kind)
         )
-        if self._aim_refused(combatant):
+        if self._aim_refused(combatant) or self._recipient_refused(combatant, spell):
             return
         if self._cast_blocked(combatant, spell):
             return
@@ -4449,6 +4505,7 @@ class TurnRunner:
         """
         effect_bonus = 0
         bonus_sources: list[str] = []
+        strong = False
         if magic is not None:
             tier = self._casting_success_tier(
                 combatant, spell, magic, natural_total, refund_cap
@@ -4459,6 +4516,7 @@ class TurnRunner:
                 and tier.effect_bonus
                 and spell_effect_kind(spell) is not None
             ):
+                strong = True
                 effect_bonus += tier.effect_bonus
                 bonus_sources.append(f"{tier.effect_bonus:+d} {tier.label}")
         if push_mana and magic is not None and magic.push is not None:
@@ -4503,14 +4561,20 @@ class TurnRunner:
             )
             figure = self._healed_figure(combatant, spell, target_id)
             pool = spell.damage_pool
-            maximum = getattr(figure, CASTER_POOLS[pool])
-            healed = min(
-                max(0, heal_record.total + effect_bonus),
-                maximum - getattr(figure, pool),
-            )
-            setattr(figure, pool, getattr(figure, pool) + healed)
+            healed = self._restore(figure, pool, heal_record.total + effect_bonus)
             pool_now = getattr(figure, pool)
             heal_payload: dict[str, int] = {"healed": healed, pool: pool_now}
+            body_note = ""
+            body_healed = (
+                self._restore(figure, BODY_POOL, spell.body_when_strong)
+                if strong
+                else 0
+            )
+            if body_healed:
+                heal_payload |= {"body_healed": body_healed, BODY_POOL: figure.body}
+                body_note = (
+                    f" and {body_healed} {BODY_POOL} ({figure.body}/{figure.max_body})"
+                )
             # The caster heals itself unless the event names another figure.
             whom = ""
             if figure is not combatant:
@@ -4518,7 +4582,8 @@ class TurnRunner:
                 whom = f" for {figure.name}"
             self.emit(
                 "status",
-                f"{combatant.name} heals {healed} {pool}{whom} ({pool_now}/{maximum})",
+                f"{combatant.name} heals {healed} {pool}{whom} "
+                f"({pool_now}/{getattr(figure, CASTER_POOLS[pool])}){body_note}",
                 actor=combatant.name,
                 payload=heal_payload,
             )
@@ -4731,26 +4796,41 @@ class TurnRunner:
     def _healed_figure(
         self, caster: CombatantState, spell: Spell, target_id: int | None
     ) -> CombatantState:
-        """The figure a healing spell heals.
+        """The figure a healing spell heals: the one its casting names, when
+        the spell reaches that figure, and the caster otherwise.
 
-        A catalog spell heals its caster. A working heals the figure its
-        casting names when that is one of the caster's living teammates,
-        conscious or not (:meth:`.state.BattleState.teammates_of`), and the
-        caster otherwise: when it names the caster, an enemy, a figure that
-        is dead, or none (house reading ``healing_working_names_its_figure``).
-        It never falls back to the nearest enemy, as an attack's target
-        does.
+        A catalog spell reaches a friend beside the caster
+        (:func:`.policy.spell_recipients`), and a cast of it that named any
+        other figure was refused before its roll (:meth:`_recipient_refused`).
+        A working reaches any of the caster's living teammates, conscious or
+        not and however far away (:meth:`.state.BattleState.teammates_of`),
+        and heals the caster when its craft named an enemy, a figure that is
+        dead, or none (house reading ``healing_working_names_its_figure``).
+        Neither falls back to the nearest enemy, as an attack's target does.
 
         Args:
             caster: The caster.
             spell: The healing spell.
             target_id: The figure the casting names, or ``None``.
         """
-        if is_working_key(spell.key):
-            for teammate in self.state.teammates_of(caster):
-                if teammate.combatant_id == target_id:
-                    return teammate
+        reached = (
+            self.state.teammates_of(caster)
+            if is_working_key(spell.key)
+            else policy.spell_recipients(self.state, caster, spell)
+        )
+        for figure in reached:
+            if figure.combatant_id == target_id:
+                return figure
         return caster
+
+    @staticmethod
+    def _restore(figure: CombatantState, pool: str, amount: int) -> int:
+        """Put up to ``amount`` back in a figure's pool, never past its full
+        value, and return what went back."""
+        current = getattr(figure, pool)
+        restored = max(0, min(amount, getattr(figure, CASTER_POOLS[pool]) - current))
+        setattr(figure, pool, current + restored)
+        return restored
 
     def _narrated_effect(
         self, caster: CombatantState, spell: Spell
@@ -5376,7 +5456,7 @@ class TurnRunner:
             contest is not None
             and actions.base_option(caster.chosen_letter) in actions.CAST_OPTIONS
             and caster.chosen_spell == contest.spell_key
-            and caster.chosen_target == contest.target_id
+            and policy.same_recipient(caster, caster.chosen_target, contest.target_id)
             and TurnRunner._aimed_hex(caster) == contest.target_hex
         )
 

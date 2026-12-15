@@ -758,17 +758,17 @@ class HealingTest(TestCase):
             [event["message"] for event in events],
         )
 
-    def test_a_catalog_healing_spell_heals_its_caster_whoever_it_names(self):
+    def test_a_catalog_healing_spell_reaches_no_teammate_who_is_not_beside(self):
         state = with_teammate(crafter(fatigue=30), fatigue=10)
         caster = state.by_id(1)
         caster.chosen_spell = "heal"
         caster.chosen_target = 3
-        turn_runner, events = runner_on(state, [CAST_SUCCEEDS, [4]], COMPLETION_PROFILE)
+        turn_runner, events = runner_on(state, (), COMPLETION_PROFILE)
         turn_runner.cast_spell(caster)
-        self.assertEqual(
-            status_payloads(events, "healed"), [{"healed": 4, FATIGUE_POOL: 34}]
-        )
-        self.assertEqual((caster.fatigue, state.by_id(3).fatigue), (34, 10))
+        self.assertEqual(status_payloads(events, "healed"), [])
+        (refused,) = events_of_type(events, "info")
+        self.assertEqual(refused["payload"]["target_refused"], 3)
+        self.assertEqual((caster.fatigue, state.by_id(3).fatigue), (30, 10))
 
 
 def omen(target: int | None = 2, tier: int = 1) -> BattleState:

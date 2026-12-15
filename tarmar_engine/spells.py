@@ -66,6 +66,8 @@ _FIELDS_A_GENERIC_COUNTER_LEAVES_UNSET: tuple[str, ...] = (
     "attacker_penalty",
     "element",
     "burst",
+    "friend_beside",
+    "body_when_strong",
 )
 
 # Dodge's +4-to-TN (special-combat-situations.md) is a d20 concept; for a
@@ -166,6 +168,12 @@ class Spell:
     generic_counter: bool = False
     # The area it strikes, or None for a spell that strikes one figure.
     burst: BurstRules | None = None
+    # May it be put on a friend beside the caster as well as on the caster
+    # (:func:`.policy.spell_recipients`)?
+    friend_beside: bool = False
+    # Body a healing spell restores besides its roll, when the casting roll
+    # was strong: its success tier gives an effect bonus.
+    body_when_strong: int = 0
 
     def __post_init__(self) -> None:
         check_caster_pool(f"spell {self.key!r}'s damage_pool", self.damage_pool)
@@ -342,6 +350,8 @@ SPELLS: dict[str, Spell] = {
             targeted=False,
             damage="1d6",
             heals=True,
+            friend_beside=True,
+            body_when_strong=1,
         ),
     )
 }

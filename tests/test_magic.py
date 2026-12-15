@@ -29,7 +29,7 @@ from tarmar_engine.magic import (
     casting_success_ceiling,
 )
 from tarmar_engine.profile import TARMAR, TarmarProfile
-from tarmar_engine.spells import get_spell
+from tarmar_engine.spells import SPELLS, get_spell
 from tarmar_engine.state import BattleState
 
 from .test_engine import PurposeRoller, ScriptedRoller, events_of_type, roll_purposes
@@ -163,11 +163,19 @@ def wizard_state(**caster_overrides) -> BattleState:
     )
 
 
+def target_for(spell: str) -> int | None:
+    """Whom a test's cast of the spell names: figure 2, an enemy, or nobody
+    for a spell that goes on the caster or a friend, so that it is the
+    caster's own."""
+    known = SPELLS.get(spell)
+    return None if known is not None and known.friend_beside else 2
+
+
 def cast(state, faces, *, profile=MAGIC_PROFILE, spell="fire_missile", push=0):
     """Cast the caster's spell at the target with scripted dice; the events."""
     caster = state.by_id(1)
     caster.chosen_spell = spell
-    caster.chosen_target = 2
+    caster.chosen_target = target_for(spell)
     caster.chosen_push_mana = push
     events: list[dict] = []
     runner = engine.TurnRunner(

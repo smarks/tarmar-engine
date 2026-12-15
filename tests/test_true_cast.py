@@ -45,6 +45,7 @@ from .test_magic import (
     example_casting_failure_rules,
     example_push_rules,
     status_payloads,
+    target_for,
     wizard_state,
 )
 from .test_true_magic import (
@@ -117,10 +118,11 @@ def choose(
     true_cast: bool = True,
     borrow: bool = False,
 ) -> CombatantState:
-    """Mark the caster's choice: a cast of the spell at figure 2."""
+    """Mark the caster's choice: a cast of the spell at figure 2, an enemy,
+    or for a spell that goes on the caster or a friend, on the caster."""
     caster = state.by_id(1)
     caster.chosen_spell = spell
-    caster.chosen_target = 2
+    caster.chosen_target = target_for(spell)
     caster.chosen_push_mana = push
     caster.chosen_borrow = borrow
     caster.chosen_true_cast = true_cast

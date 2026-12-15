@@ -105,6 +105,46 @@ class HouseRulingsRecordTest(TestCase):
             {"debt_roll": False, "drain": True},
         )
 
+    def test_heal_on_a_friend(self):
+        # tarmar-studio #372. test_friend_spells plays each out.
+        heal = spells.SPELLS["heal"]
+        self.assertEqual(
+            ruling("heal_on_a_friend").value,
+            {"body_when_strong": heal.body_when_strong},
+        )
+        state = BattleState(
+            arena_radius=3,
+            combatants=[
+                make_combatant(1, q=0, r=0, team="red", fatigue=30),
+                make_combatant(2, q=1, r=0, team="red", fatigue=30),
+                make_combatant(3, q=-2, r=0, team="red"),
+                make_combatant(4, q=0, r=1, team="blue"),
+            ],
+        )
+        caster, friend = state.combatants[:2]
+        self.assertEqual(
+            ruling("spell_on_a_friend_beside").value,
+            "a living teammate in the next hex",
+        )
+        self.assertEqual(policy.spell_recipients(state, caster, heal), [caster, friend])
+        self.assertEqual(
+            ruling("ai_weighs_a_friend_as_itself").value, "by the Fatigue restored"
+        )
+        mine, theirs = (
+            policy._healing_cast(
+                caster, figure, "h", heal, policy._CastingRoll(0.5, "P(cast) 0.500")
+            ).score
+            for figure in (caster, friend)
+        )
+        self.assertEqual(mine, theirs)
+        # test_friend_spells.HealBodyTest and HealAndTheTurnTest pin these.
+        self.assertEqual(
+            ruling("heal_strong_roll").value, "a tier with an effect bonus"
+        )
+        self.assertEqual(
+            ruling("step_back_stays_by_the_friend").value, "steps elsewhere or stands"
+        )
+
     def test_the_balls_burst(self):
         # tarmar-studio #368: the area, held by every element's Ball and by
         # nothing else, and each reading of it. test_ball_burst plays it out.
@@ -2561,16 +2601,18 @@ class TrueMagicRulingsTest(TestCase):
         complete(state, [CAST_SUCCEEDS, [6]])
         self.assertEqual(state.by_id(3).fatigue, 2)
         self.assertFalse(state.by_id(3).conscious)
-        # A catalog healing spell heals its caster, whoever it names.
+        # The teammate stands two hexes off. A Heal of the catalog's, which
+        # reaches only one beside the caster, is refused and heals nobody.
         state = healing(3)
         caster = state.by_id(1)
         caster.crafting = None
         caster.chosen_spell = "heal"
         caster.chosen_target = 3
-        turn_runner, events = runner_on(state, [CAST_SUCCEEDS, [4]], COMPLETION_PROFILE)
+        turn_runner, events = runner_on(state, (), COMPLETION_PROFILE)
         turn_runner.cast_spell(caster)
+        self.assertEqual(events[0]["payload"]["target_refused"], 3)
         self.assertEqual(
-            [state.by_id(figure).fatigue for figure in (1, 2, 3)], [34, 20, 10]
+            [state.by_id(figure).fatigue for figure in (1, 2, 3)], [30, 20, 10]
         )
         # The menu offers a healing working at those figures and no other:
         # the caster, and for a player each living teammate, conscious or

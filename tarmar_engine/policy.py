@@ -1753,6 +1753,93 @@ def _burst_score(
     return score, f"{note} = {score_text(score)}"
 
 
+#: Why a spell may not be put on a figure it names, as a player reads it. The
+#: words follow "cannot cast [the spell] on [the figure]: ".
+RECIPIENT_DEAD = "they are dead"
+RECIPIENT_NO_FRIEND = "they are no friend of the caster"
+RECIPIENT_NOT_BESIDE = "they are not beside the caster"
+
+
+def recipient_refusal(
+    state: BattleState, caster: CombatantState, figure: CombatantState
+) -> str | None:
+    """Why a spell for the caster or a friend beside them
+    (:attr:`.spells.Spell.friend_beside`) may not be put on ``figure`` as the
+    board stands, in words a player can read, or ``None`` for one it may.
+
+    A friend is a living teammate, conscious or not
+    (:meth:`.state.BattleState.teammates_of`), and beside means in a hex next
+    to the caster's (house reading ``spell_on_a_friend_beside``).
+    """
+    if figure is caster:
+        return None
+    if not figure.alive:
+        return RECIPIENT_DEAD
+    if figure not in state.teammates_of(caster):
+        return RECIPIENT_NO_FRIEND
+    if not combat_math.figures_adjacent(caster, figure):
+        return RECIPIENT_NOT_BESIDE
+    return None
+
+
+def spell_recipients(
+    state: BattleState, caster: CombatantState, spell: Spell
+) -> list[CombatantState]:
+    """The figures the caster may put a catalog spell that is aimed at no one
+    on: itself first, then, for one that may go on a friend, each it may
+    (:func:`recipient_refusal`), in the battle's order. The one list for the
+    menu and the engine."""
+    if not spell.friend_beside:
+        return [caster]
+    others = [
+        figure
+        for figure in state.combatants
+        if figure is not caster and recipient_refusal(state, caster, figure) is None
+    ]
+    return [caster, *others]
+
+
+def same_recipient(caster: CombatantState, first: object, second: object) -> bool:
+    """Do two castings of one spell name the same figure? No figure named is
+    the caster, as their own id is: a cast saved before the menu named whom a
+    Heal goes to names none."""
+    own = caster.combatant_id
+    return (own if first is None else first) == (own if second is None else second)
+
+
+def _healing_cast(
+    actor: CombatantState,
+    figure: CombatantState,
+    letter: str,
+    spell: Spell,
+    casting: _CastingRoll,
+) -> Candidate:
+    """A healing spell's cast on one figure, weighed the same for a friend as
+    for the actor: by the Fatigue it is expected to restore. A figure that is
+    down is left to a player, since healing wakes no one, and the Body a
+    strong casting roll restores is not priced (house reading
+    ``ai_weighs_a_friend_as_itself``)."""
+    whom = "" if figure is actor else f" to {figure.name}"
+    missing = figure.max_fatigue - figure.fatigue
+    healed = min(missing, 3.5)
+    if figure.active:
+        value = product_of(casting.probability, healed, HEAL_SCORE_PER_POINT)
+        worth = f"x {score_text(HEAL_SCORE_PER_POINT)} per point"
+    else:
+        value = PLAYER_ONLY_SCORE
+        worth = "and the AI heals no one who is unconscious, since it wakes no one"
+    return Candidate(
+        letter,
+        f"CAST SPELL {spell.name}",
+        value,
+        f"{casting.note} x {score_text(healed)} fatigue restored{whom} "
+        f"({missing} fatigue missing, capped at 3.500 per cast) "
+        f"{worth} = {score_text(value)}",
+        target_id=figure.combatant_id if spell.friend_beside else None,
+        spell_key=spell.key,
+    )
+
+
 def _casts_of(
     bursts: _BurstWorths,
     actor: CombatantState,
@@ -1763,8 +1850,9 @@ def _casts_of(
     casting_failure: CastingFailureRules | None,
 ) -> list[Candidate]:
     """The casts of one catalog spell under a cast letter: none for a spell
-    not open to the actor (:func:`_cast_open`), one for a healing spell or a
-    buff, and one at each of ``aimed_at`` for a damaging spell, whose score
+    not open to the actor (:func:`_cast_open`), one for a healing spell on
+    each figure it may go on (:func:`spell_recipients`), one for a buff, and
+    one at each of ``aimed_at`` for a damaging spell, whose score
     is its forecast there or, for a spell that bursts, what the whole burst
     is worth (:func:`_burst_score`)."""
     if not _cast_open(actor, spell, beyond_purse):
@@ -1778,16 +1866,10 @@ def _casts_of(
     )
     name = f"CAST SPELL {spell.name}"
     if spell.heals:
-        missing = actor.max_fatigue - actor.fatigue
-        healed = min(missing, 3.5)
-        value = product_of(casting.probability, healed, HEAL_SCORE_PER_POINT)
-        rationale = (
-            f"{casting.note} x {score_text(healed)} fatigue restored "
-            f"({missing} fatigue missing, capped at 3.500 per cast) "
-            f"x {score_text(HEAL_SCORE_PER_POINT)} per point "
-            f"= {score_text(value)}"
-        )
-        return [Candidate(letter, name, value, rationale, spell_key=spell.key)]
+        return [
+            _healing_cast(actor, figure, letter, spell, casting)
+            for figure in spell_recipients(bursts.state, actor, spell)
+        ]
     if spell.damage is None:
         value = product_of(casting.probability, BUFF_SCORE)
         rationale = (
@@ -5185,9 +5267,8 @@ def _mark_escalations(
         return
     spell = spell_for(contest.spell_key, magic)
     for candidate in decision.candidates:
-        if (
-            candidate.spell_key != contest.spell_key
-            or candidate.target_id != contest.target_id
+        if candidate.spell_key != contest.spell_key or not same_recipient(
+            actor, candidate.target_id, contest.target_id
         ):
             continue
         candidate.escalate = True

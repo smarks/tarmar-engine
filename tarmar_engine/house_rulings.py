@@ -54,7 +54,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "spell_magnitudes",
         "Spell effects: every element's Missile 1d6, Ball 2d6 in the hex it "
         "lands in (ball_burst gives the area) and Bolt 3d6, Heal 1d6 "
-        "Fatigue to the caster only, Fatigue 1d6+1, Wound 1d6 to Body, "
+        "Fatigue (heal_on_a_friend says to whom), Fatigue 1d6+1, Wound 1d6 to Body, "
         "Shield +1 TN, Blur -2 to hit. schools-of-magic.md names the spells "
         "and levels; no page gives these numbers.",
         {
@@ -70,6 +70,70 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "tarmar_engine/spells.py SPELLS",
         RULING,
         "#826",
+    ),
+    HouseRuling(
+        "heal_on_a_friend",
+        "Heal works on the caster or a friend beside the caster: 1d6 Fatigue, "
+        "and 1 Body too on a strong casting roll.",
+        {"body_when_strong": 1},
+        "tarmar_engine/spells.py SPELLS; tarmar_engine/engine.py "
+        "_resolve_cast (_roll_and_resolve)",
+        SPENCER,
+        "#372",
+    ),
+    HouseRuling(
+        "heal_strong_roll",
+        "A casting roll is strong for a Heal when its success tier, in the "
+        "injected magic rules, gives an effect bonus. With no magic rules, or "
+        "a tier that gives none, there is no Body. Mana pushed into the spell "
+        "makes no roll strong. Neither pool goes above its full value, and "
+        "the log names the Body only when some came back.",
+        "a tier with an effect bonus",
+        "tarmar_engine/engine.py _resolve_cast (_roll_and_resolve), _restore",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "spell_on_a_friend_beside",
+        "A friend is a living teammate, conscious or not, in a hex next to "
+        "the caster when the spell is cast: next to any hex of either's body. "
+        "A figure of no team has none. A cast that names a figure who has "
+        "died, is no friend or is not beside the caster by then is refused in "
+        "the log before anything is rolled or spent. The action is lost, and "
+        "the spell falls back on nobody, the caster included. A cast that "
+        "names no one is the caster's own. The caster does not turn to face "
+        "the friend.",
+        "a living teammate in the next hex",
+        "tarmar_engine/policy.py recipient_refusal, spell_recipients; "
+        "tarmar_engine/engine.py _recipient_refused (cast_spell), "
+        "_recipient_named (_face_chosen_target)",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "step_back_stays_by_the_friend",
+        "The walk-slow step a cast takes back from the nearest enemy, and the "
+        "turn that ends it, never take a caster away from a friend beside "
+        "them whom the cast names, for the spell could then not be cast. They "
+        "step to another hex farther from that enemy, or with no other they "
+        "stand. The friend's own moves are the friend's.",
+        "steps elsewhere or stands",
+        "tarmar_engine/engine.py kite_step",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "ai_weighs_a_friend_as_itself",
+        "The AI prices a Heal on a friend beside it as it prices one on "
+        "itself, by the Fatigue it expects to restore, and takes itself first "
+        "when the two are worth the same. It leaves a friend who is down to a "
+        "player, since healing wakes no one. It does not price the Body a "
+        "strong roll restores, nor the chance that the friend walks off "
+        "before the spell is cast.",
+        "by the Fatigue restored",
+        "tarmar_engine/policy.py _healing_cast (_casts_of)",
+        TACTIC,
+        "#372",
     ),
     HouseRuling(
         "spell_damage_armour",
@@ -1638,8 +1702,9 @@ HOUSE_RULINGS += (
         "caster or one of the caster's living teammates, conscious or not, "
         "and the caster in every other case: an enemy named, a dead figure, "
         "or none. It wakes no one: the engine has no path back to "
-        "consciousness. A catalog healing spell heals its caster, as it "
-        "always has.",
+        "consciousness. It heals at any distance, as no rule says how near "
+        "the figure must be, and restores no Body on a strong roll. Heal, "
+        "the catalog's spell, has rules of its own (heal_on_a_friend).",
         "the caster or a living teammate",
         "tarmar_engine/engine.py _healed_figure (_resolve_cast), _resolve_cast "
         "(_roll_and_resolve); tarmar_engine/state.py BattleState.teammates_of; "

@@ -2245,6 +2245,43 @@ goes wide and bursts there the same way.
 The readings are in `tarmar_engine.house_rulings` (`ball_burst` and the other
 `ball_` entries, `workings_do_not_burst`).
 
+## Heal on a friend (v0.9.33)
+
+Heal works on the caster or a friend beside the caster (Spencer's ruling of
+2026-12-15, tarmar-studio #372): 1d6 Fatigue as before, and 1 Body too on a
+strong casting roll.
+
+- **Which spells.** `Spell.friend_beside` marks them. `Spell.body_when_strong`
+  is the Body a strong roll restores.
+- **Choosing.** The menu lists one cast for each figure the spell may be put
+  on, the caster first, `target_id` naming it: the caster's own id, or a
+  friend's. It lists them whether or not `every_target` is set. A cast with no
+  `target_id` is the caster's own, as in a save or a replay made before this.
+  `policy.spell_recipients(state, caster, spell)` is that list, and
+  `policy.recipient_refusal(state, caster, figure)` says why a figure is not on
+  it.
+- **A friend** is a living teammate, conscious or not, in a hex next to the
+  caster when the spell is cast. One who has died or walked off by then is
+  refused in an `info` event (`spell`, `target_refused`, `reason`) before
+  anything is rolled or spent, and nobody is healed instead.
+- **Moving.** The engine's step back before the cast, and the turn that ends
+  it, keep the caster beside the friend they named. The caster does not turn to
+  face them.
+- **The event.** The `healed` status is as it was, with the friend's id under
+  `target`. When a strong roll gave Body back it adds `body_healed` and `body`:
+  "Ada heals 9 fatigue for Brin (29/40) and 1 body (21/27)".
+- **A strong roll** is one whose success tier, in the injected magic rules,
+  gives an effect bonus. With no magic rules there is none.
+- **Contests.** A countered Heal is pressed by casting it on the same figure.
+- **The AI** prices a friend as it prices itself, and leaves one who is down to
+  a player, since healing wakes no one.
+- **Workings** that heal are as they were: any living teammate, at any
+  distance, and no Body.
+
+The readings are in `tarmar_engine.house_rulings` (`heal_on_a_friend`,
+`heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
+`ai_weighs_a_friend_as_itself`).
+
 ## Classic log lines carry their outcome (v0.9.33)
 
 A Classic log line that tells of a to-hit, cast, save or escape roll carries

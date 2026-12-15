@@ -139,9 +139,10 @@ class TarmarForcedRetreat(ForcedRetreatRules):
     ) -> CombatantState | None:
         """The turn's chosen target, if it is still a pushable mark.
 
-        Alive, adjacent, and not grapple-locked — the grapple exemption
-        holds even when a third party dealt the damage ("against — or to —
-        a grappled figure").
+        Alive, adjacent, no teammate, and not grapple-locked. A teammate is
+        the figure a Heal named, cast by someone who struck a blow out of
+        turn. The grapple exemption holds even when a third party dealt the
+        damage ("against — or to — a grappled figure").
         """
         target_id = combatant.chosen_target
         if target_id is None:
@@ -150,6 +151,8 @@ class TarmarForcedRetreat(ForcedRetreatRules):
         if not victim.alive or not hexes.figures_adjacent(
             combatant.footprint, victim.footprint
         ):
+            return None
+        if victim in state.teammates_of(combatant):
             return None
         if hexes.figure_locked_by_grapple(victim.grappled_by, victim.grappling):
             return None

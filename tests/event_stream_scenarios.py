@@ -363,6 +363,26 @@ No choice, other event or final state changed: these figures draw from their
 menus, and the draws do not read the scores. With the STR term held at 0 the
 same 343 decisions change.
 
+Re-recorded for tarmar-studio #372, Heal on the caster or a friend beside
+them. 22 of the 24 battles changed. Every Heal on a menu now names the figure
+it would go to, the caster by their own id where the candidate named nobody:
+
+* in the 14 battles with no teams that cast anything, 239 decisions changed,
+  and in their Heal candidates' ``target_id`` alone. Three of them (standoff
+  on seed 2, duel-mages on seed 1, standoff-mages on seed 3) end with a figure
+  whose last choice was a Heal, so the state they end in names it too. Two
+  more hold a Heal whose casting roll was strong, which restored 1 Body as
+  well: skirmish-mages on seed 4, where the next line about that figure
+  carries the Body it now has, and standoff-mages on seed 4;
+* the 8 battles of teams offer a Heal on each friend beside the caster, so
+  the seeded draw lands elsewhere from the first decision and each is another
+  battle, ending in a different state.
+
+The anchor roll of teams-mages on seed 14 went with its draws, so
+standoff-mages on seed 14, which makes one, joins the fixture. With the STR
+term held at 0 the same 22 battles change, in the same 239 decisions outside
+the teams.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
@@ -554,10 +574,12 @@ def _battles() -> list[RecordedBattle]:
     # tarmar-engine #116 grew the menus a seeded draw lands on, and the one
     # anchor roll the battles above made (skirmish-mages on seed 2) went with
     # it: seed 6 made one, until the Ball's burst (tarmar-studio #368) moved
-    # its dice too. Seed 14 makes one, so the guard still covers anchoring.
+    # its dice too, and seed 14 until Heal on a friend (tarmar-studio #372)
+    # lengthened the menus of teams. Standoff on seed 14 makes one, so the
+    # guard still covers anchoring, and has no teams to lengthen its menus.
     anchored = [
-        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, seed, 8)
-        for seed in (6, 14)
+        RecordedBattle(f"{name}-mages", armed(scenarios[name]), magic, True, seed, 8)
+        for name, seed in (("teams", 6), ("teams", 14), ("standoff", 14))
     ]
     return plain + mages + lifted + anchored
 
