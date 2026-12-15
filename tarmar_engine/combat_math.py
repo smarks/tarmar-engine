@@ -334,14 +334,32 @@ def blow_damage_expression(attacker: CombatantState, weapon: WeaponState) -> str
     return with_added_modifier(weapon.damage, blow_damage_bonus(attacker, weapon))
 
 
+def spells_on(figure: CombatantState) -> set[str]:
+    """The continuing spells up on a figure, its own and those its friends
+    keep up on it. Each counts once however many keep it up (house reading
+    ``two_shields_count_once``)."""
+    return {*figure.active_spells, *(kept.spell_key for kept in figure.friend_spells)}
+
+
 def spell_tn_bonus(defender: CombatantState) -> int:
-    """TN added by the defender's active continuing spells (e.g. Shield)."""
-    return sum(get_spell(key).tn_bonus for key in defender.active_spells)
+    """TN added by the continuing spells up on the defender (e.g. Shield)."""
+    return sum(get_spell(key).tn_bonus for key in spells_on(defender))
 
 
 def spell_attacker_penalty(defender: CombatantState) -> int:
-    """To-hit penalty active spells impose on attacks at the defender (Blur)."""
-    return sum(get_spell(key).attacker_penalty for key in defender.active_spells)
+    """To-hit penalty the spells up on the defender impose on attacks at them
+    (Blur)."""
+    return sum(get_spell(key).attacker_penalty for key in spells_on(defender))
+
+
+def spell_aim_penalty(target: CombatantState | None) -> int:
+    """What the spells up on a spell's target take off the DEX it is aimed on
+    (Shield, tarmar-studio #372), or nothing for an empty hex. A figure that
+    is down is still shielded, though it dodges nothing
+    (:func:`dodge_against_spell`)."""
+    if target is None:
+        return 0
+    return sum(get_spell(key).aim_penalty for key in spells_on(target))
 
 
 def attack_numbers(

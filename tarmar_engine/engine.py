@@ -115,6 +115,7 @@ from .state import (
     ContestState,
     CounterState,
     CraftState,
+    FriendSpell,
     GroundWeapon,
     RunawayState,
     WeaponState,
@@ -650,19 +651,27 @@ class TurnRunner:
         if magic is not None and magic.runaway is not None:
             for caster in self._in_renewal_order(lambda c: c.runaway is not None):
                 self._feed_runaway(caster, magic.runaway)
-        for caster in self._in_renewal_order(lambda c: bool(c.active_spells)):
-            for key in list(caster.active_spells):
+        self._end_cut_off_spells()
+        for caster in self._in_renewal_order(
+            lambda c: bool(self.state.spells_kept_by(c))
+        ):
+            for key, figure in self.state.spells_kept_by(caster):
                 spell = get_spell(key)
+                named = spell.name
+                renewed: dict[str, str | int | bool] = {"spell": key}
+                if figure is not caster:
+                    named = f"{spell.name} on {figure.name}"
+                    renewed["target"] = figure.combatant_id
                 if not caster.active:
                     # casting-spells.md: "Unrenewed spells end immediately."
                     # An unconscious caster renews nothing (#826).
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     self.emit(
                         "status",
                         f"{caster.name} is unconscious and cannot renew "
-                        f"{spell.name}; it ends",
+                        f"{named}; it ends",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True, "unconscious": True},
+                        payload={**renewed, "ended": True, "unconscious": True},
                     )
                     continue
                 if (
@@ -676,7 +685,7 @@ class TurnRunner:
                     # Mastery 2+); anything else lapses." (#821) Both sides
                     # of a hold have their hands full ("holding on or being
                     # held"), so the grappler too — coordinator's ruling.
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     held = (
                         "is grappled"
                         if caster.grappled_by is not None
@@ -684,36 +693,89 @@ class TurnRunner:
                     )
                     self.emit(
                         "status",
-                        f"{caster.name} {held} and cannot sustain "
-                        f"{spell.name}; it lapses",
+                        f"{caster.name} {held} and cannot sustain {named}; it lapses",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True, "grappled": True},
+                        payload={**renewed, "ended": True, "grappled": True},
                     )
                     continue
                 if caster.mana >= spell.level:
                     caster.mana -= spell.level
                     self.emit(
                         "action",
-                        f"{caster.name} renews {spell.name} "
+                        f"{caster.name} renews {named} "
                         f"({spell.level} mana, {caster.mana} left)",
                         actor=caster.name,
-                        payload={"spell": key, "mana_left": caster.mana},
+                        payload={**renewed, "mana_left": caster.mana},
                     )
                 else:
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     self.emit(
                         "status",
-                        f"{caster.name} cannot pay for {spell.name}; it ends",
+                        f"{caster.name} cannot pay for {named}; it ends",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True},
+                        payload={**renewed, "ended": True},
                     )
 
     @staticmethod
-    def _end_active_spell(caster: CombatantState, key: str) -> None:
-        """A continuing spell ends for its caster, and with it any growth an
-        anchored Runaway of it earned (``anchored_turns_running``)."""
-        caster.active_spells.remove(key)
-        caster.anchored_turns_running.pop(key, None)
+    def _put_spell(caster: CombatantState, key: str, figure: CombatantState) -> None:
+        """A continuing spell goes up on a figure, the caster's to keep up.
+        One the caster already keeps up on that figure is not put up twice
+        (house reading ``two_shields_count_once``)."""
+        if figure is caster:
+            if key not in caster.active_spells:
+                caster.active_spells.append(key)
+            return
+        kept = FriendSpell(key, caster.combatant_id)
+        if kept not in figure.friend_spells:
+            figure.friend_spells.append(kept)
+
+    def _end_active_spell(
+        self, caster: CombatantState, key: str, figure: CombatantState
+    ) -> None:
+        """A continuing spell its caster keeps up on a figure ends, and, once
+        the caster keeps it up on no one, with it any growth an anchored
+        Runaway of it earned (``anchored_turns_running``)."""
+        if figure is caster:
+            caster.active_spells.remove(key)
+        else:
+            figure.friend_spells.remove(FriendSpell(key, caster.combatant_id))
+        if all(kept != key for kept, _figure in self.state.spells_kept_by(caster)):
+            caster.anchored_turns_running.pop(key, None)
+
+    def _end_cut_off_spells(self) -> None:
+        """End, and log, every spell a friend keeps up on a figure whose
+        caster has fallen, died or left the battle, or which has died itself
+        (tarmar-studio #372; house reading ``friend_spell_ends_with_either``).
+
+        Called where the engine fells or kills a figure, and as phase 2
+        begins, for a figure a Game Master has struck down or taken out of
+        the battle between turns."""
+        casters = {caster.combatant_id: caster for caster in self.state.combatants}
+        for figure in self.state.combatants:
+            for kept in list(figure.friend_spells):
+                caster = casters.get(kept.caster_id)
+                if not figure.alive:
+                    reason = f"{figure.name} is dead"
+                elif caster is None:
+                    reason = "its caster has left the battle"
+                elif not caster.active:
+                    reason = f"{caster.name} can keep it up no longer"
+                else:
+                    continue
+                if caster is None:
+                    figure.friend_spells.remove(kept)
+                else:
+                    self._end_active_spell(caster, kept.spell_key, figure)
+                self.emit(
+                    "status",
+                    f"{get_spell(kept.spell_key).name} on {figure.name} ends: {reason}",
+                    actor=(figure if caster is None else caster).name,
+                    payload={
+                        "spell": kept.spell_key,
+                        "target": figure.combatant_id,
+                        "ended": True,
+                    },
+                )
 
     @staticmethod
     def _decision_payload(decision: policy.Decision) -> dict:
@@ -1061,8 +1123,9 @@ class TurnRunner:
 
     def _die(self, combatant: CombatantState) -> None:
         """The engine's one death: the combatant dies, the ``death`` event
-        cites its fatal chain, its grapples end, and any Runaway ends with
-        it."""
+        cites its fatal chain, the spells between it and its friends end
+        (:meth:`_end_cut_off_spells`), its grapples end, and any Runaway ends
+        with it."""
         combatant.alive = False
         combatant.runaway = None
         self.emit(
@@ -1071,6 +1134,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"fatal_chain": list(combatant.fatal_chain)},
         )
+        self._end_cut_off_spells()
         # A corpse neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
 
@@ -3625,7 +3689,9 @@ class TurnRunner:
                 },
             )
             if shortfall and borrowing is not None:
-                self._debt_roll(caster, spell, borrowing, cost=cost)
+                self._debt_roll(
+                    caster, spell, borrowing, cost=cost, target_id=target_id
+                )
             if true_cast:
                 # No casting roll was made: the drain cites none.
                 self._take_drain(
@@ -3742,10 +3808,10 @@ class TurnRunner:
                 casting_failure is not None
                 and sum(record.faces) == casting_failure.runaway_total
             ):
-                self._begin_runaway(caster, spell, cost)
+                self._begin_runaway(caster, spell, cost, target_id=target_id)
         # Only their own spell can have felled the caster since the roll.
         if borrowed and borrowing is not None and caster.active:
-            self._debt_roll(caster, spell, borrowing, cost=cost)
+            self._debt_roll(caster, spell, borrowing, cost=cost, target_id=target_id)
         if true_cast and pays:
             # A working is drained for its whole mana, a catalog spell for
             # the mana pushed past its cost.
@@ -4045,14 +4111,18 @@ class TurnRunner:
             caster, working, purpose="craft", payload_key=DROPPED_TO_CRAFT
         )
         caster.crafting = craft
-        for active_key in list(caster.active_spells):
-            self._end_active_spell(caster, active_key)
+        for active_key, figure in self.state.spells_kept_by(caster):
+            self._end_active_spell(caster, active_key, figure)
+            let_go = spell_for(active_key, magic).name
+            ended: dict[str, str | int | bool] = {"spell": active_key}
+            if figure is not caster:
+                let_go += f" on {figure.name}"
+                ended["target"] = figure.combatant_id
             self.emit(
                 "status",
-                f"{caster.name} turns to their craft and lets "
-                f"{spell_for(active_key, magic).name} go; it ends",
+                f"{caster.name} turns to their craft and lets {let_go} go; it ends",
                 actor=caster.name,
-                payload={"spell": active_key, "ended": True, "crafting": True},
+                payload={**ended, "ended": True, "crafting": True},
             )
         return craft
 
@@ -4481,7 +4551,7 @@ class TurnRunner:
 
         The effect is the spell's own: a continuing spell begins, a healing
         one restores the pool it names to the figure it heals
-        (:meth:`_healed_figure`), and a damaging one is aimed and lands
+        (:meth:`_spell_recipient`), and a damaging one is aimed and lands
         (:meth:`_land_spell`). A working with a narrated effect applies
         nothing and reports what it rolled (:meth:`_narrate_working`).
 
@@ -4547,19 +4617,23 @@ class TurnRunner:
             self._narrate_working(combatant, spell, narrated, target_id)
             return True
         if spell.continuing:
-            combatant.active_spells.append(spell.key)
+            figure = self._spell_recipient(combatant, spell, target_id)
+            self._put_spell(combatant, spell.key, figure)
+            put_up: dict[str, str | int | bool] = {"spell": spell.key, "active": True}
+            if figure is not combatant:
+                put_up["target"] = figure.combatant_id
             self.emit(
                 "status",
-                f"{spell.name} shimmers around {combatant.name}",
+                f"{spell.name} shimmers around {figure.name}",
                 actor=combatant.name,
-                payload={"spell": spell.key, "active": True},
+                payload=put_up,
             )
             return True
         if spell.heals:
             heal_record, _sequence = self.roll(
                 spell.damage or "1d6", purpose="healing", actor=combatant.name
             )
-            figure = self._healed_figure(combatant, spell, target_id)
+            figure = self._spell_recipient(combatant, spell, target_id)
             pool = spell.damage_pool
             healed = self._restore(figure, pool, heal_record.total + effect_bonus)
             pool_now = getattr(figure, pool)
@@ -4761,12 +4835,14 @@ class TurnRunner:
         casting-spells.md: magic requiring hitting a target needs an
         additional DEX roll, 3d6 ≤ DEX. A dodging target's +4-TN is
         re-mapped onto the caster's effective DEX for this check, and so is
-        the injury-thresholds-death.md -1/-2 band (#296).
+        the injury-thresholds-death.md -1/-2 band (#296). A Shield on the
+        target comes off it too (tarmar-studio #372).
 
         Args:
             caster: The caster.
             target: The figure the spell would strike: the one named, or the
-                one in the hex named, whose dodge counts the same (house
+                one in the hex named, whose dodge and Shield count the same
+                (house
                 reading ``spell_aimed_at_a_hex``); ``None`` for an empty
                 hex. A figure that has fallen since it dodged dodges
                 nothing.
@@ -4778,6 +4854,7 @@ class TurnRunner:
             caster.dexterity
             - self._action_roll_penalty(caster)
             - combat_math.dodge_against_spell(target)
+            - combat_math.spell_aim_penalty(target)
         )
         aim_record, _sequence = self.roll(
             AIM_DICE,
@@ -4793,11 +4870,12 @@ class TurnRunner:
         )
         return aim_record.total - effective_dex
 
-    def _healed_figure(
+    def _spell_recipient(
         self, caster: CombatantState, spell: Spell, target_id: int | None
     ) -> CombatantState:
-        """The figure a healing spell heals: the one its casting names, when
-        the spell reaches that figure, and the caster otherwise.
+        """The figure a healing spell heals or a continuing one goes up on:
+        the one its casting names, when the spell reaches that figure, and
+        the caster otherwise.
 
         A catalog spell reaches a friend beside the caster
         (:func:`.policy.spell_recipients`), and a cast of it that named any
@@ -4810,7 +4888,7 @@ class TurnRunner:
 
         Args:
             caster: The caster.
-            spell: The healing spell.
+            spell: The spell.
             target_id: The figure the casting names, or ``None``.
         """
         reached = (
@@ -5075,6 +5153,7 @@ class TurnRunner:
         borrowing: BorrowingRules,
         *,
         cost: int,
+        target_id: int | None = None,
     ) -> None:
         """Roll a borrowing cast's debt roll and narrate its outcome
         (tarmar-engine #28).
@@ -5172,7 +5251,7 @@ class TurnRunner:
                 chain=[debt_sequence],
             )
         if band.is_runaway:
-            self._begin_runaway(combatant, spell, cost)
+            self._begin_runaway(combatant, spell, cost, target_id=target_id)
 
     # ----------------------------------------------------------------- runaway
     def _runaway_rules(self, combatant: CombatantState) -> RunawayRules:
@@ -5196,6 +5275,8 @@ class TurnRunner:
         spell: Spell,
         original_cost: int,
         caught_from: int | None = None,
+        *,
+        target_id: int | None = None,
     ) -> None:
         """Start a Runaway on a combatant, with injected Runaway rules.
 
@@ -5210,6 +5291,9 @@ class TurnRunner:
             original_cost: The mana its casting cost, pushed mana included.
             caught_from: The combatant a failed helper's anchor caught it
                 from, or ``None``.
+            target_id: The figure its casting named, or ``None``. Kept for a
+                spell a friend was to be under, whom an anchor leaves it on
+                (house reading ``anchored_spell_stays_on_the_friend``).
         """
         magic = self.profile.magic
         if magic is None or magic.runaway is None:
@@ -5229,6 +5313,13 @@ class TurnRunner:
             original_cost=original_cost,
             turns_running=0,
             caught_from=caught_from,
+            target_id=(
+                target_id
+                if spell.continuing
+                and spell.friend_beside
+                and target_id != combatant.combatant_id
+                else None
+            ),
         )
         payload: dict[str, str | int | bool] = {
             "runaway_begins": True,
@@ -5336,7 +5427,10 @@ class TurnRunner:
         renew or let lapse, and any other spell, its effect already had,
         simply stops (house reading ``anchored_spell_becomes_the_anchorers``).
         Either way the turns it ran are recorded for its growth
-        (:meth:`_anchored_growth`).
+        (:meth:`_anchored_growth`). One cast on a friend stays on that friend,
+        the anchorer's to renew, and with the friend dead or gone it stops and
+        nothing is recorded (house reading
+        ``anchored_spell_stays_on_the_friend``).
         Failed: the Runaway runs on, and a failed helper is caught by one of
         its own when the rules say so.
 
@@ -5400,17 +5494,33 @@ class TurnRunner:
         paid_note = f" ({cost} mana paid, {anchorer.mana} left)" if helping else ""
         if held:
             owner.runaway = None
-            if spell.key in owner.active_spells:
-                self._end_active_spell(owner, spell.key)
-            if spell.continuing and spell.key not in anchorer.active_spells:
-                anchorer.active_spells.append(spell.key)
-            anchorer.anchored_turns_running[spell.key] = running.turns_running
+            # Whom a continuing spell was on and whom it is on now: one on a
+            # friend stays where it is, if they live.
+            was_on: CombatantState | None = owner
+            now_on: CombatantState | None = anchorer
+            stays = ""
+            if running.target_id is not None:
+                # "target" is the anchor roll's number here.
+                payload["friend"] = running.target_id
+                was_on = now_on = next(
+                    (
+                        figure
+                        for figure in self.state.combatants
+                        if figure.alive and figure.combatant_id == running.target_id
+                    ),
+                    None,
+                )
+                stays = "" if now_on is None else f" on {now_on.name}"
+            for key, figure in self.state.spells_kept_by(owner):
+                if key == spell.key and figure is was_on:
+                    self._end_active_spell(owner, key, figure)
+            control = "it stops"
+            if now_on is not None:
+                anchorer.anchored_turns_running[spell.key] = running.turns_running
+                if spell.continuing:
+                    self._put_spell(anchorer, spell.key, now_on)
+                    control = f"it is {anchorer.name}'s to renew or let lapse{stays}"
             payload["runaway_turns_running"] = running.turns_running
-            control = (
-                f"it is {anchorer.name}'s to renew or let lapse"
-                if spell.continuing
-                else "it stops"
-            )
             self.emit(
                 "status",
                 f"{anchorer.name} anchors {whose} after {running.turns_running} "
@@ -5429,7 +5539,11 @@ class TurnRunner:
         )
         if caught:
             self._begin_runaway(
-                anchorer, spell, running.original_cost, caught_from=owner.combatant_id
+                anchorer,
+                spell,
+                running.original_cost,
+                caught_from=owner.combatant_id,
+                target_id=running.target_id,
             )
 
     # ------------------------------------------------------------ counterspell
@@ -5888,6 +6002,7 @@ class TurnRunner:
         """The engine's one fall into unconsciousness: the figure drops,
         the event is logged, a craft standing on it is lost
         (:meth:`_lose_working`, :attr:`~.magic.CastingEnding.UNCONSCIOUS`),
+        the spells it keeps up on friends end (:meth:`_end_cut_off_spells`),
         and its grapples end.
 
         The craft is lost after the figure is down, so a craft that borrowed
@@ -5906,6 +6021,7 @@ class TurnRunner:
         )
         if combatant.crafting is not None:
             self._lose_working(combatant, CastingEnding.UNCONSCIOUS)
+        self._end_cut_off_spells()
         # A figure that has stopped fighting neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
 

@@ -142,12 +142,35 @@ class RunawayState:
         turns_running: 0 on the turn it starts; one more at each drain.
         caught_from: The combatant whose Runaway a failed helper's anchor
             spread to this one, or ``None``.
+        target_id: The friend a continuing spell was cast on (tarmar-studio
+            #372), or ``None`` for one on the combatant, and for any other
+            spell. Written to a snapshot only when set, under
+            :data:`FIGURE_ADDITIONS_KEY`.
     """
 
     spell_key: str
     original_cost: int
     turns_running: int = 0
     caught_from: int | None = None
+    target_id: int | None = None
+
+
+@dataclass
+class FriendSpell:
+    """A continuing spell a friend keeps up on a combatant (tarmar-studio
+    #372).
+
+    Kept on the figure it protects, so whatever reads that figure's defences
+    finds it there; its caster renews it and pays for it
+    (:meth:`BattleState.spells_kept_by`).
+
+    Attributes:
+        spell_key: The spell.
+        caster_id: The combatant who keeps it up.
+    """
+
+    spell_key: str
+    caster_id: int
 
 
 @dataclass
@@ -283,7 +306,11 @@ class CombatantState:
     max_mana: int = 0
     mana: int = 0
     spells: list[str] = field(default_factory=list)
+    #: The continuing spells the combatant keeps up on itself.
     active_spells: list[str] = field(default_factory=list)
+    #: Those friends keep up on it (tarmar-studio #372). Written to a
+    #: snapshot only when there are any, under :data:`FIGURE_ADDITIONS_KEY`.
+    friend_spells: list[FriendSpell] = field(default_factory=list)
     #: spell-mastery.md level per spell key (2 = no gestures, 3 = no verbal
     #: incantation). A spell missing from the map is at level 1. A grappled
     #: caster renews only level 2+ spells and casts only level 3+ ones
@@ -313,8 +340,9 @@ class CombatantState:
     runaway: RunawayState | None = None
     #: The turns each Runaway this combatant anchored had run, by spell key
     #: (tarmar-engine #30): its growth is added to a recast of the spell's
-    #: rolled effect while the key is here. A key leaves when its spell
-    #: leaves ``active_spells``. Written to a snapshot only when non-empty.
+    #: rolled effect while the key is here. A key leaves when this combatant
+    #: no longer keeps its spell up on anyone. Written to a snapshot only
+    #: when non-empty.
     anchored_turns_running: dict[str, int] = field(default_factory=dict)
     #: The counter this combatant has declared and not yet seen resolved
     #: (tarmar-engine #31), or ``None``. Written to a snapshot only when set.
@@ -549,11 +577,14 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
 FIGURE_ADDITIONS_KEY = "figure_additions"
 
 #: The combatant fields kept there, written only when set.
-ADDED_FIELDS: tuple[str, ...] = ("chosen_target_hex",)
+ADDED_FIELDS: tuple[str, ...] = ("friend_spells", "chosen_target_hex")
 
 #: The same for the states a combatant holds: by the combatant field, the
 #: fields of it kept there.
-ADDED_STATE_FIELDS: Mapping[str, tuple[str, ...]] = {"contest": ("target_hex",)}
+ADDED_STATE_FIELDS: Mapping[str, tuple[str, ...]] = {
+    "runaway": ("target_id",),
+    "contest": ("target_hex",),
+}
 
 #: The combatant fields a snapshot holds as a mapping, and the state class
 #: :meth:`BattleState.from_dict` rebuilds each as.
@@ -722,6 +753,20 @@ class BattleState:
             and other.team == combatant.team
         ]
 
+    def spells_kept_by(
+        self, caster: CombatantState
+    ) -> list[tuple[str, CombatantState]]:
+        """Every continuing spell the caster keeps up and the figure it is
+        on: those on the caster itself, then those on friends, in the
+        battle's order."""
+        own = [(key, caster) for key in caster.active_spells]
+        return own + [
+            (kept.spell_key, figure)
+            for figure in self.combatants
+            for kept in figure.friend_spells
+            if kept.caster_id == caster.combatant_id
+        ]
+
     def occupied_hexes(self) -> set[tuple[int, int]]:
         """Every hex covered by a living figure's footprint."""
         return {
@@ -799,6 +844,9 @@ class BattleState:
                 held = entry.pop(name, None)
                 if held is not None:
                     entry[name] = state_class(**held)
+            entry["friend_spells"] = [
+                FriendSpell(**kept) for kept in entry.pop("friend_spells", [])
+            ]
             contest = entry.get("contest")
             if contest is not None and contest.target_hex is not None:
                 contest.target_hex = tuple(contest.target_hex)

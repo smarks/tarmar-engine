@@ -21,6 +21,8 @@ from tarmar_engine.state import (
     FIGURE_ADDITIONS_KEY,
     BattleState,
     ContestState,
+    FriendSpell,
+    RunawayState,
 )
 
 from .test_engine import make_combatant
@@ -41,6 +43,8 @@ STATES_HELD = {
 def aimed_battle() -> BattleState:
     """Two figures, the first with everything set that v0.9.32 lacks."""
     caster = make_combatant(1, chosen_target_hex=(3, -1))
+    caster.friend_spells = [FriendSpell("shield", 2)]
+    caster.runaway = RunawayState("shield", 1, 2, target_id=2)
     caster.contest = ContestState("fire_missile", None, [2], 1, target_hex=(2, 0))
     return BattleState(combatants=[caster, make_combatant(2)])
 
@@ -72,7 +76,14 @@ class RollbackTest(TestCase):
         )
         self.assertEqual(
             saved[FIGURE_ADDITIONS_KEY],
-            {"1": {"chosen_target_hex": (3, -1), "contest": {"target_hex": (2, 0)}}},
+            {
+                "1": {
+                    "friend_spells": [{"spell_key": "shield", "caster_id": 2}],
+                    "chosen_target_hex": (3, -1),
+                    "runaway": {"target_id": 2},
+                    "contest": {"target_hex": (2, 0)},
+                }
+            },
         )
 
     def test_the_additions_come_back(self):
@@ -87,7 +98,9 @@ class RollbackTest(TestCase):
         saved = aimed_battle().to_dict()
         del saved[FIGURE_ADDITIONS_KEY]
         caster = BattleState.from_dict(saved).by_id(1)
-        assert caster.contest is not None
+        assert caster.contest is not None and caster.runaway is not None
+        self.assertEqual(caster.friend_spells, [])
+        self.assertIsNone(caster.runaway.target_id)
         self.assertIsNone(caster.chosen_target_hex)
         self.assertIsNone(caster.contest.target_hex)
 
@@ -102,5 +115,7 @@ class RollbackTest(TestCase):
         caster = make_combatant(1)
         entry = {**BattleState(combatants=[caster]).to_dict()["combatants"][0]}
         entry["chosen_target_hex"] = [3, -1]
+        entry["friend_spells"] = [{"spell_key": "shield", "caster_id": 2}]
         loaded = BattleState.from_dict({"combatants": [entry]}).by_id(1)
+        self.assertEqual(loaded.friend_spells, [FriendSpell("shield", 2)])
         self.assertEqual(loaded.chosen_target_hex, (3, -1))

@@ -1,7 +1,9 @@
-"""Heal on the caster or a friend beside them (tarmar-studio #372).
+"""Heal and Shield on the caster or a friend beside them (tarmar-studio #372).
 
 Spencer, 2026-12-15: Heal works on the caster or a friend beside the caster,
 1d6 Fatigue as it always restored, and 1 Body too on a strong casting roll.
+Shield works on the same figures, adds 1 to the Target Number as it did, and
+takes 1 off the DEX a spell is aimed at that figure on.
 The magic rules here are the tests' invented ones (``test_magic``): a natural 6
 is a strong roll with +5 to its effect, 7 one with +2, and 8 a tier that gives
 no bonus.
@@ -11,10 +13,16 @@ from dataclasses import replace
 from unittest import TestCase
 
 from tarmar_engine import combat_math, engine, hexes, policy
-from tarmar_engine.profile import TARMAR
+from tarmar_engine.profile import TARMAR, TarmarProfile
 from tarmar_engine.retreat import TarmarForcedRetreat
-from tarmar_engine.spells import get_spell
-from tarmar_engine.state import BattleState, CombatantState, ContestState
+from tarmar_engine.spells import SPELLS, get_spell
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    ContestState,
+    FriendSpell,
+    RunawayState,
+)
 
 from .test_cast_pieces import runner_on
 from .test_counterspell import (
@@ -23,10 +31,20 @@ from .test_counterspell import (
     DEFENDER_HIGH,
     choose_counter,
 )
+from .test_craft import choose_craft, craft
 from .test_craft_completion import complete, healing
-from .test_engine import roll_purposes
+from .test_engine import events_of_type, roll_purposes, rolls_of
 from .test_magic import MAGIC_PROFILE, status_payloads
+from .test_runaway import (
+    FAILING_RUNAWAY_PROFILE,
+    RUNAWAY_PROFILE,
+    RUNAWAY_TOTAL_FACES,
+    SURGE_PROFILE,
+    anchor,
+    anchor_payload,
+)
 from .test_state import make_combatant
+from .test_true_magic import KNOT_SKILL
 
 #: A casting roll that succeeds and is no tier's.
 PLAIN = [3, 3, 3]
@@ -472,12 +490,524 @@ class HealContestTest(TestCase):
 
 
 class FriendSpellDataTest(TestCase):
-    def test_only_heal_may_go_on_a_friend(self):
-        heal = get_spell("heal")
-        self.assertTrue(heal.friend_beside)
-        self.assertEqual(heal.body_when_strong, 1)
+    def test_only_heal_and_shield_may_go_on_a_friend(self):
+        self.assertEqual(
+            {key for key, spell in SPELLS.items() if spell.friend_beside},
+            {"heal", "shield"},
+        )
+        self.assertEqual(get_spell("heal").body_when_strong, 1)
+        self.assertEqual(
+            {key for key, spell in SPELLS.items() if spell.aim_penalty}, {"shield"}
+        )
 
     def test_a_generic_counter_goes_on_no_one(self):
-        for field, value in (("friend_beside", True), ("body_when_strong", 1)):
+        for field, value in (
+            ("friend_beside", True),
+            ("body_when_strong", 1),
+            ("aim_penalty", 1),
+        ):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
                 replace(get_spell("counter_1"), **{field: value})
+
+
+def mages(**caster_fields) -> BattleState:
+    """The party with a caster who knows Shield, and each other figure able to
+    aim a spell."""
+    fields = {"spells": ["shield", "blur"], "mana": 10}
+    fields.update(caster_fields)
+    state = party(**fields)
+    for figure in state.combatants[1:]:
+        figure.spells = ["fire_missile", "shield"]
+        figure.mana = figure.max_mana = 10
+        figure.intelligence = figure.wisdom = 12
+    return state
+
+
+def shielded(*kept_by: int, on: int = FRIEND, **caster_fields) -> BattleState:
+    """The mages with a Shield on one figure, kept up by each caster named."""
+    state = mages(**caster_fields)
+    for caster_id in kept_by:
+        engine.TurnRunner._put_spell(state.by_id(caster_id), "shield", state.by_id(on))
+    return state
+
+
+def renew(state: BattleState, profile=TARMAR) -> list[dict]:
+    """Phase 2; its events but the phase's own."""
+    turn_runner, events = runner_on(state, profile=profile)
+    turn_runner.phase_renew_spells()
+    return events[1:]
+
+
+def keepers(state: BattleState, figure_id: int = FRIEND) -> list[int]:
+    """Who keeps a Shield up on the figure, by id."""
+    return [
+        caster.combatant_id
+        for caster in state.combatants
+        if ("shield", state.by_id(figure_id)) in state.spells_kept_by(caster)
+    ]
+
+
+class ShieldMenuTest(TestCase):
+    def test_the_caster_and_each_friend_beside_them(self):
+        casts = offered(mages(), "shield")
+        self.assertEqual(list(casts), [CASTER, FRIEND])
+        self.assertGreater(casts[CASTER].score, 0)
+        self.assertEqual(casts[CASTER].score, casts[FRIEND].score)
+        self.assertIn("defensive buff on Fighter 3", casts[FRIEND].rationale)
+
+    def test_one_the_caster_keeps_up_already_is_not_offered_again(self):
+        self.assertEqual(list(offered(shielded(CASTER), "shield")), [CASTER])
+        self.assertEqual(list(offered(shielded(CASTER, on=CASTER), "shield")), [FRIEND])
+        both = shielded(CASTER, active_spells=["shield"])
+        self.assertEqual(list(offered(both, "shield")), [])
+
+    def test_a_counter_may_meet_one_still_open_on_a_friend(self):
+        magic = COUNTER_PROFILE.magic
+        assert magic is not None
+        for state, open_to_one in (
+            (shielded(CASTER, on=CASTER, spells=["shield"]), True),
+            (shielded(CASTER, active_spells=["shield"], spells=["shield"]), False),
+        ):
+            castings = policy._castings_open(state, state.by_id(CASTER), magic, False)
+            self.assertEqual(
+                [casting.spell_key for casting in castings],
+                ["shield"] if open_to_one else [],
+            )
+
+    def test_the_computer_puts_up_no_second_one_and_shields_no_one_down(self):
+        already = offered(shielded(FAR_FRIEND), "shield")
+        self.assertGreater(already[CASTER].score, 0)
+        self.assertEqual(already[FRIEND].score, 0)
+        self.assertIn("is under Shield already", already[FRIEND].rationale)
+        own = offered(shielded(FRIEND, on=CASTER), "shield")
+        self.assertEqual(own[CASTER].score, 0)
+        state = mages()
+        state.by_id(FRIEND).conscious = False
+        down = offered(state, "shield")[FRIEND]
+        self.assertEqual(down.score, 0)
+        self.assertIn("unconscious", down.rationale)
+
+
+class ShieldAFriendTest(TestCase):
+    def test_it_goes_up_on_the_friend_named(self):
+        state = mages()
+        events = cast(state, FRIEND, [PLAIN], spell="shield")
+        self.assertEqual(
+            state.by_id(FRIEND).friend_spells, [FriendSpell("shield", CASTER)]
+        )
+        self.assertEqual(state.by_id(FRIEND).active_spells, [])
+        self.assertEqual(state.by_id(CASTER).active_spells, [])
+        self.assertEqual(events[-1]["message"], "Shield shimmers around Fighter 3")
+        self.assertEqual(events[-1]["actor"], "Fighter 1")
+        self.assertEqual(
+            events[-1]["payload"], {"spell": "shield", "active": True, "target": FRIEND}
+        )
+
+    def test_a_cast_that_names_no_one_is_the_casters_own(self):
+        logs = []
+        for target in (None, CASTER):
+            state = mages()
+            logs.append(cast(state, target, [PLAIN], spell="shield"))
+            self.assertEqual(state.by_id(CASTER).active_spells, ["shield"])
+        self.assertEqual(*logs)
+        self.assertEqual(
+            logs[0][-1]["payload"],
+            {"spell": "shield", "active": True},
+        )
+
+    def test_an_enemy_or_one_too_far_is_refused_and_nothing_is_spent(self):
+        for named in (ENEMY, FAR_FRIEND):
+            with self.subTest(named=named):
+                state = mages()
+                events = cast(state, named, [], spell="shield")
+                self.assertEqual(events[0]["payload"]["target_refused"], named)
+                self.assertEqual(state.by_id(CASTER).mana, 10)
+                self.assertEqual(state.by_id(named).friend_spells, [])
+
+    def test_a_failed_roll_puts_up_nothing(self):
+        state = mages()
+        cast(state, FRIEND, [[6, 5, 5]], spell="shield")
+        self.assertEqual(state.by_id(FRIEND).friend_spells, [])
+
+    def test_the_same_one_twice_is_one(self):
+        for target in (CASTER, FRIEND):
+            state = mages()
+            cast(state, target, [PLAIN], spell="shield")
+            cast(state, target, [PLAIN], spell="shield")
+            (kept,) = state.spells_kept_by(state.by_id(CASTER))
+            self.assertEqual(kept, ("shield", state.by_id(target)))
+
+
+class ShieldProtectsTest(TestCase):
+    """Every number against the figure finds a friend's Shield as its own."""
+
+    def both_ways(self) -> list[BattleState]:
+        """The friend under its own Shield, and under the caster's."""
+        return [shielded(FRIEND), shielded(CASTER)]
+
+    def test_each_target_number(self):
+        for state in self.both_ways():
+            bare = mages()
+            for ranged in (False, True):
+                numbers = [
+                    combat_math.attack_numbers(
+                        board.by_id(ENEMY), board.by_id(FRIEND), ranged=ranged
+                    ).target_number
+                    for board in (bare, state)
+                ]
+                self.assertEqual(numbers[1], numbers[0] + 1)
+
+    def test_the_aim_roll_and_the_forecast(self):
+        for state in self.both_ways():
+            enemy = state.by_id(ENEMY)
+            for target, dex in ((FRIEND, enemy.dexterity - 1), (CASTER, 12)):
+                turn_runner, events = runner_on(state, [[2, 2, 2]])
+                turn_runner._aim_misses_by(enemy, state.by_id(target), None)
+                self.assertEqual(events[0]["payload"]["target_number"], dex)
+                self.assertEqual(
+                    policy._aim_roll(enemy, state.by_id(target), []).target, dex
+                )
+            note = policy._aim_roll(enemy, state.by_id(FRIEND), []).text
+            self.assertIn("1 for the target's Shield", note)
+
+    def test_a_roll_that_would_just_have_hit_misses(self):
+        for state, damaged in ((mages(), True), (shielded(CASTER), False)):
+            enemy = state.by_id(ENEMY)
+            enemy.chosen_letter = "h"
+            enemy.chosen_spell = "fire_missile"
+            enemy.chosen_target = FRIEND
+            faces = [PLAIN, [4, 4, 4], *([[5]] if damaged else [])]
+            turn_runner, events = runner_on(state, faces)
+            turn_runner.cast_spell(enemy)
+            self.assertEqual(bool(events_of_type(events, "damage")), damaged)
+
+    def test_a_spell_aimed_at_their_hex(self):
+        for down in (False, True):
+            state = shielded(CASTER)
+            state.by_id(FRIEND).conscious = not down
+            enemy = state.by_id(ENEMY)
+            enemy.chosen_letter = "h"
+            enemy.chosen_spell = "fire_missile"
+            enemy.chosen_target_hex = state.by_id(FRIEND).position
+            turn_runner, events = runner_on(state, [PLAIN, [4, 4, 4]])
+            turn_runner.cast_spell(enemy)
+            self.assertEqual(
+                [
+                    aim["payload"]["target_number"]
+                    for aim in rolls_of(events, "spell aim")
+                ],
+                [11],
+            )
+
+    def test_an_empty_hex_is_aimed_at_as_before(self):
+        self.assertEqual(combat_math.spell_aim_penalty(None), 0)
+
+    def test_it_counts_once_however_many_keep_it_up(self):
+        for state in (
+            shielded(CASTER, FRIEND),
+            shielded(CASTER, FRIEND, FAR_FRIEND),
+        ):
+            friend = state.by_id(FRIEND)
+            self.assertEqual(combat_math.spell_tn_bonus(friend), 1)
+            self.assertEqual(combat_math.spell_aim_penalty(friend), 1)
+
+    def test_it_takes_nothing_off_what_a_burst_or_an_unaimed_spell_does(self):
+        bare, state = mages(), shielded(CASTER)
+        for key in ("fire_ball", "wound"):
+            worth = [
+                combat_math.stops_against_spell(get_spell(key), board.by_id(FRIEND))
+                for board in (bare, state)
+            ]
+            self.assertEqual(*worth)
+        self.assertFalse(get_spell("wound").targeted)
+
+    def test_it_stays_on_a_friend_who_walks_away(self):
+        state = shielded(CASTER)
+        state.by_id(FRIEND).position = (0, 6)
+        renew(state)
+        self.assertEqual(keepers(state), [CASTER])
+        self.assertEqual(combat_math.spell_tn_bonus(state.by_id(FRIEND)), 1)
+
+
+class ShieldRenewedTest(TestCase):
+    """The caster pays, and it ends when they stop or either is lost."""
+
+    def test_the_caster_pays_for_each(self):
+        state = shielded(CASTER, active_spells=["shield"])
+        events = renew(state)
+        self.assertEqual(state.by_id(CASTER).mana, 8)
+        self.assertEqual(state.by_id(FRIEND).mana, 10)
+        self.assertEqual(
+            [event["message"] for event in events],
+            [
+                "Fighter 1 renews Shield (1 mana, 9 left)",
+                "Fighter 1 renews Shield on Fighter 3 (1 mana, 8 left)",
+            ],
+        )
+        self.assertEqual(
+            [event["payload"] for event in events],
+            [
+                {"spell": "shield", "mana_left": 9},
+                {"spell": "shield", "target": FRIEND, "mana_left": 8},
+            ],
+        )
+
+    def test_it_ends_when_they_cannot_pay(self):
+        state = shielded(CASTER, active_spells=["shield"], mana=1)
+        events = renew(state)
+        self.assertEqual(state.by_id(CASTER).active_spells, ["shield"])
+        self.assertEqual(keepers(state), [])
+        self.assertEqual(
+            (events[-1]["message"], events[-1]["payload"]),
+            (
+                "Fighter 1 cannot pay for Shield on Fighter 3; it ends",
+                {"spell": "shield", "target": FRIEND, "ended": True},
+            ),
+        )
+
+    def test_a_grappled_caster_keeps_it_only_by_mastery(self):
+        for mastery, kept in ((1, []), (2, [CASTER])):
+            with self.subTest(mastery=mastery):
+                state = shielded(CASTER, spell_mastery={"shield": mastery})
+                state.by_id(CASTER).grappled_by = ENEMY
+                state.by_id(ENEMY).grappling = CASTER
+                events = renew(state)
+                self.assertEqual(keepers(state), kept)
+                self.assertEqual(state.by_id(CASTER).mana, 9 if kept else 10)
+                if not kept:
+                    self.assertIn(
+                        "cannot sustain Shield on Fighter 3", events[0]["message"]
+                    )
+
+    def test_the_friends_own_grapple_does_not_end_it(self):
+        state = shielded(CASTER)
+        state.by_id(FRIEND).grappled_by = ENEMY
+        state.by_id(ENEMY).grappling = FRIEND
+        renew(state)
+        self.assertEqual(keepers(state), [CASTER])
+
+    def test_it_ends_as_either_is_lost(self):
+        for lose, reason in (
+            ("caster falls", "Fighter 1 can keep it up no longer"),
+            ("caster dies", "Fighter 1 can keep it up no longer"),
+            ("friend dies", "Fighter 3 is dead"),
+        ):
+            with self.subTest(lose=lose):
+                state = shielded(CASTER)
+                state.by_id(CASTER).anchored_turns_running = {"shield": 2}
+                turn_runner, events = runner_on(state)
+                who = state.by_id(FRIEND if lose == "friend dies" else CASTER)
+                if lose == "caster falls":
+                    turn_runner._fall_unconscious(who, [])
+                else:
+                    turn_runner._die(who)
+                self.assertEqual(state.by_id(FRIEND).friend_spells, [])
+                self.assertEqual(state.by_id(CASTER).anchored_turns_running, {})
+                self.assertEqual(
+                    events[-1]["message"], f"Shield on Fighter 3 ends: {reason}"
+                )
+                self.assertEqual(
+                    events[-1]["payload"],
+                    {"spell": "shield", "target": FRIEND, "ended": True},
+                )
+
+    def test_it_stays_on_a_friend_who_falls(self):
+        state = shielded(CASTER)
+        runner_on(state)[0]._fall_unconscious(state.by_id(FRIEND), [])
+        self.assertEqual(keepers(state), [CASTER])
+
+    def test_others_are_left_up(self):
+        state = shielded(CASTER, FAR_FRIEND)
+        runner_on(state)[0]._die(state.by_id(CASTER))
+        self.assertEqual(
+            state.by_id(FRIEND).friend_spells, [FriendSpell("shield", FAR_FRIEND)]
+        )
+
+    def test_one_struck_down_or_removed_between_turns(self):
+        """As a Game Master's edit does it, with no event of the engine's."""
+        for lost in ("caster down", "caster dead", "caster removed", "friend dead"):
+            with self.subTest(lost=lost):
+                state = shielded(CASTER)
+                if lost == "caster down":
+                    state.by_id(CASTER).conscious = False
+                elif lost == "caster dead":
+                    state.by_id(CASTER).alive = False
+                elif lost == "caster removed":
+                    state.combatants.remove(state.by_id(CASTER))
+                else:
+                    state.by_id(FRIEND).alive = False
+                (ended,) = renew(state)
+                self.assertTrue(ended["payload"]["ended"])
+                self.assertEqual(state.by_id(FRIEND).friend_spells, [])
+
+    def test_a_craft_lets_it_go(self):
+        state = shielded(CASTER)
+        state.by_id(CASTER).skill_levels = {KNOT_SKILL: 5}
+        choose_craft(state, "scorch", 1)
+        events = craft(state)
+        self.assertEqual(keepers(state), [])
+        self.assertEqual(
+            events[0]["message"],
+            "Fighter 1 turns to their craft and lets Shield on Fighter 3 go; it ends",
+        )
+        self.assertEqual(
+            events[0]["payload"],
+            {"spell": "shield", "target": FRIEND, "ended": True, "crafting": True},
+        )
+
+    def test_the_growth_stays_while_the_spell_is_up_on_anyone(self):
+        state = shielded(CASTER, active_spells=["shield"])
+        caster = state.by_id(CASTER)
+        caster.anchored_turns_running = {"shield": 2}
+        turn_runner, _events = runner_on(state)
+        turn_runner._end_active_spell(caster, "shield", caster)
+        self.assertEqual(caster.anchored_turns_running, {"shield": 2})
+        turn_runner._end_active_spell(caster, "shield", state.by_id(FRIEND))
+        self.assertEqual(caster.anchored_turns_running, {})
+
+
+class ShieldRunawayTest(TestCase):
+    """A Shield that runs away remembers the friend it was cast on."""
+
+    def running(self, *kept_by: int, target_id: int | None = FRIEND) -> BattleState:
+        """The caster's Shield running for two turns, kept up by each named."""
+        state = shielded(*kept_by)
+        state.by_id(CASTER).runaway = RunawayState("shield", 1, 2, None, target_id)
+        return state
+
+    def test_a_failed_cast_that_runs_away(self):
+        for target, remembered in ((FRIEND, FRIEND), (CASTER, None), (None, None)):
+            with self.subTest(target=target):
+                state = mages(wisdom=18)
+                cast(
+                    state,
+                    target,
+                    [RUNAWAY_TOTAL_FACES],
+                    spell="shield",
+                    profile=FAILING_RUNAWAY_PROFILE,
+                )
+                self.assertEqual(
+                    state.by_id(CASTER).runaway,
+                    RunawayState("shield", 1, target_id=remembered),
+                )
+
+    def test_a_debt_that_runs_away(self):
+        state = mages(mana=0, wisdom=18)
+        state.by_id(CASTER).chosen_borrow = True
+        cast(state, FRIEND, [PLAIN, [8, 8]], spell="shield", profile=SURGE_PROFILE)
+        self.assertEqual(
+            state.by_id(CASTER).runaway, RunawayState("shield", 1, target_id=FRIEND)
+        )
+        self.assertEqual(keepers(state), [CASTER])
+
+    def test_a_countered_casts_debt_that_runs_away(self):
+        magic, surge = COUNTER_PROFILE.magic, SURGE_PROFILE.magic
+        assert magic is not None and surge is not None
+        profile = TarmarProfile(
+            magic=replace(magic, borrowing=surge.borrowing, runaway=surge.runaway)
+        )
+        state = mages(mana=0)
+        choose(state, FRIEND, "shield").chosen_borrow = True
+        choose_counter(state, 3)
+        turn_runner, _events = runner_on(
+            state, [CASTER_LOW, DEFENDER_HIGH, [8, 8]], profile
+        )
+        turn_runner.declare_counter(state.by_id(ENEMY))
+        turn_runner.cast_spell(state.by_id(CASTER))
+        self.assertEqual(keepers(state), [])
+        self.assertEqual(
+            state.by_id(CASTER).runaway, RunawayState("shield", 1, target_id=FRIEND)
+        )
+
+    def test_any_other_spell_remembers_no_one(self):
+        state = mages(wisdom=18, intelligence=18, spells=["heal", "fire_missile"])
+        for spell, target in (("heal", FRIEND), ("fire_missile", ENEMY)):
+            state.by_id(CASTER).runaway = None
+            cast(
+                state,
+                target,
+                [RUNAWAY_TOTAL_FACES],
+                spell=spell,
+                profile=FAILING_RUNAWAY_PROFILE,
+            )
+            self.assertEqual(state.by_id(CASTER).runaway, RunawayState(spell, 1))
+
+    def anchored(self, state: BattleState, anchorer: int) -> dict:
+        """Anchor the caster's Runaway on a roll that holds; the payload."""
+        events = anchor(state, anchorer, [[1, 1]], RUNAWAY_PROFILE, CASTER)
+        payload = anchor_payload(events)
+        self.assertTrue(payload["held"])
+        return payload | {"message": events[-1]["message"]}
+
+    def test_the_caster_anchors_it(self):
+        for kept_by in ((CASTER,), ()):
+            with self.subTest(kept_by=kept_by):
+                state = self.running(*kept_by)
+                payload = self.anchored(state, CASTER)
+                self.assertEqual(keepers(state), [CASTER])
+                self.assertEqual(keepers(state, CASTER), [])
+                self.assertEqual(payload["friend"], FRIEND)
+                # The roll's own number keeps its key: 2d8 under WIS 12.
+                self.assertEqual(payload["target"], 12)
+                self.assertTrue(
+                    payload["message"].endswith(
+                        "it is Fighter 1's to renew or let lapse on Fighter 3"
+                    )
+                )
+                self.assertEqual(
+                    state.by_id(CASTER).anchored_turns_running, {"shield": 2}
+                )
+
+    def test_a_helper_takes_it_over_on_the_same_friend(self):
+        state = self.running(CASTER)
+        self.anchored(state, FAR_FRIEND)
+        self.assertEqual(keepers(state), [FAR_FRIEND])
+        self.assertEqual(state.by_id(FAR_FRIEND).active_spells, [])
+        mana = state.by_id(FAR_FRIEND).mana
+        renew(state)
+        self.assertEqual(state.by_id(FAR_FRIEND).mana, mana - 1)
+        self.assertEqual(state.by_id(CASTER).mana, 10)
+
+    def test_the_friend_takes_it_over_as_its_own(self):
+        state = self.running(CASTER)
+        self.anchored(state, FRIEND)
+        self.assertEqual(state.by_id(FRIEND).active_spells, ["shield"])
+        self.assertEqual(state.by_id(FRIEND).friend_spells, [])
+
+    def test_the_casters_other_shields_are_left_up(self):
+        state = self.running(CASTER)
+        state.by_id(CASTER).active_spells = ["shield"]
+        self.anchored(state, FAR_FRIEND)
+        self.assertEqual(keepers(state, CASTER), [CASTER])
+        own = self.running(CASTER, target_id=None)
+        own.by_id(CASTER).active_spells = ["shield"]
+        self.anchored(own, FAR_FRIEND)
+        self.assertEqual(keepers(own), [CASTER])
+        self.assertEqual(keepers(own, CASTER), [])
+        self.assertEqual(own.by_id(FAR_FRIEND).active_spells, ["shield"])
+
+    def test_with_the_friend_dead_or_gone_it_stops(self):
+        for gone in (False, True):
+            with self.subTest(gone=gone):
+                state = self.running()
+                friend = state.by_id(FRIEND)
+                if gone:
+                    state.combatants.remove(friend)
+                else:
+                    friend.alive = False
+                payload = self.anchored(state, CASTER)
+                self.assertTrue(payload["message"].endswith("it stops"))
+                self.assertEqual(friend.friend_spells, [])
+                self.assertEqual(state.by_id(CASTER).active_spells, [])
+                self.assertEqual(state.by_id(CASTER).anchored_turns_running, {})
+                self.assertIsNone(state.by_id(CASTER).runaway)
+
+    def test_a_helper_caught_by_it_remembers_the_friend(self):
+        for helper, remembered in ((FAR_FRIEND, FRIEND), (FRIEND, None)):
+            with self.subTest(helper=helper):
+                state = self.running()
+                anchor(state, helper, [[8, 8]], RUNAWAY_PROFILE, CASTER)
+                self.assertEqual(
+                    state.by_id(helper).runaway,
+                    RunawayState("shield", 1, 0, CASTER, remembered),
+                )

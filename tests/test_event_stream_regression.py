@@ -8,7 +8,7 @@ threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
 #116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
 tarmar-studio #248's survival-save payloads, #368's bursting Ball
-and its price, and #372's Heal on a friend);
+and its price, and #372's Heal and Shield on a friend);
 each is run here on the current engine and compared event for event, a
 decision's whole menu included, and by the state it ends in.
 """
@@ -24,7 +24,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as thirteen changes
+#: :func:`recordings_hash` does. It is the #90 recording as fourteen changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -62,11 +62,13 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: #368's price for a Ball
 #: (f97bc31dc1c4e466ba986b7dff427ae9260645065a598bf75b7aaf9bbc26ebd7); then
 #: tarmar-studio #372's Heal on a friend, and the battle added for its anchor
-#: roll. The last twelve were measured against the recording before them with
-#: the term held at 0. (The #90 recording itself hashed to
+#: roll (5e89a414d292c1753741507ea18cd779c9581094e327a5e3649f310dcda95e55);
+#: then #372's Shield, and the battle added for it. The last thirteen were
+#: measured against the recording before them with the term held at 0. (The
+#: #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "5e89a414d292c1753741507ea18cd779c9581094e327a5e3649f310dcda95e55"
+    "0dbc54f5c93c8405992ebeeb65fb46a545cc1afaa228731ffc2beda5deb8cebe"
 )
 
 
@@ -109,7 +111,7 @@ class EventStreamRegressionTest(TestCase):
         # nothing else: held at 0, every battle logs what the recording
         # before the bonus holds once #88's, #115's, #65's, #89's and #116's
         # changes, #97's movement lines, tarmar-studio #248's survival-save
-        # payloads, #368's Ball and #372's Heal on a friend are in it (the
+        # payloads, #368's Ball and #372's Heal and Shield are in it (the
         # constant says how that is known), event for event, and ends as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
@@ -169,6 +171,11 @@ class EventStreamRegressionTest(TestCase):
             any("healed" in payload and "target" in payload for payload in payloads),
             "no Heal on a friend",
         )
+        for mark in ("active", "ended"):
+            self.assertTrue(
+                any(mark in payload and "target" in payload for payload in payloads),
+                f"no friend's Shield {mark}",
+            )
         purposes = {payload.get("purpose") for payload in payloads}
         self.assertLessEqual(
             {"casting", "control", "counter", "debt", "spell aim", "anchor"}, purposes

@@ -1549,14 +1549,15 @@ def _aim_roll(
     actor: CombatantState, enemy: CombatantState, deductions: list[_Deduction]
 ) -> _RollUnder:
     """The aim roll a targeted spell makes at an enemy, as the engine makes
-    it: DEX less the penalties and, at a dodging target, the dodge's
-    re-mapped +4 TN (#56)."""
+    it: DEX less the penalties, at a dodging target the dodge's re-mapped +4
+    TN (#56), and at a shielded one its Shield's (tarmar-studio #372)."""
     return _roll_under(
         "DEX",
         actor.dexterity,
         [
             *deductions,
             (combat_math.dodge_against_spell(enemy), "for the target's dodge"),
+            (combat_math.spell_aim_penalty(enemy), "for the target's Shield"),
         ],
     )
 
@@ -1840,6 +1841,37 @@ def _healing_cast(
     )
 
 
+def _buff_cast(
+    actor: CombatantState,
+    figure: CombatantState,
+    letter: str,
+    spell: Spell,
+    casting: _CastingRoll,
+) -> Candidate:
+    """A continuing spell's cast on one figure, worth the same flat value on a
+    friend as on the actor. One on a figure already under that spell, kept up
+    by someone else, adds nothing (house reading ``two_shields_count_once``),
+    and one on a friend who is down is left to a player (house reading
+    ``ai_weighs_a_friend_as_itself``)."""
+    value = PLAYER_ONLY_SCORE
+    if spell.key in combat_math.spells_on(figure):
+        reason = f"and {figure.name} is under {spell.name} already"
+    elif not figure.active:
+        reason = "and the AI shields no one who is unconscious"
+    else:
+        value = product_of(casting.probability, BUFF_SCORE)
+        whom = "" if figure is actor else f" on {figure.name}"
+        reason = f"x {score_text(BUFF_SCORE)} flat value of a defensive buff{whom}"
+    return Candidate(
+        letter,
+        f"CAST SPELL {spell.name}",
+        value,
+        f"{casting.note} {reason} = {score_text(value)}",
+        target_id=figure.combatant_id if spell.friend_beside else None,
+        spell_key=spell.key,
+    )
+
+
 def _casts_of(
     bursts: _BurstWorths,
     actor: CombatantState,
@@ -1850,12 +1882,12 @@ def _casts_of(
     casting_failure: CastingFailureRules | None,
 ) -> list[Candidate]:
     """The casts of one catalog spell under a cast letter: none for a spell
-    not open to the actor (:func:`_cast_open`), one for a healing spell on
-    each figure it may go on (:func:`spell_recipients`), one for a buff, and
-    one at each of ``aimed_at`` for a damaging spell, whose score
-    is its forecast there or, for a spell that bursts, what the whole burst
-    is worth (:func:`_burst_score`)."""
-    if not _cast_open(actor, spell, beyond_purse):
+    not open to the actor (:func:`_open_to`), one on each figure a healing
+    spell or a buff may go on, and one at each of ``aimed_at`` for a damaging
+    spell, whose score is its forecast there or, for a spell that bursts,
+    what the whole burst is worth (:func:`_burst_score`)."""
+    recipients = _open_to(bursts.state, actor, spell, beyond_purse)
+    if not recipients:
         return []
     deductions = _action_roll_deductions(actor)
     casting = _casting_roll(
@@ -1868,15 +1900,12 @@ def _casts_of(
     if spell.heals:
         return [
             _healing_cast(actor, figure, letter, spell, casting)
-            for figure in spell_recipients(bursts.state, actor, spell)
+            for figure in recipients
         ]
     if spell.damage is None:
-        value = product_of(casting.probability, BUFF_SCORE)
-        rationale = (
-            f"{casting.note} x {score_text(BUFF_SCORE)} flat value of a "
-            f"defensive buff = {score_text(value)}"
-        )
-        return [Candidate(letter, name, value, rationale, spell_key=spell.key)]
+        return [
+            _buff_cast(actor, figure, letter, spell, casting) for figure in recipients
+        ]
     candidates = []
     for enemy in aimed_at:
         forecast, rationale = _aimed_casting(actor, enemy, spell, casting, deductions)
@@ -1907,15 +1936,23 @@ def _casts_of(
     return candidates
 
 
-def _cast_open(actor: CombatantState, spell: Spell, beyond_purse: bool) -> bool:
-    """May a cast letter offer this spell's cast at all, before it is
-    priced: within the purse (or ``beyond_purse``), and not a continuing
-    spell already kept up, whose renewal happens in phase 2? The one test
-    for the menu (:func:`_casts_of`) and the counter gate
-    (:func:`_castings_open`)."""
+def _open_to(
+    state: BattleState, actor: CombatantState, spell: Spell, beyond_purse: bool
+) -> list[CombatantState]:
+    """The figures a cast letter may offer this spell's cast on, before it is
+    priced, or none where it is not open at all: those it may be put on
+    (:func:`spell_recipients`), less, for a continuing spell, any the actor
+    already keeps it up on, whose renewal happens in phase 2; and none past
+    the purse, without ``beyond_purse``. A damaging spell that is open names
+    the actor here and is aimed elsewhere. The one test for the menu
+    (:func:`_casts_of`) and the counter gate (:func:`_castings_open`)."""
     if spell.level > actor.mana and not beyond_purse:
-        return False
-    return not (spell.continuing and spell.key in actor.active_spells)
+        return []
+    recipients = spell_recipients(state, actor, spell)
+    if not spell.continuing:
+        return recipients
+    kept = state.spells_kept_by(actor)
+    return [figure for figure in recipients if (spell.key, figure) not in kept]
 
 
 def _true_magic_for(
@@ -1941,7 +1978,7 @@ def _spells_cast(
     (:meth:`.magic.MagicRules.true_castable`). The one enumeration for the
     menu (:func:`_cast_candidates`) and the counter gate
     (:func:`_castings_open`); whether the purse allows each is
-    :func:`_cast_open`'s.
+    :func:`_open_to`'s.
     """
     for key in actor.spells:
         spell = get_spell(key)
@@ -5164,7 +5201,7 @@ def _castings_open(
 
     Listed by the enumerations its menu builds them from: the spells a cast
     letter casts (:func:`_spells_cast`) where one is open to it
-    (:func:`_cast_open`), and the workings it may begin (:func:`_craft_keys`);
+    (:func:`_open_to`), and the workings it may begin (:func:`_craft_keys`);
     in a grapple only those :func:`grapple_allows_casting` lets it make, as
     :func:`_mastery_three_casts` keeps (hand-to-hand is not asked,
     :func:`_may_be_countered`); with ``beyond_purse`` (Borrowing rules that
@@ -5183,7 +5220,7 @@ def _castings_open(
     castings = [
         Candidate("r", "", 0.0, "", spell_key=spell.key, true_cast=as_true is not None)
         for spell, as_true in _spells_cast(caster, magic)
-        if _cast_open(caster, spell, beyond_purse)
+        if _open_to(state, caster, spell, beyond_purse)
     ]
     true_magic = _true_magic_for(caster, magic)
     if true_magic is not None:

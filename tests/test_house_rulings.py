@@ -12,7 +12,16 @@ from unittest import TestCase
 
 import tarmar_rules
 
-from tarmar_engine import actions, burst, engine, hexes, movement, policy, spells
+from tarmar_engine import (
+    actions,
+    burst,
+    combat_math,
+    engine,
+    hexes,
+    movement,
+    policy,
+    spells,
+)
 from tarmar_engine.house_rulings import (
     HOUSE_RULINGS,
     PAGE,
@@ -22,7 +31,7 @@ from tarmar_engine.house_rulings import (
     ruling,
 )
 from tarmar_engine.magic import WORKING_KEY_PREFIX, WORKING_KEY_SEPARATOR
-from tarmar_engine.state import BattleState
+from tarmar_engine.state import BattleState, RunawayState
 
 from .test_engine import ScriptedRoller, events_of_type
 from .test_state import make_combatant
@@ -57,6 +66,9 @@ class HouseRulingsRecordTest(TestCase):
         for key in ("heal", "fatigue", "wound"):
             self.assertEqual(spells.SPELLS[key].damage, value[key], key)
         self.assertEqual(spells.SPELLS["shield"].tn_bonus, value["shield_tn_bonus"])
+        self.assertEqual(
+            spells.SPELLS["shield"].aim_penalty, value["shield_aim_penalty"]
+        )
         self.assertEqual(
             spells.SPELLS["blur"].attacker_penalty, value["blur_attacker_penalty"]
         )
@@ -105,6 +117,40 @@ class HouseRulingsRecordTest(TestCase):
             {"debt_roll": False, "drain": True},
         )
 
+    def test_shield_on_a_friend(self):
+        # tarmar-studio #372. test_friend_spells plays each out.
+        shield = spells.SPELLS["shield"]
+        self.assertEqual(
+            ruling("shield_on_a_friend").value,
+            {"tn_bonus": shield.tn_bonus, "aim_penalty": shield.aim_penalty},
+        )
+        state = BattleState(
+            combatants=[
+                make_combatant(1, q=0, r=0, team="red", mana=5, conscious=False),
+                make_combatant(2, q=1, r=0, team="red", active_spells=["shield"]),
+            ]
+        )
+        caster, friend = state.combatants
+        events: list[dict] = []
+        runner = engine.TurnRunner(state, ScriptedRoller(), events.append)
+        self.assertEqual(ruling("two_shields_count_once").value, "once")
+        for _cast in range(2):
+            runner._put_spell(caster, "shield", friend)
+        self.assertEqual(len(state.spells_kept_by(caster)), 1)
+        self.assertEqual(combat_math.spell_tn_bonus(friend), shield.tn_bonus)
+        self.assertEqual(
+            ruling("shield_against_spells").value, "off the aim roll alone"
+        )
+        self.assertEqual(combat_math.spell_aim_penalty(friend), shield.aim_penalty)
+        self.assertEqual(ruling("friend_spell_ends_with_either").value, "at once")
+        runner._end_cut_off_spells()
+        self.assertEqual(state.spells_kept_by(caster), [])
+        holder, field_name = ruling("anchored_spell_stays_on_the_friend").value.split(
+            "."
+        )
+        self.assertEqual(holder, RunawayState.__name__)
+        self.assertTrue(hasattr(RunawayState("shield", 1), field_name))
+
     def test_heal_on_a_friend(self):
         # tarmar-studio #372. test_friend_spells plays each out.
         heal = spells.SPELLS["heal"]
@@ -127,16 +173,17 @@ class HouseRulingsRecordTest(TestCase):
             "a living teammate in the next hex",
         )
         self.assertEqual(policy.spell_recipients(state, caster, heal), [caster, friend])
-        self.assertEqual(
-            ruling("ai_weighs_a_friend_as_itself").value, "by the Fatigue restored"
-        )
-        mine, theirs = (
-            policy._healing_cast(
-                caster, figure, "h", heal, policy._CastingRoll(0.5, "P(cast) 0.500")
-            ).score
-            for figure in (caster, friend)
-        )
-        self.assertEqual(mine, theirs)
+        self.assertEqual(ruling("ai_weighs_a_friend_as_itself").value, "as on itself")
+        roll = policy._CastingRoll(0.5, "P(cast) 0.500")
+        for priced, spell in (
+            (policy._healing_cast, heal),
+            (policy._buff_cast, spells.SPELLS["shield"]),
+        ):
+            mine, theirs = (
+                priced(caster, figure, "h", spell, roll).score
+                for figure in (caster, friend)
+            )
+            self.assertEqual(mine, theirs)
         # test_friend_spells.HealBodyTest and HealAndTheTurnTest pin these.
         self.assertEqual(
             ruling("heal_strong_roll").value, "a tier with an effect bonus"

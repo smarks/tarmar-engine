@@ -2245,14 +2245,16 @@ goes wide and bursts there the same way.
 The readings are in `tarmar_engine.house_rulings` (`ball_burst` and the other
 `ball_` entries, `workings_do_not_burst`).
 
-## Heal on a friend (v0.9.33)
+## Heal and Shield on a friend (v0.9.33)
 
-Heal works on the caster or a friend beside the caster (Spencer's ruling of
-2026-12-15, tarmar-studio #372): 1d6 Fatigue as before, and 1 Body too on a
-strong casting roll.
+Heal and Shield work on the caster or a friend beside the caster (Spencer's
+rulings of 2026-12-15, tarmar-studio #372). Heal restores 1d6 Fatigue as
+before, and 1 Body too on a strong casting roll. Shield adds 1 to the Target
+Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
 
 - **Which spells.** `Spell.friend_beside` marks them. `Spell.body_when_strong`
-  is the Body a strong roll restores.
+  is the Body a strong roll restores, `Spell.aim_penalty` what a Shield takes
+  off an aim roll.
 - **Choosing.** The menu lists one cast for each figure the spell may be put
   on, the caster first, `target_id` naming it: the caster's own id, or a
   friend's. It lists them whether or not `every_target` is set. A cast with no
@@ -2263,7 +2265,7 @@ strong casting roll.
 - **A friend** is a living teammate, conscious or not, in a hex next to the
   caster when the spell is cast. One who has died or walked off by then is
   refused in an `info` event (`spell`, `target_refused`, `reason`) before
-  anything is rolled or spent, and nobody is healed instead.
+  anything is rolled or spent, and the spell goes on nobody instead.
 - **Moving.** The engine's step back before the cast, and the turn that ends
   it, keep the caster beside the friend they named. The caster does not turn to
   face them.
@@ -2272,14 +2274,45 @@ strong casting roll.
   "Ada heals 9 fatigue for Brin (29/40) and 1 body (21/27)".
 - **A strong roll** is one whose success tier, in the injected magic rules,
   gives an effect bonus. With no magic rules there is none.
-- **Contests.** A countered Heal is pressed by casting it on the same figure.
+- **A friend's Shield** is kept on the friend, in
+  `CombatantState.friend_spells`, a list of `FriendSpell` (`spell_key`,
+  `caster_id`); `active_spells` is still a figure's own spells on itself.
+  `combat_math.spells_on(figure)` is every continuing spell up on a figure,
+  each counted once however many keep it up, and every Target Number, aim roll
+  and forecast reads it. `BattleState.spells_kept_by(caster)` is every one a
+  caster keeps up, with the figure it is on.
+- **Against spells.** The 1 comes off any aim roll made at a shielded figure:
+  a cast that names them or the hex they stand in, and a Ball's. It is off
+  for a figure that is down too, where a dodge is lost. It changes nothing
+  else a spell does.
+- **Renewing.** The caster pays for each in phase 2, their own first. The
+  events are as they were, and for a friend's the line names the friend and the
+  payload adds `target`: "Ada renews Shield on Brin (1 mana, 8 left)". The
+  cast's own event does too: "Shield shimmers around Brin". A friend who walks
+  away, or falls, keeps it.
+- **Ending.** It ends as any continuing spell does: unpaid, in a grapple
+  without the mastery, or when its caster begins a craft. It also ends at once
+  when the caster falls or dies or the friend dies, in a `status` event
+  (`spell`, `target`, `ended`). Phase 2 ends one whose caster or friend a Game
+  Master has struck down or removed between turns.
+- **Runaways.** `RunawayState.target_id` is the friend a Shield that ran away
+  was cast on. Anchored, it stays on that friend, the anchorer's to renew, and
+  the anchor's payload adds `friend`, since its `target` is the roll's number;
+  with the friend dead or gone it stops.
+- **Contests.** A countered Heal or Shield is pressed by casting it on the same
+  figure.
 - **The AI** prices a friend as it prices itself, and leaves one who is down to
-  a player, since healing wakes no one.
+  a player, since healing wakes no one. It puts no second Shield on a figure.
 - **Workings** that heal are as they were: any living teammate, at any
   distance, and no Body.
+- **Snapshot.** `friend_spells` and a Runaway's `target_id` are written only
+  when set, under `"figure_additions"` with the aimed hexes, so a battle saved
+  by this release loads in v0.9.32 and before, where no friend is shielded.
 
 The readings are in `tarmar_engine.house_rulings` (`heal_on_a_friend`,
 `heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
+`shield_on_a_friend`, `shield_against_spells`, `two_shields_count_once`,
+`friend_spell_ends_with_either`, `anchored_spell_stays_on_the_friend`,
 `ai_weighs_a_friend_as_itself`).
 
 ## Classic log lines carry their outcome (v0.9.33)

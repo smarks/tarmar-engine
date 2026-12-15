@@ -64,6 +64,7 @@ _FIELDS_A_GENERIC_COUNTER_LEAVES_UNSET: tuple[str, ...] = (
     "continuing",
     "tn_bonus",
     "attacker_penalty",
+    "aim_penalty",
     "element",
     "burst",
     "friend_beside",
@@ -159,8 +160,10 @@ class Spell:
     ignores_armour: bool = False  # mental/direct effects skip stops
     heals: bool = False  # damage expression restores instead
     continuing: bool = False  # renewed each turn in Phase 2 or ends
-    tn_bonus: int = 0  # added to the caster's TN while active
-    attacker_penalty: int = 0  # to-hit penalty on attacks at the caster
+    # While it is kept up, for the figure it was put on:
+    tn_bonus: int = 0  # added to their Target Number
+    attacker_penalty: int = 0  # to-hit penalty on attacks at them
+    aim_penalty: int = 0  # off the DEX a spell is aimed at them on
     element: str | None = None  # an Elemental spell's element, else None
     # Learned and never cast (house reading
     # ``generic_counter_is_learned_never_cast``): its level is the highest
@@ -308,6 +311,8 @@ SPELLS: dict[str, Spell] = {
             targeted=False,
             continuing=True,
             tn_bonus=1,
+            aim_penalty=1,
+            friend_beside=True,
         ),
         *(_generic_counter_spell(level) for level in _GENERIC_COUNTER_LEVELS),
         Spell(

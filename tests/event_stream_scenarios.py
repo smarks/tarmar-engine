@@ -383,6 +383,24 @@ standoff-mages on seed 14, which makes one, joins the fixture. With the STR
 term held at 0 the same 22 battles change, in the same 239 decisions outside
 the teams.
 
+Re-recorded for #372 again, Shield on the same figures and against aimed
+spells. All 25 battles changed:
+
+* in the 17 with no teams, 271 decisions changed. In 269 only their Shield
+  candidates' ``target_id`` did, the caster's own id where it was nobody
+  (duel-mages on seed 3 ends with a figure whose last choice was one). The
+  other two, one in duel-mages on seed 4 and one in standoff-mages on seed 4,
+  weigh spells at an enemy under a Shield, whose aim is now worked on a DEX 1
+  lower, and the aim roll that follows each is made against it: the same dice
+  and the same outcome;
+* the 8 battles of teams offer a Shield on each friend beside the caster, so
+  the seeded draw lands elsewhere from the first decision and each is another
+  battle, ending in a different state.
+
+teams-mages on seed 38, in which one friend keeps a Shield up on another until
+that other dies, joins the fixture. With the STR term held at 0 the same 25
+battles change, in the same 271 decisions outside the teams.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
@@ -581,7 +599,12 @@ def _battles() -> list[RecordedBattle]:
         RecordedBattle(f"{name}-mages", armed(scenarios[name]), magic, True, seed, 8)
         for name, seed in (("teams", 6), ("teams", 14), ("standoff", 14))
     ]
-    return plain + mages + lifted + anchored
+    # One friend keeps a Shield up on another for three turns, until that
+    # other dies (tarmar-studio #372).
+    shielded = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 38, 8)
+    ]
+    return plain + mages + lifted + anchored + shielded
 
 
 #: Every battle of the fixture.

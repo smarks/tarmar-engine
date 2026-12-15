@@ -55,7 +55,8 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "Spell effects: every element's Missile 1d6, Ball 2d6 in the hex it "
         "lands in (ball_burst gives the area) and Bolt 3d6, Heal 1d6 "
         "Fatigue (heal_on_a_friend says to whom), Fatigue 1d6+1, Wound 1d6 to Body, "
-        "Shield +1 TN, Blur -2 to hit. schools-of-magic.md names the spells "
+        "Shield +1 TN and 1 off a spell's aim (shield_on_a_friend), Blur -2 "
+        "to hit. schools-of-magic.md names the spells "
         "and levels; no page gives these numbers.",
         {
             "missile": "1d6",
@@ -65,6 +66,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
             "fatigue": "1d6+1",
             "wound": "1d6",
             "shield_tn_bonus": 1,
+            "shield_aim_penalty": 1,
             "blur_attacker_penalty": 2,
         },
         "tarmar_engine/spells.py SPELLS",
@@ -116,7 +118,8 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "turn that ends it, never take a caster away from a friend beside "
         "them whom the cast names, for the spell could then not be cast. They "
         "step to another hex farther from that enemy, or with no other they "
-        "stand. The friend's own moves are the friend's.",
+        "stand. The friend's own moves are the friend's: a Shield stays on "
+        "one who walks away.",
         "steps elsewhere or stands",
         "tarmar_engine/engine.py kite_step",
         RULING,
@@ -124,15 +127,82 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     ),
     HouseRuling(
         "ai_weighs_a_friend_as_itself",
-        "The AI prices a Heal on a friend beside it as it prices one on "
-        "itself, by the Fatigue it expects to restore, and takes itself first "
-        "when the two are worth the same. It leaves a friend who is down to a "
-        "player, since healing wakes no one. It does not price the Body a "
-        "strong roll restores, nor the chance that the friend walks off "
-        "before the spell is cast.",
-        "by the Fatigue restored",
-        "tarmar_engine/policy.py _healing_cast (_casts_of)",
+        "The AI prices a Heal or a Shield on a friend beside it as it prices "
+        "one on itself, a Heal by the Fatigue it expects to restore and a "
+        "Shield at the flat value of a buff, and takes itself first when the "
+        "two are worth the same. It leaves a friend who is down to a player: "
+        "healing wakes no one. A Shield on a figure someone else shields "
+        "already is worth nothing to it. It does not price the Body a strong "
+        "roll restores, the mana each turn's renewal will take, nor the "
+        "chance that the friend walks off before the spell is cast.",
+        "as on itself",
+        "tarmar_engine/policy.py _healing_cast, _buff_cast (_casts_of)",
         TACTIC,
+        "#372",
+    ),
+    HouseRuling(
+        "shield_on_a_friend",
+        "Shield works on the caster or a friend beside the caster. It adds 1 "
+        "to the figure's Target Number and takes 1 off the DEX a spell is "
+        "aimed at them on. The caster pays its renewal.",
+        {"tn_bonus": 1, "aim_penalty": 1},
+        "tarmar_engine/spells.py SPELLS; tarmar_engine/combat_math.py "
+        "spell_tn_bonus (attack_numbers), spell_aim_penalty (_aim_misses_by, "
+        "policy.py _aim_roll); tarmar_engine/engine.py phase_renew_spells",
+        SPENCER,
+        "#372",
+    ),
+    HouseRuling(
+        "shield_against_spells",
+        "The 1 comes off every aim roll made at a shielded figure: one that "
+        "names them, or names the hex they stand in, and a Ball's as any "
+        "other. A figure that is down is shielded still, where a dodge would "
+        "be lost. It takes nothing off what a spell then does, off another "
+        "figure's share of a burst, or off a spell that makes no aim roll.",
+        "off the aim roll alone",
+        "tarmar_engine/combat_math.py spell_aim_penalty (_aim_misses_by, "
+        "policy.py _aim_roll)",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "two_shields_count_once",
+        "A continuing spell counts once on a figure however many keep it up, "
+        "each paying for their own. One caster keeps it up on a figure once: "
+        "casting it there again spends the mana and changes nothing, and the "
+        "menu does not offer it.",
+        "once",
+        "tarmar_engine/combat_math.py spells_on; tarmar_engine/engine.py "
+        "_put_spell; tarmar_engine/policy.py _open_to, _buff_cast",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "friend_spell_ends_with_either",
+        "A spell kept up on a friend ends as any other does when its caster "
+        "cannot renew it (no mana, a grapple without the mastery, a craft "
+        "begun), and at once when the caster falls unconscious or dies or the "
+        "friend dies. A friend who falls keeps it. One whose caster or friend "
+        "a Game Master has struck down or taken out of the battle between "
+        "turns ends as phase 2 begins. A caster's spell on themselves ends as "
+        "it always has, in phase 2.",
+        "at once",
+        "tarmar_engine/engine.py _end_cut_off_spells (_fall_unconscious, "
+        "_die, phase_renew_spells)",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "anchored_spell_stays_on_the_friend",
+        "The Runaway of a Shield cast on a friend remembers the friend. "
+        "Anchored, the spell is on that friend and the anchorer's to renew, "
+        "whoever anchors it (their own, if the friend does), and the first "
+        "caster no longer keeps it up there. A helper caught by it feeds the "
+        "same one. With the friend dead or out of the battle, anchoring it "
+        "simply ends the Runaway.",
+        "RunawayState.target_id",
+        "tarmar_engine/engine.py _begin_runaway, anchor_runaway",
+        RULING,
         "#372",
     ),
     HouseRuling(
@@ -1167,7 +1237,8 @@ HOUSE_RULINGS += (
         "loses it if it held it. The anchorer keeps it going by renewing it "
         "in phase 2 or it lapses unpaid, as any continuing spell (the engine "
         "offers no other choice to end it). Any other spell has had its "
-        "effect, so anchoring it simply ends the Runaway.",
+        "effect, so anchoring it simply ends the Runaway. One cast on a "
+        "friend stays on them (anchored_spell_stays_on_the_friend).",
         "CombatantState.active_spells",
         "tarmar_engine/engine.py anchor_runaway",
         RULING,
@@ -1706,7 +1777,7 @@ HOUSE_RULINGS += (
         "the figure must be, and restores no Body on a strong roll. Heal, "
         "the catalog's spell, has rules of its own (heal_on_a_friend).",
         "the caster or a living teammate",
-        "tarmar_engine/engine.py _healed_figure (_resolve_cast), _resolve_cast "
+        "tarmar_engine/engine.py _spell_recipient (_resolve_cast), _resolve_cast "
         "(_roll_and_resolve); tarmar_engine/state.py BattleState.teammates_of; "
         "tarmar_engine/policy.py _crafts_of (_craft_candidates, _score_options)",
         RULING,
