@@ -236,6 +236,10 @@ SHEATHED = "sheathed"
 #: partner by any move that leaves it (Spencer's ruling 17 of 2026-12-09,
 #: tarmar-engine #116).
 HTH_ENDED = "hth_ended"
+#: The payload key of the line saying a forced retreat that was owed is not
+#: made, naming which of the two were in a grapple that ended this turn
+#: (tarmar-studio #372).
+RETREAT_BARRED_BY_A_HOLD = "retreat_barred_by_a_hold"
 #: The payload key of the line saying a DISENGAGE (n) chosen while engaged,
 #: before an enemy came into hand-to-hand with the figure, is made as the
 #: hand-to-hand one, v (ruling 17); its value is
@@ -1000,9 +1004,43 @@ class TurnRunner:
             if not self.profile.retreat.pusher_eligible(combatant):
                 continue
             victim = self.profile.retreat.victim_of(self.state, combatant)
-            if victim is not None:
-                self.push_back(combatant, victim)
+            if victim is None:
+                continue
+            # Asked last, so the log speaks of the wait only where a retreat
+            # would otherwise have been forced.
+            just_parted = self.profile.retreat.fresh_from_a_hold(combatant, victim)
+            if just_parted:
+                self._no_retreat_after_a_hold(combatant, victim, just_parted)
+                continue
+            self.push_back(combatant, victim)
         self.survival_saves()
+
+    def _no_retreat_after_a_hold(
+        self,
+        pusher: CombatantState,
+        victim: CombatantState,
+        just_parted: list[CombatantState],
+    ) -> None:
+        """Say why a retreat that was owed is not forced: ``just_parted``,
+        one of the two or both, came out of a grapple this turn (Spencer's
+        ruling of 2026-12-15, tarmar-studio #372)."""
+        who = (
+            f"{just_parted[0].name} was"
+            if len(just_parted) == 1
+            else "both of them were"
+        )
+        self.emit(
+            "info",
+            f"{pusher.name} cannot force {victim.name} back a hex: "
+            f"{who} in a grapple that ended this turn",
+            actor=pusher.name,
+            payload={
+                RETREAT_BARRED_BY_A_HOLD: [
+                    figure.combatant_id for figure in just_parted
+                ],
+                "victim": victim.combatant_id,
+            },
+        )
 
     # ------------------------------------------------------------- subroutines
     def _footprint_clear(self, combatant: CombatantState, anchor, facing) -> bool:
@@ -2859,11 +2897,17 @@ class TurnRunner:
         actor_name: str,
         told: Mapping[str, object] | None = None,
     ) -> None:
-        """End a hold and say so. ``told`` is the roll that ended it
-        (:func:`told_by`), or ``None`` where no roll did.
+        """End a hold and say so: the one way it ends, whatever ended it.
+        ``told`` is the roll that did (:func:`told_by`), or ``None`` where
+        none did.
+
+        Neither figure forces a retreat, or is forced into one, for the rest
+        of the turn (``CombatantState.hold_ended_this_turn``, tarmar-studio
+        #372).
         """
         grappler.grappling = None
         grapplee.grappled_by = None
+        grappler.hold_ended_this_turn = grapplee.hold_ended_this_turn = True
         self.emit(
             "status",
             message,

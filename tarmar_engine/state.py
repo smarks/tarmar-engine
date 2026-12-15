@@ -468,6 +468,11 @@ class CombatantState:
     # armour stopped; spells are not physical hits (tarmar-studio #813).
     dealt_physical_hit_this_turn: bool = False
     took_physical_hit_this_turn: bool = False
+    #: Did a grapple this figure was in, holding or held, end this turn,
+    #: whichever way? Forced Retreat is closed to it, by it and against it,
+    #: until the next turn (``retreat.TarmarForcedRetreat.fresh_from_a_hold``,
+    #: tarmar-studio #372). Written to a snapshot only when set.
+    hold_ended_this_turn: bool = False
     # Enemies this figure was adjacent to when it disengaged (option n) this
     # turn: a slower one may still strike it, at the adjDEX difference
     # (special-combat-situations.md, tarmar-studio #777).
@@ -563,6 +568,7 @@ class CombatantState:
         self.took_damage_this_turn = False
         self.dealt_physical_hit_this_turn = False
         self.took_physical_hit_this_turn = False
+        self.hold_ended_this_turn = False
         self.disengaged_from = []
         self.hits_this_turn = 0
         self.retreat_push_targets_this_turn = []
@@ -595,7 +601,12 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
 FIGURE_ADDITIONS_KEY = "figure_additions"
 
 #: The combatant fields kept there, written only when set.
-ADDED_FIELDS: tuple[str, ...] = ("shield_stops", "friend_spells", "chosen_target_hex")
+ADDED_FIELDS: tuple[str, ...] = (
+    "shield_stops",
+    "friend_spells",
+    "chosen_target_hex",
+    "hold_ended_this_turn",
+)
 
 #: The same for the states a combatant holds: by the combatant field, the
 #: fields of it kept there.

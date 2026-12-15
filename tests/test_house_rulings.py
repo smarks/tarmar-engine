@@ -357,6 +357,21 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(entry.value, "stops - shield_stops")
         self.assertEqual(combat_math.stops_counted(held), 5 - 2)
 
+    def test_no_retreat_is_forced_in_the_turn_a_hold_ends(self):
+        from tarmar_engine.retreat import TarmarForcedRetreat
+
+        from .test_state import make_combatant
+
+        entry = ruling("forced_retreat_after_a_hold")
+        self.assertIn(SPENCER, entry.authority)
+        pusher, victim = make_combatant(1), make_combatant(2)
+        rules = TarmarForcedRetreat()
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [])
+        setattr(victim, entry.value, True)
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [victim])
+        victim.reset_for_turn()
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [])
+
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
 

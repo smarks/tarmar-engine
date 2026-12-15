@@ -44,6 +44,7 @@ def aimed_battle() -> BattleState:
     """Two figures, the first with everything set that v0.9.32 lacks."""
     caster = make_combatant(1, chosen_target_hex=(3, -1))
     caster.stops, caster.shield_stops = 5, 2
+    caster.hold_ended_this_turn = True
     caster.friend_spells = [FriendSpell("shield", 2)]
     caster.runaway = RunawayState("shield", 1, 2, target_id=2)
     caster.contest = ContestState("fire_missile", None, [2], 1, target_hex=(2, 0))
@@ -82,6 +83,7 @@ class RollbackTest(TestCase):
                     "shield_stops": 2,
                     "friend_spells": [{"spell_key": "shield", "caster_id": 2}],
                     "chosen_target_hex": (3, -1),
+                    "hold_ended_this_turn": True,
                     "runaway": {"target_id": 2},
                     "contest": {"target_hex": (2, 0)},
                 }
@@ -102,6 +104,7 @@ class RollbackTest(TestCase):
         caster = BattleState.from_dict(saved).by_id(1)
         assert caster.contest is not None and caster.runaway is not None
         self.assertEqual((caster.stops, caster.shield_stops), (5, 0))
+        self.assertFalse(caster.hold_ended_this_turn)
         self.assertEqual(caster.friend_spells, [])
         self.assertIsNone(caster.runaway.target_id)
         self.assertIsNone(caster.chosen_target_hex)

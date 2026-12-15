@@ -11,7 +11,9 @@ code:
   neighbour, :meth:`TarmarForcedRetreat.retreat_hexes`), and only a victim
   with no clear hex at all rolls 3d6 ≤ DEX or falls prone. The TurnRunner
   keeps doing the pushing and event emission, and asks its retreat chooser
-  which hex and whether to advance; this class supplies the rules.
+  which hex and whether to advance; this class supplies the rules. A
+  grapple bars it while it lasts and for the rest of the turn it ends in
+  (:meth:`TarmarForcedRetreat.fresh_from_a_hold`).
 * :class:`MeleeStyleForcedRetreat` — melee's structural mechanics
   (``engine/state.py`` ``_ForceRetreatMixin``): only *melee* damage arms a
   push, per specific target hit (a missile or thrown hit never does), each
@@ -57,6 +59,14 @@ class ForcedRetreatRules:
     ) -> CombatantState | None:
         """Whom the eligible pusher shoves, or ``None``."""
         raise NotImplementedError
+
+    def fresh_from_a_hold(
+        self, pusher: CombatantState, victim: CombatantState
+    ) -> list[CombatantState]:
+        """Which of the two a hold that ended this turn keeps out of the
+        retreat ``pusher`` would otherwise force on ``victim``. Empty, as
+        here for rules with no such wait, lets it go ahead."""
+        return []
 
     def retreat_hexes(
         self,
@@ -157,6 +167,18 @@ class TarmarForcedRetreat(ForcedRetreatRules):
         if hexes.figure_locked_by_grapple(victim.grappled_by, victim.grappling):
             return None
         return victim
+
+    def fresh_from_a_hold(
+        self, pusher: CombatantState, victim: CombatantState
+    ) -> list[CombatantState]:
+        """Each of the two that was in a grapple which ended this turn.
+
+        hand-to-hand-and-grappling.md: "Retreat becomes available again the
+        turn after the grapple ends." Whichever way it ended, and whether the
+        figure was the one holding or the one held (Spencer's ruling of
+        2026-12-15, tarmar-studio #372).
+        """
+        return [figure for figure in (pusher, victim) if figure.hold_ended_this_turn]
 
 
 class MeleeStyleForcedRetreat(ForcedRetreatRules):

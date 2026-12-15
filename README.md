@@ -2397,6 +2397,17 @@ The house rulings record has an entry for each.
   `"figure_additions"` as a chosen hex is, so a battle saved before it plays
   on as it did, the held figure keeping the stops. A value below 0 or above
   `stops` raises `ValueError`.
+- **No forced retreat in the turn a hold ends (#372, D13).** Neither figure
+  of a grapple that ended this turn forces a retreat or is forced into one,
+  whichever way it ended; both may the next turn. Where a retreat would
+  otherwise have been forced an `info` event says so: "Brana cannot force
+  Corin back a hex: both of them were in a grapple that ended this turn", its
+  payload `retreat_barred_by_a_hold` (the ids of those who were)
+  and `victim`. The retreat chooser is not asked and no save is rolled.
+  `CombatantState.hold_ended_this_turn` carries it through a turn played a
+  phase at a time; it is in a snapshot only when set, and the next turn's
+  start clears it. A `ForcedRetreatRules` of a game's own gets no such wait
+  unless it defines `fresh_from_a_hold`.
 
 ## What it sits on
 

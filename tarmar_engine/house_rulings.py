@@ -445,6 +445,20 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#813",
     ),
     HouseRuling(
+        "forced_retreat_after_a_hold",
+        "No figure forces a retreat, or is forced into one, in the turn a "
+        "grapple it was in ended, the one holding and the one held alike and "
+        "whichever way it ended: struggled free, released, or one of the two "
+        "felled. It is possible again the next turn "
+        "(hand-to-hand-and-grappling.md: 'Retreat becomes available again the "
+        "turn after the grapple ends').",
+        "hold_ended_this_turn",
+        "tarmar_engine/retreat.py TarmarForcedRetreat.fresh_from_a_hold; "
+        "engine.py phase_forced_retreat, _end_grapple",
+        SPENCER + " (2026-12-15); " + PAGE,
+        "#372",
+    ),
+    HouseRuling(
         "forced_retreat_choice",
         "The pusher chooses the hex ('any direction') and whether to advance; "
         "the AI pushes straight back when that hex is clear and advances "

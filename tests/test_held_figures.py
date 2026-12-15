@@ -1,4 +1,4 @@
-"""What a figure held in a grapple loses, against weapons and spells alike.
+"""What a figure held in a grapple loses, and what the hold's end leaves.
 
 hand-to-hand-and-grappling.md, "Being Grappled": a held figure cannot "gain
 any benefit from a shield, or Dodge/Defend". Each test holds the engine's
@@ -7,12 +7,18 @@ same figure gives when nobody holds it.
 """
 
 from unittest import TestCase
+from unittest.mock import patch
 
-from tarmar_engine import combat_math, engine, hexes
+from tarmar_engine import combat_math, engine, hexes, retreat
 from tarmar_engine.spells import DODGE_DEX_CHECK_PENALTY
-from tarmar_engine.state import FIGURE_ADDITIONS_KEY, BattleState, WeaponState
+from tarmar_engine.state import (
+    FIGURE_ADDITIONS_KEY,
+    BattleState,
+    CombatantState,
+    WeaponState,
+)
 
-from .test_engine import ScriptedRoller, events_of_type
+from .test_engine import ScriptedRoller, duel_state, events_of_type, roll_purposes
 from .test_forecast_penalties import engine_rolls, option
 from .test_magic import wizard_state
 from .test_policy import bow
@@ -262,3 +268,173 @@ class HeldFiguresShieldTest(TestCase):
             self.assertIn("shield_stops", str(refused.exception))
         all_shield = make_combatant(stops=SHIELD, shield_stops=SHIELD)
         self.assertEqual(combat_math.stops_counted(all_shield), SHIELD)
+
+
+class RetreatAfterAHoldTest(TestCase):
+    """tarmar-studio #372, D13: no forced retreat by or against a figure whose
+    hold ended this turn, whichever way it ended. Fighter 1 holds Fighter 2;
+    Fighter 3 stands beside them both."""
+
+    def setUp(self):
+        self.state = duel_state()
+        self.captor, self.captive = self.state.by_id(1), self.state.by_id(2)
+        self.captor.grappling, self.captive.grappled_by = 2, 1
+        self.bystander = make_combatant(3, q=1, r=-1, facing=3)
+        self.state.combatants.append(self.bystander)
+        self.events: list[dict] = []
+
+    def runner(self, *faces: list[int]) -> engine.TurnRunner:
+        return engine.TurnRunner(
+            self.state, ScriptedRoller(list(faces)), self.events.append
+        )
+
+    def struggle_free(self) -> None:
+        """With nowhere to step to, so the two are still side by side."""
+        with patch.object(engine.TurnRunner, "_step_destination", return_value=None):
+            self.runner([1, 1, 1, 1]).grapple_struggle_free(self.captive)
+
+    def release(self) -> None:
+        self.captor.chosen_letter = "release"
+        self.runner().execute_action(self.captor)
+
+    def fell(self, figure: CombatantState) -> None:
+        figure.fatigue = 0
+        self.runner().check_unconsciousness(figure, [])
+
+    def owe_a_push(self, pusher: CombatantState, victim: CombatantState) -> None:
+        pusher.dealt_physical_hit_this_turn = True
+        pusher.took_physical_hit_this_turn = False
+        pusher.chosen_target = victim.combatant_id
+
+    def retreats(self) -> list[str]:
+        """The forced-retreat phase's lines, the phase heading aside."""
+        self.events.clear()
+        self.runner().phase_forced_retreat()
+        return [e["message"] for e in self.events if e["event_type"] != "phase"]
+
+    def assert_barred(
+        self, pusher: CombatantState, victim: CombatantState, *who: CombatantState
+    ) -> None:
+        """The push owed is not made, the log says why, and the same push is
+        made once the turn has turned."""
+        start = victim.position
+        self.owe_a_push(pusher, victim)
+        (line,) = self.retreats()
+        was = "both of them were" if len(who) == 2 else f"{who[0].name} was"
+        self.assertEqual(
+            line,
+            f"{pusher.name} cannot force {victim.name} back a hex: "
+            f"{was} in a grapple that ended this turn",
+        )
+        (barred,) = events_of_type(self.events, "info")
+        self.assertEqual(
+            barred["payload"],
+            {
+                "retreat_barred_by_a_hold": [figure.combatant_id for figure in who],
+                "victim": victim.combatant_id,
+            },
+        )
+        self.assertEqual(victim.position, start)
+        for figure in self.state.combatants:
+            figure.reset_for_turn()
+        self.owe_a_push(pusher, victim)
+        (line,) = self.retreats()
+        self.assertIn(f"{pusher.name} forces {victim.name} back a hex", line)
+
+    def test_after_struggling_free_neither_pushes_the_other(self):
+        for pusher, victim in ((1, 2), (2, 1)):
+            with self.subTest(pusher=pusher):
+                self.setUp()
+                self.struggle_free()
+                first, second = self.state.by_id(pusher), self.state.by_id(victim)
+                self.assert_barred(first, second, first, second)
+
+    def test_after_a_release(self):
+        self.release()
+        self.assert_barred(self.captive, self.captor, self.captive, self.captor)
+
+    def test_after_the_captor_is_felled(self):
+        """The captor down beside them is no more to be pushed than they are
+        to push."""
+        self.fell(self.captor)
+        self.assert_barred(self.captive, self.captor, self.captive, self.captor)
+
+    def test_after_the_captive_is_felled(self):
+        self.fell(self.captive)
+        self.assert_barred(self.captor, self.captive, self.captor, self.captive)
+
+    def test_someone_elses_push_against_either_waits_too(self):
+        for victim in (1, 2):
+            with self.subTest(victim=victim):
+                self.setUp()
+                self.bystander.position = (0, 1)  # beside both
+                self.release()
+                fresh = self.state.by_id(victim)
+                self.assert_barred(self.bystander, fresh, fresh)
+
+    def test_either_pushing_someone_else_waits_too(self):
+        for pusher in (1, 2):
+            with self.subTest(pusher=pusher):
+                self.setUp()
+                self.bystander.position = (0, 1)
+                self.release()
+                fresh = self.state.by_id(pusher)
+                self.assert_barred(fresh, self.bystander, fresh)
+
+    def test_a_victim_with_no_way_back_rolls_no_save(self):
+        self.release()
+        self.owe_a_push(self.captor, self.captive)
+        with patch.object(
+            retreat.TarmarForcedRetreat, "retreat_hexes", return_value=[]
+        ):
+            self.retreats()
+        self.assertEqual(roll_purposes(self.events), [])
+        self.assertFalse(self.captive.prone)
+
+    def test_the_log_is_silent_where_no_retreat_was_owed(self):
+        def no_hit() -> None:
+            self.captor.dealt_physical_hit_this_turn = False
+
+        def hit_back() -> None:
+            self.captor.took_physical_hit_this_turn = True
+
+        def out_of_reach() -> None:
+            self.captive.position = (3, 0)
+
+        def held_again() -> None:
+            self.captor.grappling, self.captive.grappled_by = 2, 1
+
+        for spoil in (no_hit, hit_back, out_of_reach, held_again):
+            with self.subTest(spoil=spoil.__name__):
+                self.setUp()
+                self.release()
+                self.owe_a_push(self.captor, self.captive)
+                spoil()
+                self.assertEqual(self.retreats(), [])
+
+    def test_a_push_between_two_others_goes_ahead(self):
+        self.release()
+        other = make_combatant(4, q=2, r=-1, facing=3)
+        self.state.combatants.append(other)
+        self.owe_a_push(self.bystander, other)
+        (line,) = self.retreats()
+        self.assertIn("forces Fighter 4 back a hex", line)
+
+    def test_a_turn_saved_part_way_through_remembers_the_hold(self):
+        self.assertNotIn(FIGURE_ADDITIONS_KEY, self.state.to_dict())
+        self.release()
+        saved = self.state.to_dict()
+        for figure in saved["combatants"]:
+            self.assertNotIn("hold_ended_this_turn", figure)
+        loaded = BattleState.from_dict(saved)
+        self.assertEqual(
+            [figure.hold_ended_this_turn for figure in loaded.combatants],
+            [True, True, False],
+        )
+
+    def test_rules_with_no_such_wait_push_as_before(self):
+        self.captor.hold_ended_this_turn = True
+        self.assertEqual(
+            retreat.ForcedRetreatRules().fresh_from_a_hold(self.captor, self.captive),
+            [],
+        )

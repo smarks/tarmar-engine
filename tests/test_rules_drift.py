@@ -362,6 +362,10 @@ class GrappleDriftGuard(TestCase):
         self.assertIn(
             "Not available against — or to — a grappled figure", self.markdown
         )
+        self.assertIn(
+            "Retreat becomes available again the turn after the grapple ends",
+            self.markdown,
+        )
 
     def test_movement_lock_matches_the_page(self):
         self.assertIn(
