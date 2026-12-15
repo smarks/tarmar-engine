@@ -2195,8 +2195,12 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   working may not: the craft action is refused in the same event, gathers
   nothing, and a craft that stands goes on standing.
 - **Snapshot.** `CombatantState.chosen_target_hex` and a contest's
-  `target_hex` are written only when set; a snapshot saved before this loads
-  with `None`.
+  `target_hex` are written only when set, and not on the figure but under
+  `"figure_additions"` at the top of the snapshot, by combatant id. v0.9.32
+  and before refuse a figure with a field they do not know and ignore a key
+  they do not know there, so a battle saved by this release still loads in
+  them, with no hex. Save one figure through `to_dict`, not `asdict`, if it
+  must load there too. A snapshot saved before this loads with `None`.
 
 The readings are in `tarmar_engine.house_rulings`
 (`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,

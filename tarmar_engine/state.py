@@ -186,7 +186,7 @@ class ContestState:
         turns: How many times it has been countered in this contest.
         target_hex: The hex it was aimed at, for a cast that named a hex and
             no figure (tarmar-studio #365), or ``None``. Written to a
-            snapshot only when set.
+            snapshot only when set, under :data:`FIGURE_ADDITIONS_KEY`.
     """
 
     spell_key: str
@@ -399,7 +399,7 @@ class CombatantState:
     #: The hex the chosen cast is aimed at, axial ``(q, r)``, or ``None`` for
     #: one aimed at a figure (tarmar-studio #365;
     #: ``tarmar_engine.policy.legal_aim_hexes``). Written to a snapshot only
-    #: when set.
+    #: when set, under :data:`FIGURE_ADDITIONS_KEY`.
     chosen_target_hex: tuple[int, int] | None = None
     chosen_spell: str = ""
     #: Extra mana the chosen cast pushes into its spell (tarmar-engine #27);
@@ -539,8 +539,21 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
     "crafting",
     "granted_workings",
     "chosen_true_cast",
-    "chosen_target_hex",
 )
+
+#: The snapshot's key for what a figure holds that v0.9.32 and before have no
+#: field for. Those versions refuse a figure with a field they do not know and
+#: pass over a key they do not know beside the figures, so a battle saved here
+#: still loads in them, without what is under it (tarmar-studio #365: the
+#: studio must be able to roll back).
+FIGURE_ADDITIONS_KEY = "figure_additions"
+
+#: The combatant fields kept there, written only when set.
+ADDED_FIELDS: tuple[str, ...] = ("chosen_target_hex",)
+
+#: The same for the states a combatant holds: by the combatant field, the
+#: fields of it kept there.
+ADDED_STATE_FIELDS: Mapping[str, tuple[str, ...]] = {"contest": ("target_hex",)}
 
 #: The combatant fields a snapshot holds as a mapping, and the state class
 #: :meth:`BattleState.from_dict` rebuilds each as.
@@ -553,11 +566,15 @@ _SNAPSHOT_STATE_CLASSES: Mapping[str, type] = {
 
 
 def _snapshot_defaults() -> dict[str, object]:
-    """The default of each field in :data:`SNAPSHOT_FIELDS_WRITTEN_WHEN_SET`,
-    as :func:`dataclasses.asdict` writes it, for comparison only."""
+    """The default of each field in :data:`SNAPSHOT_FIELDS_WRITTEN_WHEN_SET`
+    and :data:`ADDED_FIELDS`, as :func:`dataclasses.asdict` writes it, for
+    comparison only."""
     defaults: dict[str, object] = {}
     for combatant_field in fields(CombatantState):
-        if combatant_field.name not in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
+        if combatant_field.name not in (
+            *SNAPSHOT_FIELDS_WRITTEN_WHEN_SET,
+            *ADDED_FIELDS,
+        ):
             continue
         if combatant_field.default_factory is not MISSING:
             defaults[combatant_field.name] = combatant_field.default_factory()
@@ -568,6 +585,37 @@ def _snapshot_defaults() -> dict[str, object]:
 
 #: What each field written only when set holds when it is not.
 SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = _snapshot_defaults()
+
+
+def _take_additions(figure: dict) -> dict:
+    """Take out of a figure's snapshot what goes under
+    :data:`FIGURE_ADDITIONS_KEY`, and return what of it is set."""
+    additions: dict = {}
+    for name in ADDED_FIELDS:
+        value = figure.pop(name)
+        if value != SNAPSHOT_FIELD_DEFAULTS[name]:
+            additions[name] = value
+    for holder, names in ADDED_STATE_FIELDS.items():
+        held = figure.get(holder)
+        if held is None:
+            continue
+        taken = {name: held.pop(name) for name in names}
+        kept = {name: value for name, value in taken.items() if value is not None}
+        if kept:
+            additions[holder] = kept
+    return additions
+
+
+def _with_additions(figure: dict, additions: dict) -> dict:
+    """A figure's snapshot with its additions (:func:`_take_additions`) put
+    back; ``figure`` is left as it was."""
+    whole = {**figure}
+    for name, value in additions.items():
+        if name in ADDED_STATE_FIELDS:
+            whole[name] = {**figure[name], **value}
+        else:
+            whole[name] = value
+    return whole
 
 
 @dataclass
@@ -708,25 +756,32 @@ class BattleState:
         # bounds (tarmar-studio #37), Borrowing's debt
         # and choice (tarmar-engine #28), a Runaway and its anchor choice
         # (#30), a counter, a contest and a counter choice (#31), a
-        # craft, granted workings and a True cast choice (#77) and the hex a
-        # cast or a contest is aimed at (tarmar-studio #365) are
+        # craft, granted workings and a True cast choice (#77) are
         # written only when set, so a battle that uses none of them
         # snapshots as it always has. "Set" is "not the default": a chosen
-        # anchor may name combatant 0.
+        # anchor may name combatant 0. What an older engine has no field for
+        # goes beside the figures, by combatant id (a string, as JSON has
+        # it), and only when some figure has any.
+        added: dict[str, dict] = {}
         for combatant in data["combatants"]:
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
                 if combatant[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
                     del combatant[name]
-            contest = combatant.get("contest")
-            if contest is not None and contest["target_hex"] is None:
-                del contest["target_hex"]
+            additions = _take_additions(combatant)
+            if additions:
+                added[str(combatant["combatant_id"])] = additions
+        if added:
+            data[FIGURE_ADDITIONS_KEY] = added
         return data
 
     @classmethod
     def from_dict(cls, data: dict) -> BattleState:
         combatants = []
+        added = data.get(FIGURE_ADDITIONS_KEY, {})
         for raw_entry in data.get("combatants", []):
-            entry = dict(raw_entry)
+            entry = _with_additions(
+                raw_entry, added.get(str(raw_entry.get("combatant_id")), {})
+            )
             weapon = WeaponState(**entry.pop("weapon", {}))
             # Before v0.9.5 the stress flag sat on the combatant; a snapshot
             # written then carries it there, and it belongs to the weapon.
