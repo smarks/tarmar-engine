@@ -27,6 +27,9 @@ RECORDED_STEP_COUNT = re.compile(r"\b(\d+) hex\(es\)")
 #: The payload keys a movement line gained after the fixtures were recorded:
 #: the ground covered (#37) and the bearing it ended at (#97).
 ADDED_MOVEMENT_KEYS = frozenset({"net_hexes", "bearing"})
+#: The payload keys the line after a roll gained after the fixtures were
+#: recorded: what the roll was for and how it came out (tarmar-studio #363).
+ADDED_TOLD_KEYS = frozenset({engine.ROLL_PURPOSE_KEY, engine.ROLL_OUTCOME_KEY})
 #: How the bleeding status ended when the fixtures were recorded, before
 #: tarmar-studio #198 named the Game Master in it.
 BLEEDING_ENDING_BEFORE_198 = (
@@ -48,7 +51,19 @@ def _comparable(event: dict) -> dict:
     as the payload's ``net_hexes``, and the bearing it ended at (#97), in
     both too. All are additive and are set aside; the steps taken and the
     hexes moved from and to must not move.
+
+    The line after a roll gained the roll's purpose and outcome, which are set
+    aside where it carries both: a roll's own are compared, and so is the
+    outcome a grapple's line has always had alone.
     """
+    if event["event_type"] != "roll" and ADDED_TOLD_KEYS <= event["payload"].keys():
+        event = event | {
+            "payload": {
+                key: value
+                for key, value in event["payload"].items()
+                if key not in ADDED_TOLD_KEYS
+            }
+        }
     if event["event_type"] == "movement":
         payload = {
             key: value
@@ -214,6 +229,27 @@ class BleedingWordingTest(TestCase):
         self.assertFalse(
             same_event(self.recorded_line("Aldo"), self.recorded_line("Aldo"))
         )
+
+
+class ToldOutcomeTest(TestCase):
+    """What a line gained by telling of its roll is set aside, and a roll's
+    own outcome and a grapple's are not."""
+
+    def line(self, event_type: str, **payload) -> dict:
+        return {"event_type": event_type, "message": "A line", "payload": payload}
+
+    def test_only_a_line_that_gained_both_has_them_set_aside(self):
+        told = {"purpose": "attack", "outcome": "miss"}
+        self.assertTrue(
+            same_event(self.line("info", target=2), self.line("info", target=2, **told))
+        )
+        for recorded, replayed in (
+            (self.line("roll", **told), self.line("roll", **told | {"outcome": "hit"})),
+            (self.line("action", outcome="hit"), self.line("action", outcome="miss")),
+            (self.line("info", target=2), self.line("info", target=3, **told)),
+        ):
+            with self.subTest(recorded=recorded):
+                self.assertFalse(same_event(recorded, replayed))
 
 
 class ReplayTest(TestCase):

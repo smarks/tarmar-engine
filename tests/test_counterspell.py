@@ -800,6 +800,8 @@ class FamiliarityTest(TestCase):
                 "caster_roll",
                 "defender_totals",
                 "countered",
+                "purpose",
+                "outcome",
             ],
         )
         self.assertEqual(

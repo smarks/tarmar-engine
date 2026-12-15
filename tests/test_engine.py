@@ -577,7 +577,13 @@ class SurvivalSavePayloadTest(TestCase):
         )
         self.assertEqual(
             made[0]["payload"],
-            {engine.SURVIVAL_SAVER_KEY: 1, FATIGUE_POOL: -25, BODY_POOL: 20},
+            {
+                engine.SURVIVAL_SAVER_KEY: 1,
+                FATIGUE_POOL: -25,
+                BODY_POOL: 20,
+                "purpose": "survival",
+                "outcome": "clings to life",
+            },
         )
         self.assertEqual([state.by_id(1).alive, state.by_id(2).alive], [True, False])
 

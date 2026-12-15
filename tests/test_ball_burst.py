@@ -306,7 +306,7 @@ class HitTest(TestCase):
                 ("roll", "casting"),
                 ("action", None),
                 ("roll", "spell aim"),
-                ("status", None),
+                ("status", "attack"),
                 ("roll", "spell damage"),
                 ("damage", None),
                 ("damage", None),
@@ -324,6 +324,8 @@ class HitTest(TestCase):
                 ],
                 "struck": [2, 3],
                 "scattered": 0,
+                "purpose": "attack",
+                "outcome": "hit",
             },
         )
         self.assertEqual(
@@ -522,7 +524,7 @@ class ScatterTest(TestCase):
             ],
             [
                 ("roll", "spell aim"),
-                ("info", None),
+                ("info", "attack"),
                 ("roll", "spell scatter"),
                 ("status", None),
                 ("roll", "spell damage"),

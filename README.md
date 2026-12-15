@@ -2348,6 +2348,27 @@ outcome = getattr(line, "outcome", None)  # any other line is a plain str
   does a line whose entry is none of the four words. Nothing else is compared:
   a log edited to the same number of lines keeps the outcomes where they were.
 
+## Tarmar log lines carry their outcome (v0.9.33)
+
+A Tarmar `roll` event has always carried what the roll was for and how it came
+out, as `purpose` and `outcome`. The line after it that says so in words now
+carries both too, so an app can mark that line with the dice hidden
+(tarmar-studio #363). Only payloads changed: no sentence, roll or order.
+
+- **In the roll's own words:** a retreat save, a survival save made, an escape
+  from a hold or from hand-to-hand, drawing a dagger in close, keeping a craft
+  through a hit, a Control Roll, a debt roll, an anchor roll, and a counter,
+  whose line tells the caster's roll.
+- **In an attack's words:** a spell's aim, `"attack"` with `"hit"` or `"miss"`,
+  on the line of a miss, of a spell that lands in an empty hex, and of a Ball
+  that bursts on its mark. One that strikes its target has no line but the
+  damage it does, which is not marked.
+- **Once to a roll.** A later line about what it led to does not repeat it: the
+  cost of a failed debt, a craft lost, where a Ball that missed then burst.
+- **Already there, and left alone:** a blow's and a grapple's line keep
+  `outcome` beside `attack_roll`, and a cast's keeps `success`. None of them
+  carries a `purpose`. A failed survival save is told by the `death` event.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

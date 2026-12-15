@@ -307,7 +307,15 @@ class CastAtAHexTest(TestCase):
             events[-1]["message"],
             "Fighter 1's Fire Missile lands in the hex 3 hexes east and strikes nobody",
         )
-        self.assertEqual(events[-1]["payload"], {"spell": "fire_missile", "struck": []})
+        self.assertEqual(
+            events[-1]["payload"],
+            {
+                "spell": "fire_missile",
+                "struck": [],
+                "purpose": "attack",
+                "outcome": "hit",
+            },
+        )
 
     def test_a_miss_at_a_hex_strikes_nobody_there(self):
         state = wizard_state()

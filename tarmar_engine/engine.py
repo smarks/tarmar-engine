@@ -137,6 +137,23 @@ SURVIVAL_SAVE_DICE = "3d6"
 #: :data:`~.state.BODY_POOL`, so a game can tell two figures of one name
 #: apart and record the pools the save was rolled at (tarmar-studio #248).
 SURVIVAL_SAVER_KEY = "saver"
+#: The payload keys of what a roll was for and how it came out. Every ``roll``
+#: event carries both, and so does the line after a roll that says in words
+#: what came of it, so a game can mark that line while the dice are hidden
+#: (tarmar-studio #363): the roll's own words (:func:`told_by`), or an
+#: attack's for a spell's aim (:func:`aim_told`).
+ROLL_PURPOSE_KEY = "purpose"
+ROLL_OUTCOME_KEY = "outcome"
+#: What an attack roll is for, and how it came out where it struck or did
+#: not, as :func:`tarmar_rules.combat.resolve_attack` words it.
+ATTACK_PURPOSE = "attack"
+ATTACK_HIT = "hit"
+ATTACK_MISS = "miss"
+#: How a roll to keep hold of something came out where it was made: a pushed
+#: spell, a craft through a hit, a debt, a Runaway anchored.
+ROLL_HELD = "held"
+#: How a debt or an anchor roll came out where it was not.
+ROLL_FAILED = "failed"
 #: Who settles a severe critical's bleeding, as its status line says: the
 #: engine marks it and does not tick it (tarmar-studio #198 named the Game
 #: Master here, where the line said "GM-adjudicated").
@@ -326,6 +343,33 @@ class RollUnder:
     natural_total: int
     margin: int
     automatic: bool
+
+
+def told_by(record: RollRecord, outcome: str) -> dict[str, object]:
+    """What a roll was for and how it came out, for the payload of the line
+    that says in words what came of it.
+
+    Each roll is told once: a later line about what it led to (the cost of a
+    failed debt, a craft lost, a Ball that went wide) does not repeat it.
+
+    Args:
+        record: The roll.
+        outcome: The word the roll's own event ends in.
+    """
+    return {ROLL_PURPOSE_KEY: record.purpose, ROLL_OUTCOME_KEY: outcome}
+
+
+def aim_told(missed_by: int) -> dict[str, object]:
+    """How a spell's aim came out, in an attack's words, for the payload of
+    the line that says where the spell went.
+
+    Args:
+        missed_by: What the aim missed by; 0 or under for a hit.
+    """
+    return {
+        ROLL_PURPOSE_KEY: ATTACK_PURPOSE,
+        ROLL_OUTCOME_KEY: ATTACK_MISS if missed_by > 0 else ATTACK_HIT,
+    }
 
 
 class TurnRunner:
@@ -1004,6 +1048,8 @@ class TurnRunner:
             save_target = self.profile.retreat.blocked_save_target(
                 victim
             ) - self.profile.reactions.injury_penalty(victim)
+            fell = "falls"
+            stood = "keeps their feet"
             record, _sequence = self.roll(
                 self.profile.retreat.blocked_save_dice,
                 purpose="retreat save",
@@ -1011,9 +1057,7 @@ class TurnRunner:
                 target_number=save_target,
                 versus="DEX",
                 roll_under=True,
-                judge=lambda made: (
-                    "falls" if made.total > save_target else "keeps their feet"
-                ),
+                judge=lambda made: fell if made.total > save_target else stood,
             )
             if record.total > save_target:
                 victim.prone = True
@@ -1021,13 +1065,14 @@ class TurnRunner:
                     "status",
                     f"{victim.name} has no retreat hex and falls",
                     actor=victim.name,
-                    payload={"prone": True},
+                    payload={"prone": True, **told_by(record, fell)},
                 )
             else:
                 self.emit(
                     "info",
                     f"{victim.name} has no retreat hex but keeps their feet",
                     actor=victim.name,
+                    payload=told_by(record, stood),
                 )
             return
         vacated = victim.position
@@ -1098,6 +1143,7 @@ class TurnRunner:
                 FATIGUE_POOL: combatant.fatigue,
                 BODY_POOL: combatant.body,
             }
+            saved = "clings to life"
             record, sequence = self.roll(
                 SURVIVAL_SAVE_DICE,
                 purpose="survival",
@@ -1105,9 +1151,7 @@ class TurnRunner:
                 modifier=worst_penalty,
                 target_number=save_target,
                 roll_under=True,
-                judge=lambda save: (
-                    "clings to life" if save.total <= save_target else "dies"
-                ),
+                judge=lambda save: saved if save.total <= save_target else "dies",
                 extra_payload=saver,
             )
             if record.total <= save_target:
@@ -1115,7 +1159,7 @@ class TurnRunner:
                     "info",
                     f"{combatant.name} clings to life (survival save made)",
                     actor=combatant.name,
-                    payload=dict(saver),
+                    payload={**saver, **told_by(record, saved)},
                 )
                 continue
             combatant.fatal_chain.append(sequence)
@@ -2103,7 +2147,7 @@ class TurnRunner:
         # not just a number a reader has to adjudicate themselves (#301).
         record = self.roll_unlogged(
             "1d20",
-            purpose="attack",
+            purpose=ATTACK_PURPOSE,
             modifier=bonus,
             target_number=numbers.target_number,
         )
@@ -2738,7 +2782,7 @@ class TurnRunner:
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
-                    "outcome": "hit",
+                    "outcome": ATTACK_HIT,
                     "attack_roll": attack_sequence,
                 },
             )
@@ -2750,7 +2794,7 @@ class TurnRunner:
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
-                    "outcome": "miss",
+                    "outcome": ATTACK_MISS,
                     "attack_roll": attack_sequence,
                 },
             )
@@ -2813,7 +2857,11 @@ class TurnRunner:
         *,
         message: str,
         actor_name: str,
+        told: Mapping[str, object] | None = None,
     ) -> None:
+        """End a hold and say so. ``told`` is the roll that ended it
+        (:func:`told_by`), or ``None`` where no roll did.
+        """
         grappler.grappling = None
         grapplee.grappled_by = None
         self.emit(
@@ -2824,6 +2872,7 @@ class TurnRunner:
                 "grapple_ended": True,
                 "grappler": grappler.combatant_id,
                 "grapplee": grapplee.combatant_id,
+                **(told or {}),
             },
         )
 
@@ -2859,8 +2908,9 @@ class TurnRunner:
 
     def _escape_roll(
         self, combatant: CombatantState, *, made: str, failed: str
-    ) -> bool:
-        """The HTH DISENGAGE roll, "Roll 4d6 ≤ DEX", made or not.
+    ) -> tuple[bool, dict[str, object]]:
+        """The HTH DISENGAGE roll, "Roll 4d6 ≤ DEX": whether it was made,
+        and the roll for the line that says so (:func:`told_by`).
 
         Struggle Free uses "the same roll as a plain HTH Disengage". The DEX
         is effective: injury-thresholds-death.md's -1/-2 band (#296) and an
@@ -2876,7 +2926,8 @@ class TurnRunner:
             roll_under=True,
             judge=lambda attempt: failed if attempt.total > effective_dex else made,
         )
-        return record.total <= effective_dex
+        escaped = record.total <= effective_dex
+        return escaped, told_by(record, made if escaped else failed)
 
     def grapple_struggle_free(self, combatant: CombatantState) -> None:
         """Struggle Free (letter v): "the same roll as a plain HTH
@@ -2887,11 +2938,15 @@ class TurnRunner:
         if grappler_id is None:
             return
         grappler = self.state.by_id(grappler_id)
-        if not self._escape_roll(combatant, made="struggles free", failed="still held"):
+        escaped, told = self._escape_roll(
+            combatant, made="struggles free", failed="still held"
+        )
+        if not escaped:
             self.emit(
                 "info",
                 f"{combatant.name} fails to struggle free and remains held",
                 actor=combatant.name,
+                payload=told,
             )
             return
         destination = self._step_destination(combatant, grappler)
@@ -2908,6 +2963,7 @@ class TurnRunner:
             message=f"{combatant.name} struggles free of {grappler.name}"
             + ("" if destination is not None else " but has nowhere to step to"),
             actor_name=combatant.name,
+            told=told,
         )
 
     def hth_disengage(self, combatant: CombatantState) -> None:
@@ -2931,11 +2987,15 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return
-        if not self._escape_roll(combatant, made="breaks away", failed="still in"):
+        escaped, told = self._escape_roll(
+            combatant, made="breaks away", failed="still in"
+        )
+        if not escaped:
             self.emit(
                 "info",
                 f"{combatant.name} fails to disengage and remains in hand-to-hand",
                 actor=combatant.name,
+                payload=told,
             )
             return
         start = combatant.position
@@ -2960,6 +3020,7 @@ class TurnRunner:
                 "to": list(combatant.position),
                 "gait": "shift",
                 HTH_ENDED: [partner.combatant_id for partner in partners],
+                **told,
             },
         )
 
@@ -3070,6 +3131,8 @@ class TurnRunner:
             )
             return
         effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
+        fumbled = "fumbles the draw"
+        drawn = "draws it"
         record, _sequence = self.roll(
             "3d6",
             purpose="draw dagger",
@@ -3077,15 +3140,14 @@ class TurnRunner:
             target_number=effective_dex,
             versus="DEX",
             roll_under=True,
-            judge=lambda draw: (
-                "fumbles the draw" if draw.total > effective_dex else "draws it"
-            ),
+            judge=lambda draw: fumbled if draw.total > effective_dex else drawn,
         )
         if record.total > effective_dex:
             self.emit(
                 "info",
                 f"{combatant.name} fails to draw the {dagger.name}",
                 actor=combatant.name,
+                payload=told_by(record, fumbled),
             )
             return
         combatant.spare_weapons.remove(dagger)
@@ -3095,7 +3157,11 @@ class TurnRunner:
             "action",
             f"{combatant.name} draws the {dagger.name}",
             actor=combatant.name,
-            payload={"letter": "u", "weapon": dagger.name},
+            payload={
+                "letter": "u",
+                "weapon": dagger.name,
+                **told_by(record, drawn),
+            },
         )
 
     def grapple_squeeze(self, combatant: CombatantState) -> None:
@@ -4190,12 +4256,13 @@ class TurnRunner:
         # is lost, and starts no Runaway, whatever its band (house reading
         # ``working_runaway_costs_the_mana_gathered``).
         runaway = band is not None and band.is_runaway and gathered > 0
+        outcome = ROLL_HELD if band is None else band.label
         concentration_sequence = self.emit_roll(
             concentration.record,
             actor=combatant.name,
             versus=interruption.roll.attribute,
             roll_under=True,
-            outcome="held" if band is None else band.label,
+            outcome=outcome,
         )
         if band is None:
             message = (
@@ -4220,6 +4287,7 @@ class TurnRunner:
                 "held": held,
                 "band": None if band is None else band.key,
                 "runaway": runaway,
+                **told_by(concentration.record, outcome),
             },
         )
         if band is not None:
@@ -4724,6 +4792,7 @@ class TurnRunner:
                 "info",
                 f"{caster.name}'s {spell.name} misses {aimed_at}",
                 actor=caster.name,
+                payload=aim_told(missed_by),
             )
         if spell.burst is not None:
             struck = self._burst_strikes(caster, spell, spell.burst, center, missed_by)
@@ -4734,7 +4803,7 @@ class TurnRunner:
                 "info",
                 f"{caster.name}'s {spell.name} lands in {aimed_at} and strikes nobody",
                 actor=caster.name,
-                payload={"spell": spell.key, "struck": []},
+                payload={"spell": spell.key, "struck": [], **aim_told(missed_by)},
             )
             return
         else:
@@ -4818,6 +4887,8 @@ class TurnRunner:
                 "hexes": [list(cell) for cell in landed.cells],
                 "struck": struck_ids,
                 "scattered": scattered,
+                # A miss was told by the line before this one.
+                **({} if scattered else aim_told(missed_by)),
             },
         )
         return landed.struck
@@ -5107,12 +5178,13 @@ class TurnRunner:
         )
         held = band is None
         runaway = band is not None and band.is_runaway
+        outcome = ROLL_HELD if band is None else band.label
         control_sequence = self.emit_roll(
             control.record,
             actor=combatant.name,
             versus=push.control_attribute,
             roll_under=True,
-            outcome="held" if band is None else band.label,
+            outcome=outcome,
         )
         takes_effect = band is None or band.spell_takes_effect
         bonus_applies = band is None or band.push_bonus_applies
@@ -5140,6 +5212,7 @@ class TurnRunner:
                 "takes_effect": takes_effect,
                 "push_bonus": push_bonus,
                 "runaway": runaway,
+                **told_by(control.record, outcome),
             },
         )
         if runaway:
@@ -5198,12 +5271,13 @@ class TurnRunner:
             automatic_band=borrowing.automatic_band(),
         )
         held = band is None
+        outcome = ROLL_HELD if held else ROLL_FAILED
         debt_sequence = self.emit_roll(
             debt.record,
             actor=combatant.name,
             versus=borrowing.versus,
             roll_under=True,
-            outcome="held" if held else "failed",
+            outcome=outcome,
         )
         verdict = "holds" if held else "fails"
         self.emit(
@@ -5220,6 +5294,7 @@ class TurnRunner:
                 "debt": combatant.debt,
                 "held": held,
                 "automatic": debt.automatic,
+                **told_by(debt.record, outcome),
             },
         )
         if band is None:
@@ -5471,15 +5546,16 @@ class TurnRunner:
             rule.dice, purpose="anchor", target=target, automatic_totals=frozenset()
         )
         held = anchor.margin <= 0
+        outcome = ROLL_HELD if held else ROLL_FAILED
         anchor_sequence = self.emit_roll(
             anchor.record,
             actor=anchorer.name,
             versus=rule.attribute,
             roll_under=True,
-            outcome="held" if held else "failed",
+            outcome=outcome,
         )
         caught = not held and helping and rules.helper_failure_catches_helper
-        payload: dict[str, str | int | bool | None] = {
+        payload: dict[str, object] = {
             "spell": spell.key,
             "anchor_target": owner.combatant_id,
             "helper": anchorer.combatant_id if helping else None,
@@ -5489,6 +5565,7 @@ class TurnRunner:
             "paid": cost,
             "mana_left": anchorer.mana,
             "caught": caught,
+            **told_by(anchor.record, outcome),
         }
         whose = f"{owner.name}'s {spell.name}" if helping else spell.name
         paid_note = f" ({cost} mana paid, {anchorer.mana} left)" if helping else ""
@@ -5806,11 +5883,12 @@ class TurnRunner:
         ]
         highest = max(record.total for _, _, record in defender_records)
         through = rules.caster_gets_through(caster_record.total, highest)
+        outcome = "gets through" if through else "countered"
         caster_sequence = self.emit_roll(
             caster_record,
             actor=caster.name,
             versus=attribute,
-            outcome="gets through" if through else "countered",
+            outcome=outcome,
         )
         defender_totals: list[dict[str, int | str | None]] = []
         for defender, counter, record in defender_records:
@@ -5853,6 +5931,7 @@ class TurnRunner:
                 "caster_roll": caster_sequence,
                 "defender_totals": defender_totals,
                 "countered": not through,
+                **told_by(caster_record, outcome),
             },
         )
         if through:

@@ -401,6 +401,15 @@ teams-mages on seed 38, in which one friend keeps a Shield up on another until
 that other dies, joins the fixture. With the STR term held at 0 the same 25
 battles change, in the same 271 decisions outside the teams.
 
+Re-recorded for tarmar-studio #363's sign of how a roll came out, which the
+line after the roll now carries in its payload as ``purpose`` and ``outcome``.
+22 of the 25 battles changed, in 207 such lines between them and in nothing
+but the two keys: 103 after a Control Roll, 37 after a counter, 32 after a
+debt roll, 29 after a spell's aim, 4 after an anchor roll and 2 after a
+survival save. No message, roll or order changed, and no final state. Skirmish
+on seeds 1 and 2 and standoff on seed 2 roll nothing so told, and replay as
+they were. With the STR term held at 0 it is 205 lines in the same 22 battles.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
