@@ -72,12 +72,13 @@ import copy
 import math
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
+from fractions import Fraction
 from itertools import count
 from typing import TypeVar
 
-from . import actions, combat_math, hexes, movement, weapons
+from . import actions, burst, combat_math, hexes, movement, weapons
 from . import resolution as combat
-from .dice import parse_dice_expression
+from .dice import parse_dice_expression, sum_ways
 from .magic import (
     CHANNEL,
     COUNTER_BOUNDS,
@@ -100,7 +101,13 @@ from .magic import (
     spell_for,
 )
 from .reactions import TarmarReactions
-from .spells import DODGE_DEX_CHECK_PENALTY, SPELLS, Spell, get_spell
+from .spells import (
+    AIM_DICE,
+    SPELLS,
+    BurstRules,
+    Spell,
+    get_spell,
+)
 from .state import (
     BattleState,
     CombatantState,
@@ -284,7 +291,9 @@ class Forecast:
 
     The forecast is what one attempt would do. The option's score may be
     adjusted after it, as its rationale then says: a wounded beast's caution
-    scales it, and a throw of the only hand weapon carried, a borrowing cast,
+    scales it, a spell that bursts is scored by everyone its burst would
+    strike and not its target alone (:func:`_burst_score`), and a throw of
+    the only hand weapon carried, a borrowing cast,
     a True cast and a cast pressing a countered spell again
     (:func:`_mark_escalations`)
     are scored :data:`PLAYER_ONLY_SCORE` with their forecasts kept. A craft
@@ -1536,6 +1545,22 @@ def aimed_at_hex(
     )
 
 
+def _aim_roll(
+    actor: CombatantState, enemy: CombatantState, deductions: list[_Deduction]
+) -> _RollUnder:
+    """The aim roll a targeted spell makes at an enemy, as the engine makes
+    it: DEX less the penalties and, at a dodging target, the dodge's
+    re-mapped +4 TN (#56)."""
+    return _roll_under(
+        "DEX",
+        actor.dexterity,
+        [
+            *deductions,
+            (combat_math.dodge_against_spell(enemy), "for the target's dodge"),
+        ],
+    )
+
+
 def _aimed_casting(
     actor: CombatantState,
     enemy: CombatantState,
@@ -1559,23 +1584,11 @@ def _aimed_casting(
     aim_note = ""
     probability = casting.probability
     if spell.targeted:
-        # The engine's aim roll: DEX less the penalties and, at a dodging
-        # target, the dodge's re-mapped +4 TN (#56).
-        aim_roll = _roll_under(
-            "DEX",
-            actor.dexterity,
-            [
-                *deductions,
-                (
-                    DODGE_DEX_CHECK_PENALTY if enemy.dodging else 0,
-                    "for the target's dodge",
-                ),
-            ],
-        )
+        aim_roll = _aim_roll(actor, enemy, deductions)
         aim_probability = three_d6_at_most(aim_roll.target)
         probability = probability * aim_probability
         aim_note = f" x P(aim) {score_text(aim_probability)} (3d6 ≤ {aim_roll.text})"
-    stops = 0 if spell.ignores_armour else enemy.stops
+    stops = combat_math.stops_against_spell(spell, enemy)
     forecast = Forecast(
         hit_chance=round_score(probability),
         damage_expression=spell.damage,
@@ -1586,7 +1599,130 @@ def _aimed_casting(
     return forecast, f"{casting.note}{aim_note} — {working}"
 
 
+def _burst_worth(
+    state: BattleState,
+    actor: CombatantState,
+    spell: Spell,
+    rules: BurstRules,
+    center: hexes.Hex,
+) -> tuple[Fraction, list[str]]:
+    """What a spell's burst in ``center`` is worth to its caster (house
+    reading ``ball_priced_by_everyone_struck``): the damage it expects to deal
+    everyone it would strike (:func:`.burst.burst_at`), an active enemy's
+    counted for it, and the caster's own and its living teammates',
+    conscious or not, against it. An enemy already down counts for nothing.
+
+    Returns:
+        The worth, exact, and each figure counted as a rationale names it
+        ("Foe 7.000", "less Friend 3.250").
+    """
+    own_side = {figure.combatant_id for figure in (actor, *state.teammates_of(actor))}
+    worth = Fraction(0)
+    counted: list[str] = []
+    for strike in burst.burst_at(state, rules, center).struck:
+        figure = strike.figure
+        against = figure.combatant_id in own_side
+        if not against and not figure.active:
+            continue
+        share = combat_math.expected_share(
+            spell.damage or "",
+            combat_math.stops_against_spell(spell, figure),
+            strike.divisor,
+        )
+        worth += -share if against else share
+        counted.append(
+            f"{'less ' if against else ''}{figure.name} {score_text(float(share))}"
+        )
+    return worth, counted
+
+
+def _burst_score(
+    state: BattleState,
+    actor: CombatantState,
+    enemy: CombatantState,
+    spell: Spell,
+    rules: BurstRules,
+    casting: _CastingRoll,
+    aim_target: int,
+    landing_chance: float,
+) -> tuple[float, str]:
+    """A bursting spell's score aimed at one enemy, and the working a
+    rationale prints after the enemy's own forecast.
+
+    The worth of the burst where it is aimed, times the chance it lands
+    there, and the worth of a miss, times the chance the spell is cast and
+    misses: each failing total's own distance, in each of the six directions
+    alike (:meth:`.spells.BurstRules.scatter_distance`). The board is read as
+    it stands when the cast is chosen. Below 0 for one that expects to hurt
+    the caster's own side more than its enemies.
+
+    Args:
+        state: The battle.
+        actor: The caster.
+        enemy: The enemy aimed at.
+        spell: The spell.
+        rules: Its area.
+        casting: The casting roll's chance.
+        aim_target: What the aim roll is rolled against.
+        landing_chance: The chance the spell is cast and hits, as printed.
+    """
+    center = burst.center_on(actor, enemy)
+    on_target, counted = _burst_worth(state, actor, spell, rules, center)
+    score = product_of(float(on_target), landing_chance)
+    note = (
+        f"its burst there {score_text(float(on_target))} "
+        f"({', '.join(counted)}) x P(land) {score_text(landing_chance)}"
+    )
+    dice, sides, _modifier = parse_dice_expression(AIM_DICE)
+    rolls = sum_ways(dice, sides)
+    misses = {
+        total - aim_target: ways for total, ways in rolls.items() if total > aim_target
+    }
+    ways_to_miss = sum(misses.values())
+    if ways_to_miss:
+        directions = range(len(hexes.DIRECTION_NAMES))
+        worth_wide = {
+            distance: sum(
+                (
+                    _burst_worth(
+                        state,
+                        actor,
+                        spell,
+                        rules,
+                        burst.scattered_center(center, direction, distance),
+                    )[0]
+                    for direction in directions
+                ),
+                Fraction(0),
+            )
+            / len(directions)
+            for distance in {rules.scatter_distance(margin) for margin in misses}
+        }
+        wide = (
+            sum(
+                (
+                    worth_wide[rules.scatter_distance(margin)] * ways
+                    for margin, ways in misses.items()
+                ),
+                Fraction(0),
+            )
+            / ways_to_miss
+        )
+        miss_chance = round_score(
+            casting.probability * ways_to_miss / sum(rolls.values())
+        )
+        score += product_of(float(wide), miss_chance)
+        note += (
+            f" + {score_text(float(wide))} averaged over where a miss bursts "
+            f"x P(cast and miss) {score_text(miss_chance)}"
+        )
+    # Adding 0.0 turns a product that rounded to -0.0 into 0.0.
+    score = round_score(score) + 0.0
+    return score, f"{note} = {score_text(score)}"
+
+
 def _casts_of(
+    state: BattleState,
     actor: CombatantState,
     letter: str,
     spell: Spell,
@@ -1596,7 +1732,9 @@ def _casts_of(
 ) -> list[Candidate]:
     """The casts of one catalog spell under a cast letter: none for a spell
     not open to the actor (:func:`_cast_open`), one for a healing spell or a
-    buff, and one at each of ``aimed_at`` for a damaging spell."""
+    buff, and one at each of ``aimed_at`` for a damaging spell, whose score
+    is its forecast there or, for a spell that bursts, what the whole burst
+    is worth (:func:`_burst_score`)."""
     if not _cast_open(actor, spell, beyond_purse):
         return []
     deductions = _action_roll_deductions(actor)
@@ -1628,11 +1766,24 @@ def _casts_of(
     candidates = []
     for enemy in aimed_at:
         forecast, rationale = _aimed_casting(actor, enemy, spell, casting, deductions)
+        score = forecast.score
+        if spell.burst is not None:
+            score, burst_note = _burst_score(
+                state,
+                actor,
+                enemy,
+                spell,
+                spell.burst,
+                casting,
+                _aim_roll(actor, enemy, deductions).target,
+                forecast.hit_chance,
+            )
+            rationale = f"{rationale}; {burst_note}"
         candidates.append(
             Candidate(
                 letter,
                 name,
-                forecast.score,
+                score,
                 rationale,
                 target_id=enemy.combatant_id,
                 spell_key=spell.key,
@@ -1760,7 +1911,9 @@ def _cast_candidates(
     aimed_at = _aimed_at(enemies_by_distance(state, actor), every_target)
     candidates: list[Candidate] = []
     for spell, as_true in _spells_cast(actor, magic):
-        casts = _casts_of(actor, letter, spell, aimed_at, beyond_purse, casting_failure)
+        casts = _casts_of(
+            state, actor, letter, spell, aimed_at, beyond_purse, casting_failure
+        )
         if as_true is not None:
             casts = [_as_true_cast(candidate, as_true) for candidate in casts]
         candidates += casts
@@ -2760,7 +2913,8 @@ def _menu_play(
     """The play ``figure``'s own menu makes at ``foes`` on ``board``.
 
     The damage is the score the menu gives its choice when that choice is
-    aimed at one of the foes and forecasts damage. MISSILE (f) looses as often as the
+    aimed at one of the foes and forecasts damage, or a cast's forecast at
+    that foe alone. MISSILE (f) looses as often as the
     hands allow (:func:`.weapons.shots_per_turn` shots, every
     :func:`.weapons.reload_cycle` turns), and a thrown missile leaves the hand
     with its one throw; ONE LAST SHOT (l) is taken once an engagement, so
@@ -2775,6 +2929,9 @@ def _menu_play(
     if aimed and chosen.forecast is not None:
         blows = (chosen.forecast,)
     damage = chosen.score if blows else 0.0
+    if blows and option in actions.CAST_OPTIONS:
+        # A burst's score counts others than the foe; its forecast does not.
+        damage = blows[0].score
     rate = damage
     if option == "l":
         rate = 0.0

@@ -23,7 +23,7 @@ from fractions import Fraction
 from . import actions, hexes, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression, sum_ways, with_added_modifier
-from .spells import get_spell
+from .spells import DODGE_DEX_CHECK_PENALTY, Spell, get_spell
 from .state import BattleState, CombatantState, WeaponState
 
 #: ``"1 hex"`` / ``"8 hexes"``, here beside :func:`figure_distance` so the AI's
@@ -496,12 +496,35 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
     return float(_exact_expected_damage(expression, stops_applied, repetitions))
 
 
+def stops_against_spell(spell: Spell, target: CombatantState) -> int:
+    """What a figure's armour takes off the damage a spell deals it: its
+    stops, or nothing from a spell that skips armour. The engine's damage and
+    the AI's forecasts both read it here."""
+    return 0 if spell.ignores_armour else target.stops
+
+
+def dodge_against_spell(target: CombatantState | None) -> int:
+    """What a spell's target takes off the DEX it is aimed on by dodging: the
+    dodge's re-mapped +4 TN (#56), or nothing for a figure that is not
+    dodging, one that has fallen since it dodged, or an empty hex."""
+    dodges = target is not None and target.active and target.dodging
+    return DODGE_DEX_CHECK_PENALTY if dodges else 0
+
+
+def expected_share(expression: str, stops_applied: int, divisor: int) -> Fraction:
+    """:func:`expected_damage` of a figure's share of a spell's burst: the
+    damage divided by ``divisor``, rounding down, and the figure's armour
+    stops taken off what is left. Exact, so shares add up the same in any
+    order (tarmar-engine #65)."""
+    return _exact_expected_damage(expression, stops_applied, divisor=divisor)
+
+
 def _exact_expected_damage(
-    expression: str, stops_applied: int, repetitions: int = 1
+    expression: str, stops_applied: int, repetitions: int = 1, divisor: int = 1
 ) -> Fraction:
     """:func:`expected_damage` as the exact fraction it is: the damage that
     gets through, summed over every way the dice can fall, over the number
-    of ways.
+    of ways; with a ``divisor``, :func:`expected_share`.
 
     It was a sum of floating-point products, whose last bit depended on how
     the interpreter adds floats (Python 3.12 changed ``sum``). Three d6 came
@@ -513,9 +536,8 @@ def _exact_expected_damage(
     """
     count, sides, modifier = parse_dice_expression(expression)
     dice_rolled = count * repetitions
-    total_modifier = modifier - stops_applied
     landed = sum(
-        max(0, total + total_modifier) * rolls
+        max(0, (total + modifier) // divisor - stops_applied) * rolls
         for total, rolls in sum_ways(dice_rolled, sides).items()
     )
     return Fraction(landed, sides**dice_rolled)

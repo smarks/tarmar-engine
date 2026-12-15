@@ -2229,6 +2229,11 @@ goes wide and bursts there the same way.
   less 2 stopped by armour; ...)", and its payload adds `rolled` (9) and
   `divisor` (2); `raw` is the share (4), so `raw - stopped == net` holds as it
   always has. A full share's line and payload are unchanged.
+- **The AI's price.** It aims a Ball at its nearest enemy, as before, and
+  scores it by everyone it would strike where it is aimed and where a miss may
+  carry it: its own side against it, conscious or not, and an enemy already
+  down for nothing. The rationale prints both parts. The candidate's `forecast`
+  is still its target's alone.
 - **At once.** Whom it strikes is settled as it lands, so a caster their own
   Ball fells still strikes everyone in it.
 

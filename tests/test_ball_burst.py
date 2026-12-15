@@ -9,10 +9,13 @@ strikes and for how much, where a miss carries it, the board's edge, large
 figures, casters who burn themselves, and what the log says.
 """
 
+import re
 from dataclasses import replace
+from fractions import Fraction
 from unittest import TestCase
 
 from tarmar_engine import burst, engine, hexes, policy
+from tarmar_engine.dice import sum_ways
 from tarmar_engine.policy import Candidate
 from tarmar_engine.profile import TARMAR
 from tarmar_engine.spells import (
@@ -792,3 +795,218 @@ class StepBackFromABurstTest(TestCase):
             self.stepped(make_combatant(3, q=-2, r=0), at=3, spell="fire_missile"),
             (-1, 0),
         )
+
+
+#: Every total of the dice a Ball rolls, with the ways it falls out of all.
+AIM_WAYS = sum_ways(3, 6)
+DAMAGE_WAYS = sum_ways(2, 6)
+
+
+def ball_on_the_menu(state: BattleState, spell: str = "fire_ball") -> Candidate:
+    """The caster's one Fire Ball on the AI's menu, or another spell."""
+    decision = policy.choose_option(state, state.by_id(1))
+    (cast,) = (
+        candidate for candidate in decision.candidates if candidate.spell_key == spell
+    )
+    return cast
+
+
+def worth_as_played(state: BattleState, target_id: int) -> float:
+    """What a Ball that goes off at a figure does, averaged over every fall of
+    its dice, each played by the engine: the damage its enemies still up take
+    less what its own side takes."""
+    own_side = {1, *(mate.combatant_id for mate in state.teammates_of(state.by_id(1)))}
+    enemies_up = {
+        figure.combatant_id
+        for figure in state.active_combatants()
+        if figure.combatant_id not in own_side
+    }
+    worth = Fraction(0)
+    for aim, aim_ways in AIM_WAYS.items():
+        for direction in range(1, 7):
+            for damage, damage_ways in DAMAGE_WAYS.items():
+                board = BattleState.from_dict(state.to_dict())
+                events: list[dict] = []
+                turn_runner = engine.TurnRunner(
+                    board,
+                    PurposeRoller(
+                        {
+                            "spell aim": [[aim]],
+                            "spell scatter": [[direction]],
+                            "spell damage": [[damage]],
+                        }
+                    ),
+                    events.append,
+                )
+                turn_runner._land_spell(
+                    board.by_id(1),
+                    get_spell("fire_ball"),
+                    0,
+                    1,
+                    target_id=target_id,
+                    target_hex=None,
+                )
+                dealt = sum(
+                    net if figure in enemies_up else -net if figure in own_side else 0
+                    for figure, net in taken(events).items()
+                )
+                worth += Fraction(dealt * aim_ways * damage_ways, 216 * 6 * 36)
+    return float(worth)
+
+
+class PricedByEveryoneStruckTest(TestCase):
+    """House reading ``ball_priced_by_everyone_struck``."""
+
+    def test_the_price_is_what_the_engine_would_deal(self):
+        """The oracle is the engine: every fall of the dice played out."""
+        boards = {
+            "a lone enemy": ball_state(make_combatant(2, q=0, r=0)),
+            "two enemies and a friend, some in armour": ball_state(
+                make_combatant(2, q=0, r=0, team="blue", stops=3),
+                make_combatant(3, q=1, r=0, team="blue", stops=1),
+                make_combatant(4, q=0, r=1, team="red", stops=2),
+                team="red",
+            ),
+            "a target that dodges, the fallen of both sides beside it": ball_state(
+                make_combatant(2, q=0, r=0, team="blue", dodging=True),
+                make_combatant(3, q=1, r=0, team="blue", conscious=False),
+                make_combatant(4, q=2, r=0, team="red", conscious=False),
+                team="red",
+            ),
+            "a large target two hexes off, the caster in the way of a miss": ball_state(
+                make_combatant(2, q=-1, r=0, size_hexes=7)
+            ),
+            "on the rim, where misses leave the board": ball_state(
+                make_combatant(2, q=3, r=0), q=-2, arena_radius=3
+            ),
+        }
+        for name, state in boards.items():
+            with self.subTest(board=name):
+                ball = ball_on_the_menu(state)
+                self.assertEqual(ball.target_id, 2)
+                cast = policy.three_d6_at_most(14)
+                self.assertAlmostEqual(
+                    ball.score, cast * worth_as_played(state, 2), delta=0.006
+                )
+
+    def test_the_rationale_prints_its_arithmetic(self):
+        state = ball_state(
+            make_combatant(2, q=0, r=0, team="blue"),
+            make_combatant(3, q=1, r=0, team="red"),
+            make_combatant(4, q=-1, r=0, team="blue", conscious=False),
+            team="red",
+        )
+        ball = ball_on_the_menu(state)
+        assert ball.forecast is not None
+        # The target's own forecast first, as any spell's, and then the burst.
+        own, _, burst_note = ball.rationale.partition("; its burst there ")
+        self.assertTrue(own.endswith(f"= {ball.forecast.score:.3f}"), own)
+        self.assertIn("(Fighter 2 7.000, less Fighter 3 3.250)", burst_note)
+        self.assertNotIn("Fighter 4", burst_note)
+        printed = re.fullmatch(
+            r"(\S+) \(.*\) x P\(land\) (\S+) \+ (\S+) averaged over where a miss "
+            r"bursts x P\(cast and miss\) (\S+) = (\S+)",
+            burst_note,
+        )
+        assert printed is not None, burst_note
+        on_target, land, wide, miss, total = map(float, printed.groups())
+        self.assertEqual(on_target, 3.75)
+        self.assertEqual(land, ball.forecast.hit_chance)
+        self.assertEqual(
+            round(round(on_target * land, 3) + round(wide * miss, 3), 3), total
+        )
+        self.assertEqual(ball.score, total)
+
+    def test_the_forecast_is_still_the_targets_alone(self):
+        alone = ball_on_the_menu(ball_state(make_combatant(2, q=0, r=0)))
+        beside = ball_on_the_menu(
+            ball_state(make_combatant(2, q=0, r=0), make_combatant(3, q=1, r=0))
+        )
+        self.assertEqual(alone.forecast, beside.forecast)
+        self.assertGreater(beside.score, alone.score)
+
+    def test_an_aim_that_cannot_miss_prints_no_miss(self):
+        ball = ball_on_the_menu(ball_state(make_combatant(2, q=0, r=0), dexterity=18))
+        self.assertNotIn("a miss", ball.rationale)
+        assert ball.forecast is not None
+        self.assertEqual(ball.score, ball.forecast.score)
+
+    def test_friends_round_the_target_turn_the_ai_from_the_ball(self):
+        def board(*friends: CombatantState) -> BattleState:
+            return ball_state(
+                make_combatant(2, q=0, r=0, team="blue"),
+                make_combatant(3, q=1, r=0, team="blue"),
+                *friends,
+                team="red",
+                spells=["fire_ball", "fire_missile"],
+            )
+
+        def choice(state: BattleState) -> str:
+            return policy.choose_option(state, state.by_id(1)).chosen.spell_key
+
+        self.assertEqual(choice(board()), "fire_ball")
+        crowd = [
+            make_combatant(index, q=q, r=r, team="red", conscious=conscious)
+            for index, (q, r, conscious) in enumerate(
+                [(0, 1, True), (-1, 0, False), (0, -1, False), (1, -1, True)], start=4
+            )
+        ]
+        crowded = board(*crowd)
+        self.assertNotEqual(choice(crowded), "fire_ball")
+        self.assertLess(
+            ball_on_the_menu(crowded).score,
+            ball_on_the_menu(crowded, "fire_missile").score,
+        )
+
+    def test_a_ball_that_hurts_its_own_side_more_scores_under_nothing(self):
+        friends = [
+            make_combatant(index, q=q, r=r, team="red")
+            for index, (q, r) in enumerate(hexes.neighbors((0, 0))[:5], start=3)
+        ]
+        state = ball_state(
+            make_combatant(2, q=0, r=0, team="blue"), *friends, team="red"
+        )
+        self.assertLess(ball_on_the_menu(state).score, 0)
+
+    def test_the_ai_aims_at_the_nearest_enemy_as_with_any_spell(self):
+        # The nearest stands alone; the two behind it would take a burst each.
+        state = ball_state(
+            make_combatant(2, q=-1, r=0),
+            make_combatant(3, q=3, r=0),
+            make_combatant(4, q=4, r=0),
+        )
+        ball = ball_on_the_menu(state)
+        self.assertEqual((ball.target_id, ball.target_hex), (2, None))
+
+    def test_each_target_a_person_may_pick_is_priced_by_its_own_burst(self):
+        state = ball_state(
+            make_combatant(2, q=-1, r=0),
+            make_combatant(3, q=3, r=0),
+            make_combatant(4, q=4, r=0),
+        )
+        menu = policy.choose_option(state, state.by_id(1), every_target=True)
+        worth = {
+            candidate.target_id: candidate.rationale
+            for candidate in menu.candidates
+            if candidate.spell_key == "fire_ball"
+        }
+        self.assertEqual(set(worth), {2, 3, 4})
+        self.assertIn("its burst there 7.000 (Fighter 2 7.000)", worth[2])
+        self.assertIn(
+            "its burst there 10.250 (Fighter 3 7.000, Fighter 4 3.250)", worth[3]
+        )
+
+    def test_what_a_foe_is_expected_to_take_is_its_own_share(self):
+        # The fight-on forecasts read a figure's play by the damage it does a
+        # foe, so a second enemy in the burst adds nothing to the first's.
+        state = ball_state(
+            make_combatant(2, q=0, r=0),
+            make_combatant(3, q=1, r=0),
+            spells=["fire_ball"],
+        )
+        play = policy._menu_play(state, state.by_id(1), [state.by_id(2)], None)
+        chosen = policy.choose_option(state, state.by_id(1)).chosen
+        assert chosen.forecast is not None
+        self.assertEqual((chosen.spell_key, chosen.target_id), ("fire_ball", 2))
+        self.assertGreater(chosen.score, chosen.forecast.score)
+        self.assertEqual(play.damage, chosen.forecast.score)

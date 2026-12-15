@@ -101,7 +101,6 @@ from .magic import (
 from .profile import TARMAR, RulesProfile
 from .spells import (
     AIM_DICE,
-    DODGE_DEX_CHECK_PENALTY,
     SPELLS,
     BurstRules,
     Spell,
@@ -4584,7 +4583,7 @@ class TurnRunner:
         rolled = max(0, damage_record.total + effect_bonus)
         for strike in struck:
             share = rolled // strike.divisor
-            stops = 0 if spell.ignores_armour else strike.figure.stops
+            stops = combat_math.stops_against_spell(spell, strike.figure)
             self.apply_damage(
                 caster,
                 strike.figure,
@@ -4684,10 +4683,12 @@ class TurnRunner:
             target_hex: The hex the cast named in place of a figure, for the
                 roll's payload, or ``None``.
         """
-        effective_dex = caster.dexterity - self._action_roll_penalty(caster)
         # A figure the cast names is always active here (_living_target).
-        if target is not None and target.active and target.dodging:
-            effective_dex -= DODGE_DEX_CHECK_PENALTY
+        effective_dex = (
+            caster.dexterity
+            - self._action_roll_penalty(caster)
+            - combat_math.dodge_against_spell(target)
+        )
         aim_record, _sequence = self.roll(
             AIM_DICE,
             purpose="spell aim",

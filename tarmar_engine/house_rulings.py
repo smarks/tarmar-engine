@@ -164,6 +164,21 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#368",
     ),
     HouseRuling(
+        "ball_priced_by_everyone_struck",
+        "The AI aims a Ball at its nearest enemy, as it aims any spell, and "
+        "prices it by everyone it would strike: an enemy still up counts for "
+        "it, and the caster and their friends, conscious or not, against it, "
+        "each at the damage the burst is expected to deal them after their "
+        "armour. An enemy already down counts for nothing. Where a miss would "
+        "burst counts the same way, each distance and direction by its chance, "
+        "with the board as it stands when the cast is chosen. One that would "
+        "hurt its own side more scores under 0.",
+        {"enemies": 1, "own_side": -1, "enemies_already_down": 0},
+        "tarmar_engine/policy.py _burst_worth, _burst_score (_casts_of)",
+        TACTIC,
+        "#368",
+    ),
+    HouseRuling(
         "workings_do_not_burst",
         "A working of True Magic strikes the figure it is aimed at and no "
         "area. A True cast of a Ball is that Ball, and bursts.",

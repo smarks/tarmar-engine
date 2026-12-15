@@ -7,7 +7,8 @@ narrower counter menu, #92's compass points, #90's DEFEND and DODGE
 threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
 #116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
-tarmar-studio #248's survival-save payloads and #368's bursting Ball);
+tarmar-studio #248's survival-save payloads and #368's bursting Ball
+and its price);
 each is run here on the current engine and compared event for event, a
 decision's whole menu included, and by the state it ends in.
 """
@@ -23,7 +24,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as eleven changes
+#: :func:`recordings_hash` does. It is the #90 recording as twelve changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -56,11 +57,13 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.)
 #: (01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12); then
 #: tarmar-studio #368's Ball, which bursts and scatters, and the battle added
-#: for its anchor roll. The last ten were measured against the recording
-#: before them with the term held at 0. (The #90 recording itself hashed to
+#: for its anchor roll
+#: (405f3cfe22209c34b9848f14048453f8a264009d7bc14172e0060338ba7c5067); then
+#: #368's price for a Ball. The last eleven were measured against the
+#: recording before them with the term held at 0. (The #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "405f3cfe22209c34b9848f14048453f8a264009d7bc14172e0060338ba7c5067"
+    "f97bc31dc1c4e466ba986b7dff427ae9260645065a598bf75b7aaf9bbc26ebd7"
 )
 
 

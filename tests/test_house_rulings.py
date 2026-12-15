@@ -182,6 +182,23 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(
             taken[edge.combatant_id]["net"], shares["half_of_9_less_2_stops"]
         )
+        weights = ruling("ball_priced_by_everyone_struck").value
+        fallen = make_combatant(4, q=0, r=-2, conscious=False)
+        friend = make_combatant(5, q=2, r=-2, team="red", conscious=False)
+        caster.team, beast.team, edge.team = "red", "blue", "blue"
+        state.combatants.extend([fallen, friend])
+        for figure, weight in (
+            (edge, weights["enemies"]),
+            (friend, weights["own_side"]),
+            (fallen, weights["enemies_already_down"]),
+        ):
+            around = figure.position
+            state.combatants = [caster, figure]
+            worth, _counted = policy._burst_worth(
+                state, caster, spells.SPELLS["fire_ball"], rules, around
+            )
+            # 2d6 averages 7; the figure at the edge wears 2 stops.
+            self.assertEqual(worth, weight * (5 if figure is edge else 7))
         self.assertIs(ruling("workings_do_not_burst").value, False)
         working = example_true_magic_rules().working("scorch", 2)
         self.assertIsNotNone(working.damage)

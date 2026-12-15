@@ -344,6 +344,25 @@ makes one, joins the fixture; no Ball lands in it, and the engine before the
 change logs the same battle. With the STR term held at 0 the same eleven
 battles change from the same event.
 
+Re-recorded again for #368's price for a Ball, which counts everyone its
+burst would strike, where it is aimed and where a miss may carry it. The 20
+battles of mages changed, in 343 decisions, and nothing but a menu did:
+
+* CAST SPELL Fire Ball and its borrowing copies, 342 decisions: the target's
+  own forecast as before, then the burst's working after it and the score
+  that comes to. Of the 567 such candidates the score went up in 444 (a miss
+  still does some damage, or a second enemy is in the burst), down in 89
+  (the caster or a friend is in it) and nowhere in 34;
+* standoff-mages on seed 1, one decision of the Caster's in hand-to-hand: the
+  working of its DISENGAGE reads what the Blade's own menu would play once the
+  Caster is free and two hexes off, now a Fire Ball at it where it was
+  Fatigue. It is struck 1.174 a turn where it read 1.179, and the score is
+  the 0.000 it was.
+
+No choice, other event or final state changed: these figures draw from their
+menus, and the draws do not read the scores. With the STR term held at 0 the
+same 343 decisions change.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
