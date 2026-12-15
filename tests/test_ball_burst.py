@@ -12,7 +12,8 @@ figures, casters who burn themselves, and what the log says.
 import re
 from dataclasses import replace
 from fractions import Fraction
-from unittest import TestCase
+from typing import Any
+from unittest import TestCase, mock
 
 from tarmar_engine import burst, engine, hexes, policy
 from tarmar_engine.dice import sum_ways
@@ -26,7 +27,7 @@ from tarmar_engine.spells import (
     MissBand,
     get_spell,
 )
-from tarmar_engine.state import BattleState, CombatantState
+from tarmar_engine.state import BattleState, CombatantState, ContestState
 
 from .test_aimed_spells import CAST, chooser, refusals
 from .test_borrowing import BORROWING_PROFILE
@@ -58,6 +59,10 @@ BALL_RULES = BurstRules(
     scatter_dice="1d6",
     miss_bands=(MissBand(1, 1), MissBand(4, 2), MissBand(7, 3)),
 )
+
+
+#: A hex as JSON writes one.
+AS_LIST: Any = [0, 0]
 
 
 def ball_state(
@@ -174,12 +179,16 @@ class BurstRulesTest(TestCase):
                 replace(BALL_RULES, **changes)
 
     def test_only_a_damaging_spell_that_is_aimed_may_burst(self):
-        for key in ("shield", "wound", "heal"):
+        # A Ball that heals is aimed and rolls dice, and still may not.
+        for spell in (
+            *(get_spell(key) for key in ("shield", "wound", "heal")),
+            replace(get_spell("fire_ball"), heals=True, burst=None),
+        ):
             with (
-                self.subTest(spell=key),
+                self.subTest(spell=spell.key),
                 self.assertRaisesRegex(ValueError, "must be aimed and deal damage"),
             ):
-                replace(get_spell(key), burst=BALL_RULES)
+                replace(spell, burst=BALL_RULES)
         with self.assertRaisesRegex(ValueError, "never cast"):
             replace(
                 get_spell("counter_1"), targeted=True, damage="1d6", burst=BALL_RULES
@@ -797,6 +806,85 @@ class StepBackFromABurstTest(TestCase):
         )
 
 
+class TurnIntoABurstTest(TestCase):
+    """The turn that ends a caster's move swings no part of a large body into
+    its own burst (house reading ``step_back_shuns_the_aim``)."""
+
+    def large_caster(self, enemy_at: hexes.Hex, **fields) -> BattleState:
+        """A three-hex caster at the centre facing east, and one enemy."""
+        placed = {"q": 0, "r": 0, "facing": 0, "size_hexes": 3, **fields}
+        return ball_state(make_combatant(2, q=enemy_at[0], r=enemy_at[1]), **placed)
+
+    def test_a_caster_that_stands_is_not_turned_into_it(self):
+        state = self.large_caster((-3, 0))
+        caster = choose_ball(state, cell=(-1, 2))
+        caster.yielded = True
+        turn_runner, events = runner(state, [CAST, SURE_AIM, NINE])
+        turn_runner.phase_final_movement([caster])
+        self.assertEqual((caster.position, caster.facing), ((0, 0), 0))
+        turn_runner.cast_spell(caster)
+        self.assertNotIn(1, taken(events))
+
+    def test_it_turns_where_the_turn_is_clear_of_it(self):
+        for cell, spell in (((3, 3), "fire_ball"), ((-1, 2), "fire_missile")):
+            with self.subTest(cell=cell):
+                state = self.large_caster((-3, 0))
+                caster = choose_ball(state, cell=cell, spell=spell)
+                caster.yielded = True
+                runner(state, [])[0].phase_final_movement([caster])
+                self.assertEqual(caster.facing, 3)
+
+    def test_a_caster_standing_in_it_already_turns_as_ever(self):
+        state = ball_state(make_combatant(2, q=-1, r=0), q=0, r=0, arena_radius=1)
+        caster = choose_ball(state, cell=(0, 0))
+        caster.facing = 0
+        caster.yielded = True
+        runner(state, [])[0].phase_final_movement([caster])
+        self.assertEqual((caster.position, caster.facing), ((0, 0), 3))
+
+
+class HexGivenAsAListTest(TestCase):
+    """A hex set on the combatant as JSON writes it, a list, is that hex, and
+    what is no hex is refused in words."""
+
+    def test_the_figure_in_it_takes_the_whole_damage(self):
+        state = ball_state(make_combatant(2, q=0, r=0), make_combatant(3, q=1, r=0))
+        events = throw(state, [ON_TARGET, NINE], cell=AS_LIST)
+        self.assertEqual(taken(events), {2: 9, 3: 4})
+        self.assertEqual(the_burst(events)["center"], [0, 0])
+
+    def test_the_step_back_shuns_it(self):
+        as_json: Any = [-2, 0]
+        state = ball_state(make_combatant(2, q=2, r=0), q=0, r=0)
+        caster = choose_ball(state, cell=as_json, spell="fire_missile")
+        caster.yielded = True
+        runner(state, [])[0].phase_final_movement([caster])
+        self.assertNotEqual(caster.position, (-2, 0))
+
+    def test_a_countered_cast_at_it_can_be_pressed(self):
+        state = ball_state(make_combatant(2, q=0, r=0))
+        caster = choose_ball(state, cell=AS_LIST)
+        caster.contest = ContestState("fire_ball", None, [2], 1, target_hex=(0, 0))
+        self.assertTrue(engine.TurnRunner._escalates(caster))
+
+    def test_what_is_no_hex_is_refused_and_nothing_is_spent(self):
+        no_hexes: tuple[Any, ...] = ("ab", [1.5, 0], [1], 7, [True, 0])
+        for named in no_hexes:
+            with self.subTest(named=named):
+                state = ball_state(make_combatant(2, q=2, r=0), q=0, r=0)
+                caster = choose_ball(state, cell=named)
+                caster.yielded = True
+                turn_runner, events = runner(state, [])
+                turn_runner.phase_final_movement([caster])
+                turn_runner.cast_spell(caster)
+                self.assertEqual(
+                    events[-1]["message"],
+                    "Fighter 1 cannot aim at that: a hex is named by two whole numbers",
+                )
+                self.assertIsNone(events[-1]["payload"]["target_hex_refused"])
+                self.assertEqual(caster.mana, 10)
+
+
 #: Every total of the dice a Ball rolls, with the ways it falls out of all.
 AIM_WAYS = sum_ways(3, 6)
 DAMAGE_WAYS = sum_ways(2, 6)
@@ -1010,3 +1098,43 @@ class PricedByEveryoneStruckTest(TestCase):
         self.assertEqual((chosen.spell_key, chosen.target_id), ("fire_ball", 2))
         self.assertGreater(chosen.score, chosen.forecast.score)
         self.assertEqual(play.damage, chosen.forecast.score)
+
+
+class OneReckoningToAMenuTest(TestCase):
+    """A menu finds whom a burst in one hex strikes once, however many of its
+    casts may burst there."""
+
+    def test_each_hex_is_looked_at_once(self):
+        balls = [f"{element}_ball" for element in ELEMENTS]
+        state = ball_state(
+            *(make_combatant(index, q=index - 2, r=0) for index in range(2, 6)),
+            spells=balls,
+        )
+        looked_at: list[hexes.Hex] = []
+        real = burst.burst_at
+
+        def watched(board, rules, center):
+            looked_at.append(center)
+            return real(board, rules, center)
+
+        with mock.patch.object(burst, "burst_at", watched):
+            decision = policy.choose_option(state, state.by_id(1), every_target=True)
+        casts = [candidate for candidate in decision.candidates if candidate.spell_key]
+        self.assertEqual(len(casts), len(balls) * 4)
+        self.assertIn((0, 0), looked_at)
+        self.assertEqual(len(looked_at), len(set(looked_at)))
+
+    def test_the_next_menu_looks_again(self):
+        state = ball_state(make_combatant(2, q=0, r=0), make_combatant(3, q=1, r=0))
+        before = ball_on_the_menu(state)
+        state.by_id(3).q = 6
+        self.assertLess(ball_on_the_menu(state).score, before.score)
+
+    def test_each_spell_is_priced_by_its_own_damage(self):
+        """The hexes are shared between spells; the worth is not."""
+        state = ball_state(make_combatant(2, q=0, r=0, stops=2))
+        worths = policy._BurstWorths(state, state.by_id(1))
+        ball = get_spell("fire_ball")
+        heavier = replace(ball, key="heavier", damage="3d6")
+        self.assertEqual(worths.of(ball, BALL_RULES, (0, 0))[0], 5)
+        self.assertGreater(worths.of(heavier, BALL_RULES, (0, 0))[0], 8)

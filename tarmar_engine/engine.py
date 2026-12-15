@@ -1113,7 +1113,7 @@ class TurnRunner:
         """Face the chosen target, if it is up, or the hex the chosen cast is
         aimed at, unless the combatant stands in it (:meth:`face_towards`,
         whose ``part`` this passes on)."""
-        aimed_hex = combatant.chosen_target_hex
+        aimed_hex = self._aimed_hex(combatant)
         if aimed_hex is not None and aimed_hex != combatant.position:
             self.face_towards(combatant, aimed_hex, part=part)
         if combatant.chosen_target is None:
@@ -1121,6 +1121,20 @@ class TurnRunner:
         target = self.state.by_id(combatant.chosen_target)
         if target.active:
             self.face_towards(combatant, target.position, part=part)
+
+    @staticmethod
+    def _aimed_hex(combatant: CombatantState) -> hexes.Hex | None:
+        """The hex the combatant's option is aimed at, or ``None`` for none:
+        the one place the engine reads ``chosen_target_hex``, which a caller
+        may have set to a list (:func:`.hexes.as_hex`). ``None`` too for what
+        is no hex at all, which :meth:`_aim_refused` refuses in words when
+        the combatant acts."""
+        if combatant.chosen_target_hex is None:
+            return None
+        try:
+            return hexes.as_hex(combatant.chosen_target_hex)
+        except ValueError:
+            return None
 
     def move_to_destination(self, combatant: CombatantState) -> None:
         """A gait option's move to its chosen hex (tarmar-engine #20).
@@ -1245,7 +1259,10 @@ class TurnRunner:
         The player did not choose this step, so it never takes a caster into
         the hex their cast is aimed at, nor into the burst of one that
         strikes an area (house reading ``step_back_shuns_the_aim``): another
-        hex farther from the enemy is taken, or none.
+        hex farther from the enemy is taken, or none. The turn to face that
+        enemy, made whether or not a step is, swings no part of a large body
+        into it either: the caster then keeps its facing. A part that is in
+        it already holds no turn back.
         """
         enemies = self.state.enemies_of(combatant)
         if not enemies:
@@ -1292,7 +1309,12 @@ class TurnRunner:
                 break
             if not moved:
                 break
-        self.face_towards(combatant, nearest.position, part=False)
+        turned = hexes.direction_towards(combatant.position, nearest.position)
+        swung_into = set(
+            hexes.footprint(combatant.position, turned, combatant.size_hexes)
+        ).difference(combatant.footprint)
+        if shunned.isdisjoint(swung_into):
+            self.face_towards(combatant, nearest.position, part=False)
         if steps:
             combatant.moved_this_turn = True
             self.emit(
@@ -1313,7 +1335,7 @@ class TurnRunner:
         for another option, or a spell for one figure that names a figure."""
         if actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS:
             return frozenset()
-        center = combatant.chosen_target_hex
+        center = self._aimed_hex(combatant)
         # A key no spell has is cast_spell's error to raise, not a step's.
         spell = SPELLS.get(combatant.chosen_spell)
         if spell is None or spell.burst is None:
@@ -3100,7 +3122,7 @@ class TurnRunner:
             spell,
             push_mana=push_mana,
             target_id=combatant.chosen_target,
-            target_hex=combatant.chosen_target_hex,
+            target_hex=self._aimed_hex(combatant),
             true_cast=true_cast,
             roll_target=attribute_score(combatant, spell.attribute),
             versus=spell.attribute,
@@ -3117,28 +3139,31 @@ class TurnRunner:
         action. A cast the log refused falls back on no other target, nor an
         attack on the nearest enemy: the player named this hex and no
         figure."""
-        target_hex = caster.chosen_target_hex
-        if target_hex is None:
+        named = caster.chosen_target_hex
+        if named is None:
             return False
+        target_hex = self._aimed_hex(caster)
         if actions.base_option(caster.chosen_letter) in policy.AIMING_OPTIONS:
-            reason = policy.aim_refusal(
-                self.state, caster, caster.chosen_spell, target_hex
-            )
+            reason = policy.aim_refusal(self.state, caster, caster.chosen_spell, named)
         else:
             reason = policy.ONLY_SPELLS_AIM
         if reason is None:
             return False
+        payload: dict[str, object] = {
+            "spell": caster.chosen_spell,
+            "target_hex_refused": None,
+            "reason": reason,
+        }
+        where = "that"
+        if target_hex is not None:
+            where = hexes.aimed_hex_text(caster.position, target_hex)
+            payload["target_hex_refused"] = list(target_hex)
+            payload["bearing"] = hexes.bearing(caster.position, target_hex).payload()
         self.emit(
             "info",
-            f"{caster.name} cannot aim at "
-            f"{hexes.aimed_hex_text(caster.position, target_hex)}: {reason}",
+            f"{caster.name} cannot aim at {where}: {reason}",
             actor=caster.name,
-            payload={
-                "spell": caster.chosen_spell,
-                "target_hex_refused": list(target_hex),
-                "bearing": hexes.bearing(caster.position, target_hex).payload(),
-                "reason": reason,
-            },
+            payload=payload,
         )
         return True
 
@@ -5352,7 +5377,7 @@ class TurnRunner:
             and actions.base_option(caster.chosen_letter) in actions.CAST_OPTIONS
             and caster.chosen_spell == contest.spell_key
             and caster.chosen_target == contest.target_id
-            and caster.chosen_target_hex == contest.target_hex
+            and TurnRunner._aimed_hex(caster) == contest.target_hex
         )
 
     def _end_contest(self, caster: CombatantState, reason: str) -> None:

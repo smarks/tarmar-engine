@@ -171,10 +171,13 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "each at the damage the burst is expected to deal them after their "
         "armour. An enemy already down counts for nothing. Where a miss would "
         "burst counts the same way, each distance and direction by its chance, "
-        "with the board as it stands when the cast is chosen. One that would "
+        "with the board as it stands when the cast is chosen. So a caster "
+        "standing in their own burst is charged for it, though they will step "
+        "back out of it before it lands (step_back_shuns_the_aim), and the AI "
+        "may pass up a Ball that would not have touched it. One that would "
         "hurt its own side more scores under 0.",
         {"enemies": 1, "own_side": -1, "enemies_already_down": 0},
-        "tarmar_engine/policy.py _burst_worth, _burst_score (_casts_of)",
+        "tarmar_engine/policy.py _BurstWorths, _burst_score (_casts_of)",
         TACTIC,
         "#368",
     ),
@@ -228,7 +231,10 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "engine's and not the player's, so it never takes a caster into the "
         "hex their spell is aimed at, nor into any hex a Ball would burst in "
         "if it landed there, aimed at a hex or at a figure. They step to "
-        "another hex farther from that enemy, or with no other they stand.",
+        "another hex farther from that enemy, or with no other they stand. "
+        "The turn to face that enemy, which ends the step or stands in for "
+        "it, is the engine's too: a caster whose body it would swing into "
+        "those hexes keeps the facing they have.",
         "steps elsewhere or stands",
         "tarmar_engine/engine.py _hexes_aimed_at (kite_step)",
         RULING,

@@ -194,8 +194,8 @@ class HouseRulingsRecordTest(TestCase):
         ):
             around = figure.position
             state.combatants = [caster, figure]
-            worth, _counted = policy._burst_worth(
-                state, caster, spells.SPELLS["fire_ball"], rules, around
+            worth, _counted = policy._BurstWorths(state, caster).of(
+                spells.SPELLS["fire_ball"], rules, around
             )
             # 2d6 averages 7; the figure at the edge wears 2 stops.
             self.assertEqual(worth, weight * (5 if figure is edge else 7))

@@ -1599,45 +1599,79 @@ def _aimed_casting(
     return forecast, f"{casting.note}{aim_note} — {working}"
 
 
-def _burst_worth(
-    state: BattleState,
-    actor: CombatantState,
-    spell: Spell,
-    rules: BurstRules,
-    center: hexes.Hex,
-) -> tuple[Fraction, list[str]]:
-    """What a spell's burst in ``center`` is worth to its caster (house
-    reading ``ball_priced_by_everyone_struck``): the damage it expects to deal
-    everyone it would strike (:func:`.burst.burst_at`), an active enemy's
-    counted for it, and the caster's own and its living teammates',
-    conscious or not, against it. An enemy already down counts for nothing.
+@dataclass
+class _BurstWorths:
+    """What the bursts one menu weighs are worth to the actor, each worked
+    out once.
 
-    Returns:
-        The worth, exact, and each figure counted as a rationale names it
-        ("Foe 7.000", "less Friend 3.250").
+    A menu comes back to the same hexes again and again: for every element's
+    Ball, for the cast as the AI, a player, a True cast and a borrowing make
+    it, and for the misses of Balls aimed at figures near each other. The
+    board does not move while a menu is made, so whom a burst in one hex
+    strikes is found once, and its worth once for each spell. Made by
+    :func:`choose_option` for the one menu and never kept past it.
     """
-    own_side = {figure.combatant_id for figure in (actor, *state.teammates_of(actor))}
-    worth = Fraction(0)
-    counted: list[str] = []
-    for strike in burst.burst_at(state, rules, center).struck:
-        figure = strike.figure
-        against = figure.combatant_id in own_side
-        if not against and not figure.active:
-            continue
-        share = combat_math.expected_share(
-            spell.damage or "",
-            combat_math.stops_against_spell(spell, figure),
-            strike.divisor,
-        )
-        worth += -share if against else share
-        counted.append(
-            f"{'less ' if against else ''}{figure.name} {score_text(float(share))}"
-        )
-    return worth, counted
+
+    state: BattleState
+    actor: CombatantState
+    _struck: dict[tuple[BurstRules, hexes.Hex], tuple[burst.StruckFigure, ...]] = field(
+        default_factory=dict
+    )
+    _worths: dict[tuple[str, hexes.Hex], tuple[Fraction, list[str]]] = field(
+        default_factory=dict
+    )
+
+    def of(
+        self, spell: Spell, rules: BurstRules, center: hexes.Hex
+    ) -> tuple[Fraction, list[str]]:
+        """What a spell's burst in ``center`` is worth to its caster (house
+        reading ``ball_priced_by_everyone_struck``): the damage it expects to
+        deal everyone it would strike (:func:`.burst.burst_at`), an active
+        enemy's counted for it, and the caster's own and its living
+        teammates', conscious or not, against it. An enemy already down
+        counts for nothing.
+
+        Returns:
+            The worth, exact, and each figure counted as a rationale names it
+            ("Foe 7.000", "less Friend 3.250").
+        """
+        key = (spell.key, center)
+        if key not in self._worths:
+            self._worths[key] = self._reckoned(spell, rules, center)
+        return self._worths[key]
+
+    def _reckoned(
+        self, spell: Spell, rules: BurstRules, center: hexes.Hex
+    ) -> tuple[Fraction, list[str]]:
+        """:meth:`of`, worked out."""
+        place = (rules, center)
+        if place not in self._struck:
+            self._struck[place] = burst.burst_at(self.state, rules, center).struck
+        own_side = {
+            figure.combatant_id
+            for figure in (self.actor, *self.state.teammates_of(self.actor))
+        }
+        worth = Fraction(0)
+        counted: list[str] = []
+        for strike in self._struck[place]:
+            figure = strike.figure
+            against = figure.combatant_id in own_side
+            if not against and not figure.active:
+                continue
+            share = combat_math.expected_share(
+                spell.damage or "",
+                combat_math.stops_against_spell(spell, figure),
+                strike.divisor,
+            )
+            worth += -share if against else share
+            counted.append(
+                f"{'less ' if against else ''}{figure.name} {score_text(float(share))}"
+            )
+        return worth, counted
 
 
 def _burst_score(
-    state: BattleState,
+    bursts: _BurstWorths,
     actor: CombatantState,
     enemy: CombatantState,
     spell: Spell,
@@ -1657,7 +1691,7 @@ def _burst_score(
     the caster's own side more than its enemies.
 
     Args:
-        state: The battle.
+        bursts: The menu's bursts.
         actor: The caster.
         enemy: The enemy aimed at.
         spell: The spell.
@@ -1667,7 +1701,7 @@ def _burst_score(
         landing_chance: The chance the spell is cast and hits, as printed.
     """
     center = burst.center_on(actor, enemy)
-    on_target, counted = _burst_worth(state, actor, spell, rules, center)
+    on_target, counted = bursts.of(spell, rules, center)
     score = product_of(float(on_target), landing_chance)
     note = (
         f"its burst there {score_text(float(on_target))} "
@@ -1684,9 +1718,7 @@ def _burst_score(
         worth_wide = {
             distance: sum(
                 (
-                    _burst_worth(
-                        state,
-                        actor,
+                    bursts.of(
                         spell,
                         rules,
                         burst.scattered_center(center, direction, distance),
@@ -1722,7 +1754,7 @@ def _burst_score(
 
 
 def _casts_of(
-    state: BattleState,
+    bursts: _BurstWorths,
     actor: CombatantState,
     letter: str,
     spell: Spell,
@@ -1769,7 +1801,7 @@ def _casts_of(
         score = forecast.score
         if spell.burst is not None:
             score, burst_note = _burst_score(
-                state,
+                bursts,
                 actor,
                 enemy,
                 spell,
@@ -1868,6 +1900,7 @@ def _cast_candidates(
     every_target: bool = False,
     *,
     magic: MagicRules | None = None,
+    bursts: _BurstWorths | None = None,
 ) -> list[Candidate]:
     """A candidate per castable spell the actor can afford.
 
@@ -1908,11 +1941,13 @@ def _cast_candidates(
             ``beyond_purse`` crafts with no Borrowing rules to bound them.
     """
     casting_failure = _one_casting_failure(magic, casting_failure)
+    if bursts is None:
+        bursts = _BurstWorths(state, actor)
     aimed_at = _aimed_at(enemies_by_distance(state, actor), every_target)
     candidates: list[Candidate] = []
     for spell, as_true in _spells_cast(actor, magic):
         casts = _casts_of(
-            state, actor, letter, spell, aimed_at, beyond_purse, casting_failure
+            bursts, actor, letter, spell, aimed_at, beyond_purse, casting_failure
         )
         if as_true is not None:
             casts = [_as_true_cast(candidate, as_true) for candidate in casts]
@@ -2341,6 +2376,7 @@ def _grappled_decision(
     every_target: bool = False,
     *,
     magic: MagicRules | None = None,
+    bursts: _BurstWorths | None = None,
 ) -> Decision:
     """A held figure's fixed turn choice: always Struggle Free.
 
@@ -2392,7 +2428,13 @@ def _grappled_decision(
     # Mastery 3, #821). Listed for a player to choose; the fixed default
     # above stands.
     candidates += _mastery_three_casts(
-        state, actor, beyond_purse, casting_failure, every_target, magic=magic
+        state,
+        actor,
+        beyond_purse,
+        casting_failure,
+        every_target,
+        magic=magic,
+        bursts=bursts,
     )
     return Decision(chosen=candidates[0], candidates=candidates)
 
@@ -2405,6 +2447,7 @@ def _mastery_three_casts(
     every_target: bool = False,
     *,
     magic: MagicRules | None = None,
+    bursts: _BurstWorths | None = None,
 ) -> list[Candidate]:
     """Casts open to either side of a grapple: Spell Mastery 3 spells only.
 
@@ -2423,7 +2466,14 @@ def _mastery_three_casts(
             ),
         )
         for candidate in _cast_candidates(
-            state, actor, "r", beyond_purse, casting_failure, every_target, magic=magic
+            state,
+            actor,
+            "r",
+            beyond_purse,
+            casting_failure,
+            every_target,
+            magic=magic,
+            bursts=bursts,
         )
         if grapple_allows_casting(actor, candidate.spell_key)
     ]
@@ -2445,6 +2495,7 @@ def _grappler_decision(
     every_target: bool = False,
     *,
     magic: MagicRules | None = None,
+    bursts: _BurstWorths | None = None,
 ) -> Decision:
     """A grappler's fixed turn choice: always Squeeze.
 
@@ -2482,7 +2533,13 @@ def _grappler_decision(
     # The grappler's hands are full too ("holding on or being held"): a
     # spell known at Spell Mastery 3 is on its list, for a player (#821).
     candidates += _mastery_three_casts(
-        state, actor, beyond_purse, casting_failure, every_target, magic=magic
+        state,
+        actor,
+        beyond_purse,
+        casting_failure,
+        every_target,
+        magic=magic,
+        bursts=bursts,
     )
     return Decision(chosen=candidates[0], candidates=candidates)
 
@@ -4780,12 +4837,14 @@ def choose_option(
     in a grapple keeps its fixed menu, but for its casts.
     """
     counters = [] if magic is None else _counter_candidates(state, actor, magic)
-    decision = _menu(state, actor, magic, every_target, counters)
+    bursts = _BurstWorths(state, actor)
+    decision = _menu(state, actor, magic, every_target, counters, bursts)
     if every_target:
         # The AI's choice is made on its own menu, so an option it aims
         # elsewhere can never displace it, whatever it scores.
         decision.chosen = _the_ais_choice(
-            decision.candidates, _menu(state, actor, magic, False, counters).chosen
+            decision.candidates,
+            _menu(state, actor, magic, False, counters, bursts).chosen,
         )
     return decision
 
@@ -4796,6 +4855,7 @@ def _menu(
     magic: MagicRules | None,
     every_target: bool,
     counters: list[Candidate],
+    bursts: _BurstWorths,
 ) -> Decision:
     """The menu :func:`choose_option` returns, its choice the AI's own but
     with ``every_target``, the counters it is handed appended last.
@@ -4803,9 +4863,12 @@ def _menu(
     The counters (:func:`_counter_candidates`) aim at casters, not at the
     targets ``every_target`` widens, so :func:`choose_option` works them out
     once and hands the same list to the every-target menu and to the AI's
-    own menu it takes the choice from (tarmar-engine #87).
+    own menu it takes the choice from (tarmar-engine #87). So with
+    ``bursts``, which both menus weigh.
     """
-    decision = _score_options(state, actor, every_target=every_target, magic=magic)
+    decision = _score_options(
+        state, actor, every_target=every_target, magic=magic, bursts=bursts
+    )
     if magic is not None and magic.channel is not None:
         decision = _within_channel(actor, decision, magic)
     if magic is not None and magic.push is not None:
@@ -4814,7 +4877,9 @@ def _menu(
         )
     if magic is not None and magic.borrowing is not None:
         decision.candidates.extend(
-            _borrow_candidates(state, actor, magic, magic.borrowing, every_target)
+            _borrow_candidates(
+                state, actor, magic, magic.borrowing, every_target, bursts
+            )
         )
     if magic is not None and magic.counterspell is not None:
         _mark_escalations(actor, decision, magic)
@@ -5575,6 +5640,7 @@ def _borrow_candidates(
     magic: MagicRules,
     borrowing: BorrowingRules,
     every_target: bool = False,
+    bursts: _BurstWorths | None = None,
 ) -> list[Candidate]:
     """The borrowing variant of each cast, and each pushed cast, the actor
     cannot afford.
@@ -5613,7 +5679,12 @@ def _borrow_candidates(
     if not borrowing.leaves_room(actor.debt):
         return []
     menu = _score_options(
-        state, actor, beyond_purse=True, every_target=every_target, magic=magic
+        state,
+        actor,
+        beyond_purse=True,
+        every_target=every_target,
+        magic=magic,
+        bursts=bursts,
     )
     menu = _within_channel(actor, menu, magic)
     no_borrowing = _left_to_a_player(push=False, borrow=True)
@@ -5797,6 +5868,7 @@ def _score_options(
     every_target: bool = False,
     *,
     magic: MagicRules | None = None,
+    bursts: _BurstWorths | None = None,
 ) -> Decision:
     """Score the actor's legal options and choose the best.
 
@@ -5841,11 +5913,23 @@ def _score_options(
     casting_failure = _one_casting_failure(magic, casting_failure)
     if actor.grappled_by is not None:
         return _grappled_decision(
-            state, actor, beyond_purse, casting_failure, every_target, magic=magic
+            state,
+            actor,
+            beyond_purse,
+            casting_failure,
+            every_target,
+            magic=magic,
+            bursts=bursts,
         )
     if actor.grappling is not None:
         return _grappler_decision(
-            state, actor, beyond_purse, casting_failure, every_target, magic=magic
+            state,
+            actor,
+            beyond_purse,
+            casting_failure,
+            every_target,
+            magic=magic,
+            bursts=bursts,
         )
     # The attacks on the menu and whom each may be aimed at, read where an
     # enemy pricing its DEFEND or DODGE reads them (tarmar-engine #90).
@@ -6318,6 +6402,7 @@ def _score_options(
                     casting_failure,
                     every_target,
                     magic=magic,
+                    bursts=bursts,
                 )
             )
         elif letter == "u" and partners and dagger is not None:

@@ -2180,7 +2180,8 @@ and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
   its action is lost.
 - **The step back.** The engine's own walk-slow step before a cast never
   takes the caster into the hex they aimed at, nor into a Ball's burst: they
-  step elsewhere or stand.
+  step elsewhere or stand. The turn to face that enemy swings no part of a
+  large body into them either: the caster keeps its facing.
 - **Landing.** The aim roll is the same, and its payload gains `target_hex`.
   A dodging figure in the hex takes its dodge off the roll as if it had been
   named, so aiming at the hex never gets round a dodge. A hit strikes the

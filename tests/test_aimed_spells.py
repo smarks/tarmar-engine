@@ -545,7 +545,7 @@ class StepBackTest(TestCase):
     def test_no_part_of_a_large_body_steps_into_it(self):
         """Neither as it steps nor once it has turned to the enemy, or not
         turned where a friend leaves it no room to."""
-        moved = kept_its_facing = 0
+        moved = stood = kept_its_facing = 0
         for size_hexes, facing, cell, friends in product(
             (3, 7), range(6), hexes.arena_hexes(4), ((), ((-2, 0),), ((-1, -1),))
         ):
@@ -555,12 +555,14 @@ class StepBackTest(TestCase):
             caster = self.step_back(
                 cell, size_hexes=size_hexes, facing=facing, friends=friends
             )
+            self.assertNotIn(cell, caster.footprint, (size_hexes, facing, friends))
             if caster.position == (0, 0):
+                stood += 1
                 continue
             moved += 1
             kept_its_facing += caster.facing == facing != 0
-            self.assertNotIn(cell, caster.footprint, (size_hexes, facing, friends))
         self.assertGreater(moved, 100)
+        self.assertGreater(stood, 0)
         self.assertGreater(kept_its_facing, 0)
 
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 
 from . import actions, hexes, weapons
 from . import resolution as combat
@@ -519,6 +520,8 @@ def expected_share(expression: str, stops_applied: int, divisor: int) -> Fractio
     return _exact_expected_damage(expression, stops_applied, divisor=divisor)
 
 
+# A menu asks for the same few dice, stops and shares hundreds of times.
+@lru_cache(maxsize=1024)
 def _exact_expected_damage(
     expression: str, stops_applied: int, repetitions: int = 1, divisor: int = 1
 ) -> Fraction:
