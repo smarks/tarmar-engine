@@ -2153,7 +2153,7 @@ the held figure has against being hit. It is a spec-only release: no code,
 score, die, catalog entry or event changes. Two drift tests and the comments
 that quoted the old wording quote the new.
 
-## Spells aimed at a hex (v0.9.32)
+## Spells aimed at a hex (v0.9.33)
 
 A player may aim a damaging, targeted spell (every element's Missile, Ball
 and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
@@ -2203,7 +2203,7 @@ The readings are in `tarmar_engine.house_rulings`
 `workings_are_aimed_at_figures`, `step_back_shuns_the_aim`,
 `felled_by_their_own_spell`).
 
-## The Ball's burst and scatter (v0.9.32)
+## The Ball's burst and scatter (v0.9.33)
 
 Every element's Ball strikes an area (Spencer's ruling of 2026-12-15,
 tarmar-studio #368): full damage in the hex it lands in and half in the six
