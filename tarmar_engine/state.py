@@ -281,6 +281,12 @@ class CombatantState:
     armour_tier: str = "None"
     stops: int = 0
     shield_bonus: int = 0
+    #: How much of ``stops`` is the shield's: the Stops of the shield in use,
+    #: counted in ``stops`` already and never added to it. A held figure's
+    #: shield stops nothing (``combat_math.stops_counted``, tarmar-studio
+    #: #372). Written to a snapshot only when set; a battle saved without it
+    #: plays on with every stop counted as armour.
+    shield_stops: int = 0
     move_walk: int = 4
     move_jog: int = 7
     #: movement.md gait distances. A gait the figure may not use — chainmail
@@ -484,6 +490,18 @@ class CombatantState:
     # events that led to this combatant's death (filled by the engine).
     fatal_chain: list[int] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        """Refuse a shield's share of the stops that is no share of them.
+
+        Raises:
+            ValueError: when ``shield_stops`` is below 0 or above ``stops``.
+        """
+        if not 0 <= self.shield_stops <= self.stops:
+            raise ValueError(
+                f"{self.name}: shield_stops must be between 0 and stops "
+                f"({self.stops}), which it is a part of, not {self.shield_stops}"
+            )
+
     @property
     def position(self) -> tuple[int, int]:
         return (self.q, self.r)
@@ -577,7 +595,7 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
 FIGURE_ADDITIONS_KEY = "figure_additions"
 
 #: The combatant fields kept there, written only when set.
-ADDED_FIELDS: tuple[str, ...] = ("friend_spells", "chosen_target_hex")
+ADDED_FIELDS: tuple[str, ...] = ("shield_stops", "friend_spells", "chosen_target_hex")
 
 #: The same for the states a combatant holds: by the combatant field, the
 #: fields of it kept there.

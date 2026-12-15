@@ -2258,7 +2258,7 @@ class TurnRunner:
         damage_total = max(0, damage_total)
         net = combat.damage_after_armour(
             damage_total,
-            defender.stops,
+            combat_math.stops_counted(defender),
             weapon.weapon_class,
             defender.armour_tier,
         )

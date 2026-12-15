@@ -346,6 +346,17 @@ class HouseRulingsRecordTest(TestCase):
         taken_off = state.by_id(1).dexterity - aim["payload"]["target_number"]
         self.assertEqual(taken_off, entry.value)
 
+    def test_a_held_figures_shield_stops_nothing(self):
+        from tarmar_engine import combat_math
+
+        from .test_state import make_combatant
+
+        entry = ruling("held_figure_shield_stops")
+        self.assertIn(SPENCER, entry.authority)
+        held = make_combatant(stops=5, shield_stops=2, grappled_by=99)
+        self.assertEqual(entry.value, "stops - shield_stops")
+        self.assertEqual(combat_math.stops_counted(held), 5 - 2)
+
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
 

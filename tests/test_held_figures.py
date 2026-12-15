@@ -10,7 +10,7 @@ from unittest import TestCase
 
 from tarmar_engine import combat_math, engine, hexes
 from tarmar_engine.spells import DODGE_DEX_CHECK_PENALTY
-from tarmar_engine.state import BattleState
+from tarmar_engine.state import FIGURE_ADDITIONS_KEY, BattleState, WeaponState
 
 from .test_engine import ScriptedRoller, events_of_type
 from .test_forecast_penalties import engine_rolls, option
@@ -111,3 +111,154 @@ class HeldFiguresDodgeTest(TestCase):
             if event["payload"]["purpose"] == "spell aim"
         )
         self.assertEqual(aim["target_number"], caster.dexterity)
+
+
+#: A held figure's armour in these tests: 5 stops, 2 of them a Large Shield's.
+ARMOUR_AND_SHIELD, SHIELD = 5, 2
+ARMOUR = ARMOUR_AND_SHIELD - SHIELD
+#: A weapon that cracks Heavy armour: half the stops, rounded down.
+MAUL = WeaponState(
+    item_id="maul",
+    name="Maul",
+    weapon_class="Heavy Striking",
+    damage="2d6",
+    str_req=12,
+)
+
+
+class HeldFiguresShieldTest(TestCase):
+    """tarmar-studio #372, D10: a held figure's shield stops nothing, and its
+    armour stops what it did. The engine's damage and the forecast's stops
+    are read off the same blow."""
+
+    def board(self, *, held: bool, beside: bool = False, **attacker) -> BattleState:
+        state = target_beside_a_captor(held=held, **attacker)
+        if beside:
+            state.by_id(ATTACKER).position = (2, 0)
+        target = state.by_id(TARGET)
+        target.stops, target.shield_stops = ARMOUR_AND_SHIELD, SHIELD
+        target.armour_tier = "Heavy"
+        return state
+
+    def stopped(
+        self, state: BattleState, letter: str, faces: list[list[int]], **choice
+    ) -> int:
+        """What the target's armour stops of the attacker's action, after
+        checking the menu forecast the same stops for it."""
+        candidate = option(state, letter, **choice)
+        self.assertEqual(candidate.target_id, TARGET)
+        assert candidate.forecast is not None
+        actor = state.by_id(ATTACKER)
+        actor.chosen_letter, actor.chosen_target = letter, TARGET
+        actor.chosen_spell = candidate.spell_key
+        events: list[dict] = []
+        engine.TurnRunner(state, ScriptedRoller(faces), events.append).execute_action(
+            actor
+        )
+        (damage,) = events_of_type(events, "damage")
+        stopped = damage["payload"]["stopped"]
+        self.assertEqual(candidate.forecast.armour_stops, stopped)
+        return stopped
+
+    def test_a_sword_stroke_meets_the_armour_alone(self):
+        for held, stops in ((False, ARMOUR_AND_SHIELD), (True, ARMOUR)):
+            with self.subTest(held=held):
+                state = self.board(held=held, beside=True)
+                self.assertEqual(self.stopped(state, "j", [[19], [6, 6]]), stops)
+
+    def test_so_does_an_arrow(self):
+        for held, stops in ((False, ARMOUR_AND_SHIELD), (True, ARMOUR)):
+            with self.subTest(held=held):
+                state = self.board(held=held, weapon=bow(), dexterity=20)
+                state.by_id(TARGET).position = (0, 0)
+                state.by_id(CAPTOR).position = (1, 0)
+                self.assertEqual(self.stopped(state, "f", [[19], [6]]), stops)
+
+    def test_so_does_a_spell(self):
+        for held, stops in ((False, ARMOUR_AND_SHIELD), (True, ARMOUR)):
+            with self.subTest(held=held):
+                state = self.board(held=held)
+                faces = [[1, 1, 1], [1, 1, 1], [6]]
+                stopped = self.stopped(state, "h", faces, spell_key="fire_missile")
+                self.assertEqual(stopped, stops)
+
+    def test_so_does_a_strike_in_close(self):
+        bare = WeaponState(damage="1d6+3")
+        for held, stops in ((False, ARMOUR_AND_SHIELD), (True, ARMOUR)):
+            with self.subTest(held=held):
+                state = self.board(held=held, beside=True, weapon=bare, strength=30)
+                state.by_id(TARGET).movement_modifier = -1
+                self.assertEqual(self.stopped(state, "t", [[19], [6]]), stops)
+
+    def test_a_cracking_weapon_halves_the_armour_that_is_left(self):
+        for held, stops in (
+            (False, ARMOUR_AND_SHIELD // 2),
+            (True, ARMOUR // 2),
+        ):
+            with self.subTest(held=held):
+                state = self.board(held=held, beside=True, weapon=MAUL)
+                self.assertEqual(self.stopped(state, "j", [[19], [6, 6]]), stops)
+
+    def test_a_squeeze_meets_the_armour_alone(self):
+        state = self.board(held=True)
+        captor = state.by_id(CAPTOR)
+        captor.strength = 30  # 1d6+3 bare-handed, past any of the stops
+        events: list[dict] = []
+        engine.TurnRunner(
+            state, ScriptedRoller([[19], [6]]), events.append
+        ).grapple_squeeze(captor)
+        (damage,) = events_of_type(events, "damage")
+        self.assertEqual(damage["payload"]["stopped"], ARMOUR)
+
+    def test_the_captor_keeps_its_own_shield(self):
+        state = self.board(held=True)
+        captor, held = state.by_id(CAPTOR), state.by_id(TARGET)
+        captor.stops, captor.shield_stops = ARMOUR_AND_SHIELD, SHIELD
+        held.strength = 30
+        events: list[dict] = []
+        engine.TurnRunner(
+            state, ScriptedRoller([[19], [6]]), events.append
+        ).grapple_strike_back(held)
+        (damage,) = events_of_type(events, "damage")
+        self.assertEqual(damage["payload"]["target"], CAPTOR)
+        self.assertEqual(damage["payload"]["stopped"], ARMOUR_AND_SHIELD)
+
+    def test_the_expected_damage_of_a_swing_reads_the_same_stops(self):
+        state = self.board(held=False, beside=True)
+        attacker, target = state.by_id(ATTACKER), state.by_id(TARGET)
+        target.stops = ARMOUR
+        target.shield_stops = 0
+        unshielded = combat_math.expected_attack_damage(attacker, target, 0.5)
+        target.stops, target.shield_stops = ARMOUR_AND_SHIELD, SHIELD
+        shielded = combat_math.expected_attack_damage(attacker, target, 0.5)
+        self.assertLess(shielded, unshielded)
+        hold(state)
+        self.assertEqual(
+            combat_math.expected_attack_damage(attacker, target, 0.5), unshielded
+        )
+
+    def test_a_battle_saved_before_the_field_plays_as_it_did(self):
+        state = self.board(held=True)
+        saved = state.to_dict()
+        # Beside the figures, where v0.9.32 passes over it, not on one.
+        self.assertEqual(
+            saved[FIGURE_ADDITIONS_KEY], {str(TARGET): {"shield_stops": SHIELD}}
+        )
+        for figure in saved["combatants"]:
+            self.assertNotIn("shield_stops", figure)
+        self.assertEqual(
+            BattleState.from_dict(saved).by_id(TARGET).shield_stops, SHIELD
+        )
+        del saved[FIGURE_ADDITIONS_KEY]
+        old = BattleState.from_dict(saved)
+        self.assertEqual(
+            combat_math.stops_counted(old.by_id(TARGET)), ARMOUR_AND_SHIELD
+        )
+
+    def test_a_share_that_is_no_part_of_the_stops_is_refused(self):
+        for share in (-1, ARMOUR_AND_SHIELD + 1):
+            with self.subTest(share=share), self.assertRaises(ValueError) as refused:
+                make_combatant(stops=ARMOUR_AND_SHIELD, shield_stops=share)
+            self.assertIn("shield_stops", str(refused.exception))
+        all_shield = make_combatant(stops=SHIELD, shield_stops=SHIELD)
+        self.assertEqual(combat_math.stops_counted(all_shield), SHIELD)

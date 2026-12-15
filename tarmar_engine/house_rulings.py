@@ -466,11 +466,12 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     ),
     HouseRuling(
         "squeeze_defences",
-        "Squeeze strips the held target's shield, Defend stance, DEX dodge "
-        "modifier and Shield-spell TN bonus: the page's 'no Dodge/Defend "
-        "bonus' is read as the DEX dodge, since option c DODGE covers "
-        "missiles only. A third party's blow on a held figure keeps the DEX "
-        "dodge and the spell.",
+        "Squeeze strips from the held target's Target Number its shield, "
+        "Defend stance, DEX dodge modifier and Shield spell: the page's 'no "
+        "Dodge/Defend bonus' is read as the DEX dodge, since option c DODGE "
+        "covers missiles only. A third party's blow on a held figure keeps "
+        "the DEX dodge and the spell. What the shield stops is lost to both "
+        "(held_figure_shield_stops).",
         ("shield", "defend stance", "dex dodge", "spell tn bonus"),
         "tarmar_engine/engine.py grapple_squeeze; combat_math.attack_numbers",
         RULING,
@@ -489,6 +490,21 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "engine.py _aim_misses_by; policy.py _aim_roll",
         SPENCER + " (2026-12-15)",
         "#127 (tarmar-engine), #372",
+    ),
+    HouseRuling(
+        "held_figure_shield_stops",
+        "A held figure gets nothing from its shield: no Target Number bonus, "
+        "and none of the shield's Stops off a blow, a squeeze, a missile or a "
+        "spell. What it wears still stops damage, and the figure holding it "
+        "keeps its own shield. A main-gauche is in the shield table and "
+        "counts as one, and a Heavy Striking weapon against Heavy armour "
+        "halves what is left after the shield's share is gone (no page says "
+        "either; Spencer may overrule).",
+        "stops - shield_stops",
+        "tarmar_engine/combat_math.py stops_counted; state.py "
+        "CombatantState.shield_stops",
+        SPENCER + " (2026-12-15); the last two readings " + RULING,
+        "#372",
     ),
     HouseRuling(
         "one_last_shot_per_engagement",

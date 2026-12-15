@@ -385,6 +385,23 @@ def dodge_counts(figure: CombatantState) -> bool:
     return figure.dodging and not is_held(figure)
 
 
+def stops_counted(figure: CombatantState) -> int:
+    """The armour stops that come off what strikes the figure now.
+
+    Everything it wears and carries (``CombatantState.stops``), unless it is
+    held (:func:`is_held`): then its shield's share of them
+    (``CombatantState.shield_stops``) stops nothing, as its shield adds
+    nothing to its Target Number, and what it wears stops what it always did
+    (Spencer's ruling of 2026-12-15, tarmar-studio #372). The figure holding
+    it keeps its own shield. Every weapon, blow, squeeze and spell, and the
+    forecast of each, reads it here, before a Heavy Striking weapon halves
+    what is left.
+    """
+    if is_held(figure):
+        return figure.stops - figure.shield_stops
+    return figure.stops
+
+
 def attack_numbers(
     attacker: CombatantState,
     defender: CombatantState,
@@ -440,6 +457,8 @@ def attack_numbers(
     because "gain any benefit from a shield, or Dodge/Defend" is on the same
     section's list of what a held figure cannot do (#13). Its DEX dodge
     modifier and any active-spell TN bonus are not on that list and stand.
+    What its shield stops goes too, where the damage is worked out
+    (:func:`stops_counted`).
     """
     distance = figure_distance(attacker, defender)
     arc = hexes.arc_of(defender.position, defender.facing, attacker.position)
@@ -536,10 +555,11 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
 
 
 def stops_against_spell(spell: Spell, target: CombatantState) -> int:
-    """What a figure's armour takes off the damage a spell deals it: its
-    stops, or nothing from a spell that skips armour. The engine's damage and
-    the AI's forecasts both read it here."""
-    return 0 if spell.ignores_armour else target.stops
+    """What a figure's armour takes off the damage a spell deals it: the
+    stops that count for it now (:func:`stops_counted`), or nothing from a
+    spell that skips armour. The engine's damage, a Ball's to everyone in it
+    included, and the AI's forecasts all read it here."""
+    return 0 if spell.ignores_armour else stops_counted(target)
 
 
 def dodge_against_spell(target: CombatantState | None) -> int:
@@ -677,7 +697,7 @@ def expected_attack_damage(
     (:func:`blow_damage_expression`), criticals too
     (:func:`expected_landed_damage`, which ``hit_chance`` is for)."""
     stops = combat.applied_armour_stops(
-        defender.stops, attacker.weapon.weapon_class, defender.armour_tier
+        stops_counted(defender), attacker.weapon.weapon_class, defender.armour_tier
     )
     return expected_landed_damage(
         blow_damage_expression(attacker, attacker.weapon), stops, hit_chance

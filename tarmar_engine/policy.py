@@ -880,7 +880,9 @@ def _attack_forecast(
         next_turn=next_turn,
     )
     stops = combat.applied_armour_stops(
-        defender.stops, actor.weapon.weapon_class, defender.armour_tier
+        combat_math.stops_counted(defender),
+        actor.weapon.weapon_class,
+        defender.armour_tier,
     )
     forecast = _d20_forecast(
         numbers, combat_math.blow_damage_expression(actor, actor.weapon), stops
@@ -4662,7 +4664,7 @@ def _hth_strike_forecast(
         else combat_math.bare_handed_expression(actor)
     )
     stops = combat.applied_armour_stops(
-        defender.stops,
+        combat_math.stops_counted(defender),
         actor.weapon.weapon_class if dagger else "Striking",
         defender.armour_tier,
     )

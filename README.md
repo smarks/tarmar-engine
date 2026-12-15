@@ -2380,6 +2380,23 @@ The house rulings record has an entry for each.
   `combat_math.dodge_counts(figure)` is the one reading of whether a Dodge
   counts; the d20 attack, the aim roll and the forecasts of both ask it, and
   `combat_math.is_held(figure)` says whether a figure is held.
+- **A held figure's shield (#372, D10).** It already added nothing to the
+  Target Number; now it stops no damage either. What the figure wears still
+  does, and the figure holding it keeps its own shield.
+  `combat_math.stops_counted(figure)` is the one reading of what comes off a
+  blow, a squeeze, a missile or a spell, the engine's and the forecast's.
+  The engine is sent one figure for armour and shield together, so
+  `CombatantState` gains `shield_stops`, the shield's part of it:
+
+  | Field | What the game sends |
+  |---|---|
+  | `stops` | as before: the Stops of everything worn **and** of the shield in use |
+  | `shield_stops` | the Stops of the shield in use, exactly as counted in `stops`; 0 with none in use, and for a beast |
+
+  It defaults to 0, and is in a snapshot only when set, under
+  `"figure_additions"` as a chosen hex is, so a battle saved before it plays
+  on as it did, the held figure keeping the stops. A value below 0 or above
+  `stops` raises `ValueError`.
 
 ## What it sits on
 
