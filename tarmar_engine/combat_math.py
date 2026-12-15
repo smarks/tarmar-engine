@@ -35,6 +35,13 @@ hexes_text = hexes.hexes_text
 # attack-rolls.md §7 fumble table: off-balance is −2 to your next action.
 OFF_BALANCE_PENALTY = 2
 
+# Weapon Parry (skills-glossary.md, "Adds to your defense roll when parrying
+# a melee attack with a weapon"; Spencer's ruling of 2026-12-15,
+# tarmar-studio #372): what a level adds to a DEFEND's Target Number bonus,
+# and the most the skill adds.
+WEAPON_PARRY_TN_PER_LEVEL = 1
+WEAPON_PARRY_TN_MOST = 3
+
 
 @dataclass(frozen=True)
 class AttackNumbers:
@@ -402,6 +409,44 @@ def stops_counted(figure: CombatantState) -> int:
     return figure.stops
 
 
+def weapon_parry_bonus(figure: CombatantState) -> int:
+    """What Weapon Parry adds to the figure's DEFEND, were it defending.
+
+    :data:`WEAPON_PARRY_TN_PER_LEVEL` a level, to
+    :data:`WEAPON_PARRY_TN_MOST`, with a melee weapon in hand
+    (:func:`.weapons.has_melee_weapon`, what ATTACK is made with: a hand
+    weapon that can be thrown is one, bare hands and a missile weapon are
+    none). A beast parries with no weapon, and a held figure's Defend counts
+    for nothing. Read when the blow is struck, so a weapon lost since parries
+    nothing.
+    """
+    if figure.is_beast or is_held(figure) or not weapons.has_melee_weapon(figure):
+        return 0
+    return min(
+        WEAPON_PARRY_TN_PER_LEVEL * figure.weapon_parry_level, WEAPON_PARRY_TN_MOST
+    )
+
+
+def defend_bonus(figure: CombatantState) -> int:
+    """What DEFEND adds to the figure's Target Number against a blow that is
+    no missile's, were it defending: the +4 and Weapon Parry's on top
+    (:func:`weapon_parry_bonus`), or nothing while it is held
+    (:func:`is_held`)."""
+    if is_held(figure):
+        return 0
+    return hexes.DEFEND_DODGE_TN_BONUS + weapon_parry_bonus(figure)
+
+
+def defend_parts_text(figure: CombatantState) -> str:
+    """The two parts of :func:`defend_bonus` as the log and the forecast both
+    print them: ``"+4 Defend, +2 Weapon Parry"``. Empty when the skill adds
+    nothing, and the bonus is the plain +4 every DEFEND gives."""
+    parry = weapon_parry_bonus(figure)
+    if not parry:
+        return ""
+    return f"{hexes.DEFEND_DODGE_TN_BONUS:+d} Defend, {parry:+d} Weapon Parry"
+
+
 def attack_numbers(
     attacker: CombatantState,
     defender: CombatantState,
@@ -427,6 +472,8 @@ def attack_numbers(
     (:func:`blow_lands_in_close`). Defend and Dodge
     add their +4 to the Target Number against the attack types they cover
     (special-combat-situations.md): Defend vs melee, Dodge vs missiles/thrown.
+    Weapon Parry adds to a Defend made with a melee weapon in hand
+    (:func:`defend_bonus`).
 
     Multi-hex figures: distance runs footprint edge to footprint edge, and a
     multi-hex defender's arc is read from its head hex — the rules publish no
@@ -503,20 +550,18 @@ def attack_numbers(
     # defender's DEX dodge modifier both stand. Read off the defender rather
     # than left to the one call site that passed ``ignore_defender_bonuses``
     # (#13), so a third party's blow finds it as the captor's Squeeze does.
-    defender_is_held = is_held(defender)
-
     defend_dodge = 0
     if not ignore_defender_bonuses:
         if ranged and dodge_counts(defender):
             defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
-        if not ranged and defender.defending and not defender_is_held:
-            defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
+        if not ranged and defender.defending:
+            defend_dodge = defend_bonus(defender)
 
     if ignore_defender_bonuses:
         shield_and_spell_bonus = 0
         defender_dodge = 0
     else:
-        shield_bonus = 0 if defender_is_held else defender.shield_bonus
+        shield_bonus = 0 if is_held(defender) else defender.shield_bonus
         shield_and_spell_bonus = shield_bonus + spell_tn_bonus(defender)
         defender_dodge = combat.dodge_modifier(defender.dexterity)
 

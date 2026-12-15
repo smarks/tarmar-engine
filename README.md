@@ -2408,6 +2408,24 @@ The house rulings record has an entry for each.
   phase at a time; it is in a snapshot only when set, and the next turn's
   start clears it. A `ForcedRetreatRules` of a game's own gets no such wait
   unless it defines `fresh_from_a_hold`.
+- **Weapon Parry (#372, D14).** A figure that Defends with a melee weapon in
+  hand adds 1 to its Target Number for each level of Weapon Parry, to a most
+  of 3, on top of Defend's 4. Bare hands and a missile weapon in hand add
+  nothing, nor does a beast, a held figure or a Dodge. The game sends the
+  level:
+
+  | Field | What the game sends |
+  |---|---|
+  | `weapon_parry_level` | the figure's level in the Weapon Parry skill, not capped, whatever weapon it holds; 0 without the skill, and for a beast |
+
+  It defaults to 0 and is in a snapshot only when set. The log reads "Corin
+  defends (+6 TN vs melee this turn: +4 Defend, +2 Weapon Parry)", with
+  `weapon_parry: 2` in the payload, and the menu's DEFEND "+6 TN vs melee (+4
+  Defend, +2 Weapon Parry); 0.300 base x 1.500 for the parry (6 / 4) x ...".
+  The AI's score for DEFEND grows by that factor. Without the skill each
+  line, payload and score is as it was. `combat_math.defend_bonus(figure)` is
+  the one reading of what a Defend adds, the d20 attack's, the log's and the
+  forecast's.
 
 ## What it sits on
 

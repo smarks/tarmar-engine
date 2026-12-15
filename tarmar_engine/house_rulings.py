@@ -521,6 +521,40 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#372",
     ),
     HouseRuling(
+        "weapon_parry",
+        "Defending with a melee weapon in hand, each level of Weapon Parry "
+        "adds 1 to the Target Number on top of Defend's 4, to a most of 3 "
+        "(skills-glossary.md: 'Adds to your defense roll when parrying a "
+        "melee attack with a weapon'). Not bare-handed, not with a missile "
+        "weapon in hand, not for a beast, not while held, and not on a Dodge.",
+        {"per level": 1, "most": 3},
+        "tarmar_engine/combat_math.py weapon_parry_bonus, defend_bonus; "
+        "state.py CombatantState.weapon_parry_level",
+        SPENCER + " (2026-12-15)",
+        "#372",
+    ),
+    HouseRuling(
+        "weapon_parry_reach",
+        "Weapon Parry counts against whatever Defend's 4 counts against: a "
+        "weapon's blow, a bare-handed strike in close and a grapple attempt. "
+        "A melee weapon is one ATTACK can be made with, so a dagger, a spear "
+        "or a net that can also be thrown parries and a boomerang does not, "
+        "and the weapon is the one in hand when the blow comes. No page says.",
+        "weapons.has_melee_weapon",
+        "tarmar_engine/combat_math.py weapon_parry_bonus, attack_numbers",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "defend_priced_by_weapon_parry",
+        "The AI scores DEFEND in proportion to the Target Number it adds: a "
+        "guard of +6 counts half as much again as the plain +4.",
+        "defend_bonus / DEFEND_DODGE_TN_BONUS",
+        "tarmar_engine/policy.py _score_options",
+        TACTIC,
+        "#372",
+    ),
+    HouseRuling(
         "one_last_shot_per_engagement",
         "ONE LAST SHOT is one shot per engagement: taken, it returns only "
         "after the figure starts a turn disengaged.",

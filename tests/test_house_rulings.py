@@ -372,6 +372,21 @@ class HouseRulingsRecordTest(TestCase):
         victim.reset_for_turn()
         self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [])
 
+    def test_weapon_parry(self):
+        from tarmar_engine import combat_math
+
+        entry = ruling("weapon_parry")
+        self.assertIn(SPENCER, entry.authority)
+        self.assertEqual(
+            entry.value,
+            {
+                "per level": combat_math.WEAPON_PARRY_TN_PER_LEVEL,
+                "most": combat_math.WEAPON_PARRY_TN_MOST,
+            },
+        )
+        self.assertEqual(ruling("weapon_parry_reach").authority, RULING)
+        self.assertEqual(ruling("defend_priced_by_weapon_parry").authority, TACTIC)
+
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
 

@@ -240,6 +240,9 @@ HTH_ENDED = "hth_ended"
 #: made, naming which of the two were in a grapple that ended this turn
 #: (tarmar-studio #372).
 RETREAT_BARRED_BY_A_HOLD = "retreat_barred_by_a_hold"
+#: The payload key of a DEFEND's line for what Weapon Parry adds to its Target
+#: Number bonus, present only when it adds something (tarmar-studio #372).
+WEAPON_PARRY_KEY = "weapon_parry"
 #: The payload key of the line saying a DISENGAGE (n) chosen while engaged,
 #: before an enemy came into hand-to-hand with the figure, is made as the
 #: hand-to-hand one, v (ruling 17); its value is
@@ -1015,6 +1018,35 @@ class TurnRunner:
             self.push_back(combatant, victim)
         self.survival_saves()
 
+    def _defend(
+        self, combatant: CombatantState, words: str, *, plain_bonus_shown: bool = True
+    ) -> None:
+        """The figure defends for the rest of the turn, and the log says by
+        how much: the Target Number bonus, and where Weapon Parry adds to it
+        its two parts (:func:`.combat_math.defend_parts_text`), the skill's
+        own in the payload too (:data:`WEAPON_PARRY_KEY`).
+
+        Args:
+            combatant: The figure defending.
+            words: What the line says it does, after its name.
+            plain_bonus_shown: Is the bonus printed when it is the +4 every
+                Defend gives? Weapon Parry's always is.
+        """
+        combatant.defending = True
+        bonus = f"{combat_math.defend_bonus(combatant):+d} TN vs melee this turn"
+        payload: dict[str, object] = {"defending": True}
+        parts = combat_math.defend_parts_text(combatant)
+        if parts:
+            bonus = f"{bonus}: {parts}"
+            payload[WEAPON_PARRY_KEY] = combat_math.weapon_parry_bonus(combatant)
+        shown = f" ({bonus})" if parts or plain_bonus_shown else ""
+        self.emit(
+            "status",
+            f"{combatant.name} {words}{shown}",
+            actor=combatant.name,
+            payload=payload,
+        )
+
     def _no_retreat_after_a_hold(
         self,
         pusher: CombatantState,
@@ -1778,14 +1810,7 @@ class TurnRunner:
             self.pick_up_weapon(combatant)
             return
         if letter == "k":
-            combatant.defending = True
-            self.emit(
-                "status",
-                f"{combatant.name} defends (+{hexes.DEFEND_DODGE_TN_BONUS} TN "
-                "vs melee this turn)",
-                actor=combatant.name,
-                payload={"defending": True},
-            )
+            self._defend(combatant, "defends")
             return
         if letter == actions.DISENGAGE_OPTION:
             self.disengage_step(combatant)
@@ -2091,12 +2116,10 @@ class TurnRunner:
                 )
                 last_shot = True
             else:
-                combatant.defending = True
-                self.emit(
-                    "status",
-                    f"{combatant.name} is engaged before loosing and defends instead",
-                    actor=combatant.name,
-                    payload={"defending": True},
+                self._defend(
+                    combatant,
+                    "is engaged before loosing and defends instead",
+                    plain_bonus_shown=False,
                 )
                 return
         if not weapons.can_shoot(combatant):

@@ -6442,10 +6442,26 @@ def _score_options(
             # mutual turtling is a stalemate machine. Against opponents who
             # can barely dent you, defending is worth almost nothing and the
             # AI keeps swinging instead.
-            score = product_of(DEFEND_BASE_SCORE, threat_scale)
+            # The base is what Defend's own +4 is worth. Each point of Target
+            # Number is one more face of the d20 that misses, short of the
+            # natural 20, so a guard Weapon Parry adds to is priced in
+            # proportion (tarmar-studio #372).
+            bonus = combat_math.defend_bonus(actor)
+            factors = [DEFEND_BASE_SCORE, threat_scale]
+            guard_words = f"{bonus:+d} TN vs melee"
+            base_words = f"{score_text(DEFEND_BASE_SCORE)} base"
+            parts = combat_math.defend_parts_text(actor)
+            if parts:
+                guard = bonus / hexes.DEFEND_DODGE_TN_BONUS
+                factors.append(guard)
+                guard_words += f" ({parts})"
+                base_words += (
+                    f" x {score_text(guard)} for the parry "
+                    f"({bonus} / {hexes.DEFEND_DODGE_TN_BONUS})"
+                )
+            score = product_of(*factors)
             rationale = (
-                f"+4 TN vs melee; {score_text(DEFEND_BASE_SCORE)} base "
-                f"x {threat_words} = {score_text(score)}"
+                f"{guard_words}; {base_words} x {threat_words} = {score_text(score)}"
             )
             if actor.is_beast and hurt and incoming > 0:
                 # The one exception to the no-turtling stance above: a

@@ -278,6 +278,11 @@ class CombatantState:
     # Loadout snapshot.
     weapon: WeaponState = field(default_factory=WeaponState)
     weapon_skill_level: int = 0
+    #: The figure's level in the Weapon Parry skill, whatever weapon it
+    #: holds: what its DEFEND adds to the +4 with a melee weapon in hand
+    #: (``combat_math.weapon_parry_bonus``, which caps it; tarmar-studio
+    #: #372). Written to a snapshot only when set.
+    weapon_parry_level: int = 0
     armour_tier: str = "None"
     stops: int = 0
     shield_bonus: int = 0
@@ -415,7 +420,8 @@ class CombatantState:
     # through ``magic.MagicRules.granted`` and never change it. Written to a
     # snapshot only when it names one.
     granted_workings: list[str] = field(default_factory=list)
-    defending: bool = False  # Defend chosen this turn (+4 TN vs melee)
+    # Defend chosen this turn (+4 TN vs melee, and Weapon Parry's on top)
+    defending: bool = False
     dodging: bool = False  # Dodge chosen this turn (+4 TN vs missiles)
     yielded: bool = False  # yielded initial movement, moves in phase 4
     # HTH grapple state (hand-to-hand-and-grappling.md). Exactly one of a
@@ -602,6 +608,7 @@ FIGURE_ADDITIONS_KEY = "figure_additions"
 
 #: The combatant fields kept there, written only when set.
 ADDED_FIELDS: tuple[str, ...] = (
+    "weapon_parry_level",
     "shield_stops",
     "friend_spells",
     "chosen_target_hex",
