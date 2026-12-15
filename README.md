@@ -2240,6 +2240,35 @@ goes wide and bursts there the same way.
 The readings are in `tarmar_engine.house_rulings` (`ball_burst` and the other
 `ball_` entries, `workings_do_not_burst`).
 
+## Classic log lines carry their outcome (v0.9.33)
+
+A Classic log line that tells of a to-hit, cast, save or escape roll carries
+how it came out (tarmar-studio #371), so an app can mark it without reading the
+sentence:
+
+```python
+outcome = getattr(line, "outcome", None)  # any other line is a plain str
+```
+
+- **A line is still its sentence.** `classic.log_line.LogLine` is a `str`: it
+  compares, prints, joins and goes to JSON as it always did, and no sentence
+  changed. Copying and pickling keep the outcome. Text built from a line (a
+  slice, an f-string, `line + "..."`, `str(line)`) has none.
+- **The words.** A weapon's to-hit roll, a fumble's and a shield rush's:
+  `"hits"` or `"misses"`. A cast: `"success"` or `"failure"`; but a missile
+  spell that strikes someone other than its target `"hits"`, and one that dies
+  against a figure in its path is a `"failure"`. A save against being tripped,
+  a defence that throws a grapple off and an attempt to break out of one:
+  `"success"` or `"failure"`, for the figure that rolled.
+- **No outcome.** A line that tells of no roll: moves, passes and turns; what a
+  spell or a blow then did; a blow with nothing in reach, a hit that was
+  automatic, a cast lost before it was rolled, a foe too heavy to rush, a
+  figure joining a brawl. Nor does a grapple that takes hold, whose line is
+  about the attacker, who rolled nothing.
+- **Snapshots.** `state_to_json` writes `log` as before and adds
+  `log_outcomes`, one entry to a line, `null` for none. A snapshot without it,
+  or with a count that does not match its log, loads with plain lines.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

@@ -53,7 +53,9 @@ class ClassicMeleeProfile(MeleeStructureProfile):
                 type — see :meth:`RulesProfile.run_turn`).
             roller: A ``hexarena.dice.Dice`` to install as the game's dice
                 source, or ``None`` to keep the state's own.
-            sink: Called once per new log line the turn produced.
+            sink: Called once per new log line the turn produced. A line that
+                tells of a to-hit, cast, save or escape roll is a
+                :class:`~.log_line.LogLine`, with the roll's ``outcome``.
             choose_option: ``choose_option(game, figure)``, in either of two
                 shapes. **Menu-driven** (tarmar-engine#3, what an app with a
                 UI wants): return a
