@@ -2421,9 +2421,10 @@ The house rulings record has an entry for each.
   It defaults to 0 and is in a snapshot only when set. The log reads "Corin
   defends (+6 TN vs melee this turn: +4 Defend, +2 Weapon Parry)", with
   `weapon_parry: 2` in the payload, and the menu's DEFEND "+6 TN vs melee (+4
-  Defend, +2 Weapon Parry); 0.300 base x 1.500 for the parry (6 / 4) x ...".
-  The AI's score for DEFEND grows by that factor. Without the skill each
-  line, payload and score is as it was. `combat_math.defend_bonus(figure)` is
+  Defend, +2 Weapon Parry); 0.300 base x ...". The AI reckons its blows at a
+  figure that has defended against the whole bonus, and scores its own DEFEND
+  the same with the skill as without. Without the skill each line and payload
+  is as it was. `combat_math.defend_bonus(figure)` is
   the one reading of what a Defend adds, the d20 attack's, the log's and the
   forecast's.
 

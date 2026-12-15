@@ -1,8 +1,8 @@
 """Weapon Parry on a DEFEND (Spencer's ruling of 2026-12-15, tarmar-studio
 #372, D14): +1 to the Target Number a level on top of Defend's +4, to +3,
 with a melee weapon in hand. The Target Number the engine's dice face, the
-one the enemy's menu forecasts, the log's line and the AI's score are all
-held to the same bonus."""
+one the enemy's menu forecasts, the log's line and the menu's DEFEND are
+all held to the same bonus, which leaves the AI's score for DEFEND alone."""
 
 from unittest import TestCase
 
@@ -178,41 +178,41 @@ class WeaponParryInTheLogTest(TestCase):
         self.assertEqual(line["payload"], {"defending": True})
 
 
-class DefendPricedByTheParryTest(TestCase):
+class WeaponParryOnTheMenuTest(TestCase):
     def guard(self, level: int, **defender) -> policy.Candidate:
         return option(defending_duel(level, **defender), "k", actor_id=2)
 
-    def test_the_score_grows_with_the_bonus(self):
+    def test_the_bonus_is_shown_and_the_score_stays(self):
         plain = self.guard(0)
         self.assertGreater(plain.score, 0)
-        for level in (1, 2, 3):
+        self.assertIn("+4 TN vs melee; 0.300 base x ", plain.rationale)
+        for level, shown in ((1, 1), (2, 2), (3, 3), (4, 3)):
             with self.subTest(level=level):
-                self.assertAlmostEqual(
-                    self.guard(level).score,
-                    plain.score * (DEFEND + level) / DEFEND,
-                    delta=0.001,
+                guard = self.guard(level)
+                self.assertEqual(guard.score, plain.score)
+                self.assertEqual(
+                    guard.rationale,
+                    plain.rationale.replace(
+                        "+4 TN vs melee",
+                        f"+{DEFEND + shown} TN vs melee "
+                        f"(+4 Defend, +{shown} Weapon Parry)",
+                    ),
                 )
-        self.assertEqual(self.guard(4).score, self.guard(3).score)
 
-    def test_the_rationale_names_the_bonus_and_its_worth(self):
-        self.assertIn(
-            "+6 TN vs melee (+4 Defend, +2 Weapon Parry); 0.300 base x 1.500 "
-            "for the parry (6 / 4) x ",
-            self.guard(2).rationale,
-        )
-
-    def test_without_the_skill_or_a_weapon_to_parry_with_nothing_changes(self):
-        self.assertIn("+4 TN vs melee; 0.300 base x ", self.guard(0).rationale)
+    def test_without_a_weapon_to_parry_with_nothing_changes(self):
         for weapon in (BARE_HANDS, bow()):
             with self.subTest(weapon=weapon.name):
                 with_skill = self.guard(3, weapon=weapon)
                 without = self.guard(0, weapon=weapon)
                 self.assertEqual(with_skill, without)
 
-    def test_the_printed_factors_make_the_printed_score(self):
-        guard = self.guard(3)
-        threat = guard.rationale.split("(7 / 4) x ")[1].split(" ")[0]
-        self.assertEqual(guard.score, policy.product_of(0.3, float(threat), 1.75))
+    def test_the_ai_rates_a_blow_at_a_parrying_figure_lower(self):
+        scores = []
+        for level in (0, 2):
+            state = defending_duel(level)
+            defend(state)
+            scores.append(option(state, "j").score)
+        self.assertLess(scores[1], scores[0])
 
 
 class WeaponParryInASnapshotTest(TestCase):

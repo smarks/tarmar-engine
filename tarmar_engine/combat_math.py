@@ -492,11 +492,9 @@ def attack_numbers(
     * ``ignore_attacker_skill`` drops the attacker's weapon skill and
       strength-fit penalty — "No Weapon skill applies" to a bare-handed HTH
       action, whatever the attacker's readied-weapon skill level.
-    * ``ignore_defender_bonuses`` drops the defender's shield, active-spell
-      TN bonus, dodge modifier, and Defend/Dodge state — a Squeeze target
-      "gets no Dodge/Defend bonus against it — they're already held." DODGE
-      (c) covers missiles only, so the line is read as the DEX dodge
-      (tarmar-studio #826, coordinator's ruling; Spencer may overrule).
+    * ``ignore_defender_bonuses`` drops every defence: the shield, the Shield
+      spell and Blur, the DEX dodge modifier, and the Defend/Dodge state. A
+      Squeeze ignores them all (Spencer's ruling, tarmar-studio #372, D17).
 
     A fifth is not an override at all but a fact read off the defender: a
     defender whose ``grappled_by`` is set loses its shield and its

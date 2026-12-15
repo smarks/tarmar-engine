@@ -480,16 +480,16 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     ),
     HouseRuling(
         "squeeze_defences",
-        "Squeeze strips from the held target's Target Number its shield, "
-        "Defend stance, DEX dodge modifier and Shield spell: the page's 'no "
-        "Dodge/Defend bonus' is read as the DEX dodge, since option c DODGE "
-        "covers missiles only. A third party's blow on a held figure keeps "
-        "the DEX dodge and the spell. What the shield stops is lost to both "
+        "Squeeze ignores every defence of the held target: its shield, "
+        "Defend stance, DEX dodge modifier, Shield spell and Blur "
+        "(hand-to-hand-and-grappling.md says only 'no Dodge/Defend bonus'). A "
+        "third party's blow on a held figure still meets the DEX dodge, the "
+        "Shield spell and Blur. What the shield stops is lost to both "
         "(held_figure_shield_stops).",
-        ("shield", "defend stance", "dex dodge", "spell tn bonus"),
+        ("shield", "defend stance", "dex dodge", "shield spell", "blur"),
         "tarmar_engine/engine.py grapple_squeeze; combat_math.attack_numbers",
-        RULING,
-        "#826",
+        SPENCER + " (2026-12-15)",
+        "#826, #372",
     ),
     HouseRuling(
         "held_figure_dodge_and_spells",
@@ -546,10 +546,13 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#372",
     ),
     HouseRuling(
-        "defend_priced_by_weapon_parry",
-        "The AI scores DEFEND in proportion to the Target Number it adds: a "
-        "guard of +6 counts half as much again as the plain +4.",
-        "defend_bonus / DEFEND_DODGE_TN_BONUS",
+        "weapon_parry_leaves_defend_score",
+        "The AI scores its own DEFEND the same with Weapon Parry as without. "
+        "Scored in proportion to the bonus, in 800 three-a-side fights the "
+        "side with the skill defended five times as often and won no more "
+        "(389, against 393). The menu still shows the bonus, and a blow at a "
+        "figure that has defended is still reckoned against it.",
+        0,
         "tarmar_engine/policy.py _score_options",
         TACTIC,
         "#372",

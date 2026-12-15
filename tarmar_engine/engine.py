@@ -3245,12 +3245,9 @@ class TurnRunner:
             # the stale hold rather than squeezing a body every turn (#11).
             self._release_grapples_involving(target)
             return
-        # "The target gets no Dodge/Defend bonus against it — they're
-        # already held." Option c DODGE covers missiles only, so the page's
-        # line can only mean the DEX dodge: Squeeze strips it, with the
-        # shield and the Defend stance (#826 — coordinator's ruling under the
-        # standing rule; Spencer may overrule). A Shield spell's TN bonus
-        # goes with them, as it always has.
+        # Spencer ruled that Squeeze ignores every defence: Dodge and Defend,
+        # as the page says, and the DEX dodge, the shield, the Shield spell
+        # and Blur (tarmar-studio #372, D17).
         self.resolve_attack(
             combatant,
             target,

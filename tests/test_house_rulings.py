@@ -329,9 +329,49 @@ class HouseRulingsRecordTest(TestCase):
             combat_math.hth_entry_reason(edge, edge.by_id(1), edge.by_id(2)),
             "their back is to the wall",
         )
-        self.assertEqual(ruling("squeeze_defences").authority, RULING)
         self.assertEqual(ruling("unconscious_caster_spells_end").authority, RULING)
         self.assertEqual(ruling("dodge_closes_on_missile_threat").authority, TACTIC)
+
+    def test_squeeze_ignores_every_defence(self):
+        from .test_engine import ScriptedRoller, duel_state, rolls_of
+
+        entry = ruling("squeeze_defences")
+        self.assertIn(SPENCER, entry.authority)
+        defences = {
+            "shield": {"shield_bonus": 2},
+            "defend stance": {"defending": True},
+            "dex dodge": {"dexterity": 18},
+            "shield spell": {"active_spells": ["shield"]},
+            "blur": {"active_spells": ["blur"]},
+        }
+        self.assertEqual(set(entry.value), set(defences))
+
+        def struck(by_another: bool = False, **defence) -> tuple[int, int]:
+            state = duel_state()
+            holder, held = state.combatants
+            holder.grappling, held.grappled_by = 2, 1
+            for name, value in {"dexterity": 10, **defence}.items():
+                setattr(held, name, value)
+            events: list[dict] = []
+            runner = engine.TurnRunner(state, ScriptedRoller([[2]]), events.append)
+            if by_another:
+                holder.grappling, held.grappled_by = None, 3
+                runner.resolve_attack(holder, held, ranged=False)
+            else:
+                runner.grapple_squeeze(holder)
+            (attack,) = rolls_of(events, "attack")
+            payload = attack["payload"]
+            return payload["target_number"], payload["total"]
+
+        plain, another = struck(), struck(by_another=True)
+        for name, defence in defences.items():
+            with self.subTest(defence=name):
+                self.assertEqual(struck(**defence), plain)
+                # Somebody else's blow still meets what being held leaves it.
+                self.assertEqual(
+                    struck(by_another=True, **defence) != another,
+                    name in {"dex dodge", "shield spell", "blur"},
+                )
 
     def test_a_held_figures_dodge_is_worth_nothing_to_a_spell(self):
         from .test_engine import rolls_of
@@ -385,7 +425,7 @@ class HouseRulingsRecordTest(TestCase):
             },
         )
         self.assertEqual(ruling("weapon_parry_reach").authority, RULING)
-        self.assertEqual(ruling("defend_priced_by_weapon_parry").authority, TACTIC)
+        self.assertEqual(ruling("weapon_parry_leaves_defend_score").authority, TACTIC)
 
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
