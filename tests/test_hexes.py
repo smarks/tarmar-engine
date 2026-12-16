@@ -425,6 +425,20 @@ class FarHexBearingTest(TestCase):
         )
         self.assertEqual(hexes.bearing((0, 0), (-1, 2)).text, "2 hexes south")
 
+    def test_before_the_move_a_bearing_counts_from_where_they_will_stand(self):
+        for cell, said in (
+            ((1, -2), "2 hexes north of where they will stand"),
+            ((4, -1), "4 hexes from where they will stand (3 east, 1 north-east)"),
+            ((0, 0), "at the hex they will stand in"),
+        ):
+            with self.subTest(cell=cell):
+                self.assertEqual(
+                    hexes.aimed_hex_text(
+                        (0, 0), cell, preposition="at", before_the_move=True
+                    ),
+                    said,
+                )
+
     def test_a_bearing_says_what_it_is_counted_from(self):
         """On a line or at a compass point "of" follows the way it lies; off
         them the place comes before the two legs. One's own hex has its own

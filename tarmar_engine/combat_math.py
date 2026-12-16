@@ -17,6 +17,7 @@ bonuses (``special-combat-situations.md``), and active spell effects
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
@@ -117,6 +118,15 @@ def with_article(word: str) -> str:
         raise ValueError("an empty word takes no article")
     article = "an" if word[0].casefold() in ARTICLE_AN_LETTERS else "a"
     return f"{article} {word}"
+
+
+def listed_text(items: Iterable[str]) -> str:
+    """Several names as a sentence lists them: "Ada", "Ada and Bram", "Ada,
+    Bram and Cy", and "" for none. The one wording of such a list."""
+    listed = list(items)
+    if len(listed) <= 1:
+        return "".join(listed)
+    return f"{', '.join(listed[:-1])} and {listed[-1]}"
 
 
 def figure_distance(a: CombatantState, b: CombatantState) -> int:

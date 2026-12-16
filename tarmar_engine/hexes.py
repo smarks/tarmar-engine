@@ -476,14 +476,30 @@ def as_hex(named: object) -> Hex:
     raise ValueError("a hex is named by two whole numbers")
 
 
-def aimed_hex_text(origin: Hex, cell: Hex, *, preposition: str) -> str:
+def aimed_hex_text(
+    origin: Hex, cell: Hex, *, preposition: str, before_the_move: bool = False
+) -> str:
     """Where a hex something is aimed at lies, for a figure standing in
-    ``origin``: "3 hexes north-east of where they stand", or, after the
-    ``preposition`` its sentence needs there, "at their own hex"
-    (tarmar-engine #97: by its bearing, never by its coordinates)."""
+    ``origin`` (tarmar-engine #97: by its bearing, never by its coordinates).
+
+    Args:
+        origin: The hex the bearing is counted from.
+        cell: The hex aimed at.
+        preposition: What the sentence needs before ``origin`` itself.
+        before_the_move: True for a line told before the figure moves to
+            ``origin``, which then names it as where they will stand.
+
+    Returns:
+        "3 hexes north-east of where they stand", or "at their own hex";
+        before the move, "3 hexes north-east of where they will stand", or
+        "at the hex they will stand in".
+    """
     if cell == origin:
-        return f"{preposition} their own hex"
-    return bearing(origin, cell).text_from("where they stand")
+        own = "the hex they will stand in" if before_the_move else "their own hex"
+        return f"{preposition} {own}"
+    return bearing(origin, cell).text_from(
+        "where they will stand" if before_the_move else "where they stand"
+    )
 
 
 def arena_hexes(radius: int) -> tuple[Hex, ...]:

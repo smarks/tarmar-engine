@@ -463,6 +463,10 @@ term on and held at 0, and compared value by value, menus and final states
 included: only the words "it" and "its" and the verbs that go with them differ,
 and one forecast names the figure where it said "it".
 
+Re-recorded for v0.9.35, whose lines join names with "and": "strikes Aldo and
+Brin" where they said "strikes Aldo, Brin". 16 lines changed, in 9 battles.
+Compared as for v0.9.34, nothing else differs.
+
 The battles are the replay guards' own (``replay_scenarios``), but for the
 dagger and the pike, run two ways:
 

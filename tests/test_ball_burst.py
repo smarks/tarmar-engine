@@ -385,7 +385,7 @@ class HitTest(TestCase):
         self.assertEqual(
             events[3]["message"],
             "Fighter 1's Fire Ball bursts 4 hexes east of where they stand and strikes "
-            "Fighter 2, Fighter 3",
+            "Fighter 2 and Fighter 3",
         )
         self.assertEqual(events[3]["actor"], "Fighter 1")
 
@@ -592,7 +592,7 @@ class ScatterTest(TestCase):
             events[5]["message"],
             "Fighter 1's Fire Ball bursts 5 hexes east of "
             "where they stand, 1 hex east of "
-            "its mark, and strikes Fighter 3, Fighter 2",
+            "its mark, and strikes Fighter 3 and Fighter 2",
         )
         # It bursts there the same way: the new center whole, the mark half.
         self.assertEqual(taken(events), {3: 9, 2: 4})
