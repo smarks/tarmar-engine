@@ -78,11 +78,13 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: (feb084380c1be0c1d94c386df2f19ef38f3590b6fcd13feeafb82f5819daebc4); then the
 #: words for where a Ball bursts
 #: (413a687861a1a8520cb0cb133aae0f7f6428c3fa2e4860659960ac8a278c9001); then
-#: v0.9.34's "they" for a figure. The last twenty were measured against
+#: v0.9.34's "they" for a figure
+#: (ebd4c1cf4a4ac0e9d0efcfbbdf321f20b78c22a3f00d99ef2f2e320a81ec805c); then
+#: v0.9.35's "and" between names. The last twenty-one were measured against
 #: the recording before them with the term held at 0. (The #90 recording itself
 #: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "ebd4c1cf4a4ac0e9d0efcfbbdf321f20b78c22a3f00d99ef2f2e320a81ec805c"
+    "bae82fa8272c78abec08e6e307bccc9a83f168a67a1b158a3a615447ddc9bf54"
 )
 
 

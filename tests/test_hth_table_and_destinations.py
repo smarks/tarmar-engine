@@ -3803,6 +3803,23 @@ class StaleDisengageAndTheRecordsTest(TestCase):
         )
         self.assertEqual((pusher.hth_with, victim.hth_with), ([], []))
 
+    def test_every_partner_a_figure_leaves_is_named_in_a_sentence(self):
+        state = in_hand_to_hand(duel_state())
+        state.combatants += [make_combatant(3, q=1, r=-1), make_combatant(4, q=0, r=1)]
+        for partner_id in (3, 4):
+            in_hand_to_hand(state, partner_id, 2)
+        leaver = state.by_id(2)
+        leaver.position = (6, 0)
+        events = []
+        runner_for(state, [], events)._part_those_left_behind(leaver)
+        self.assertEqual(
+            [event["message"] for event in events],
+            [
+                "Fighter 2 is no longer in hand-to-hand with Fighter 1, Fighter 3 "
+                "and Fighter 4"
+            ],
+        )
+
     def test_a_push_the_pusher_follows_keeps_the_pair_in_close(self):
         state = in_hand_to_hand(duel_state())
         pusher, victim = state.by_id(1), state.by_id(2)

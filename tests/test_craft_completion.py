@@ -1188,7 +1188,7 @@ class CounteredTest(TestCase):
         self.assertEqual(
             lost["message"],
             "Fighter 1's craft of Scorch (tier 2) is lost, countered by "
-            "Fighter 2, Fighter 3: 4 mana spent",
+            "Fighter 2 and Fighter 3: 4 mana spent",
         )
         self.assertEqual(
             status_payloads(events, "counter_result")[0]["countered"], True

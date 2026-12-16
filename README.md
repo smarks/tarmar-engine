@@ -2642,6 +2642,23 @@ and so is the `reason` of a refusal. An app that looks for one of these
 sentences has to look for the new words, and for the old ones too if it shows
 battles logged before this. Earlier sections here quote the old ones.
 
+## Where they will stand, and names joined with "and" (v0.9.35)
+
+A turn's decisions are logged before anyone moves. A cast aimed at a hex with a
+Shift chosen is made after the Shift, so its rationale now counts from where the
+caster "will stand": "Aimed 2 hexes north of where they will stand", or "Aimed
+at the hex they will stand in". `policy.aimed_at_hex` says so when the `actor`
+it is given stands in the candidate's `destination`, so a caller passes the
+board with the Shift already made, as it has to for the bearing to be right.
+With no Shift it says "where they stand", as the lines of the cast itself do.
+
+Names in a sentence are joined as "Ada and Bram", or "Ada, Bram and Cy"
+(`combat_math.listed_text`): whom a Ball strikes, who countered a spell or a
+craft, whom a figure left hand-to-hand with, and the partners a break-away
+forecast names. "Movement order: Ada, Bram" keeps its commas, being a sequence.
+
+Only words changed, as in v0.9.34.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

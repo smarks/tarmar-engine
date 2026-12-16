@@ -228,6 +228,33 @@ class AimedAtHexTest(TestCase):
         self.assertFalse(aimed.escalate)
         self.assertEqual(offered, before)
 
+    def test_with_a_shift_it_counts_from_where_they_will_stand(self):
+        """The decision is logged before the Shift chosen with the cast, so a
+        caller that aims from the hex of that Shift is told so."""
+        state = wizard_state()
+        caster = state.by_id(1)
+        offered = fire_missile_offered(state)
+        start = caster.position
+        shifted_to = hexes.neighbors(start)[0]
+        for destination, stands_in, place in (
+            (None, start, "where they stand"),
+            (shifted_to, shifted_to, "where they will stand"),
+            # A Shift the board refuses is never made, so nobody puts the
+            # caster there, and the count is from where they are.
+            (shifted_to, start, "where they stand"),
+        ):
+            with self.subTest(destination=destination, stands_in=stands_in):
+                caster.position = stands_in
+                aimed = policy.aimed_at_hex(
+                    state,
+                    caster,
+                    replace(offered, destination=destination),
+                    (stands_in[0] + 2, stands_in[1]),
+                )
+                self.assertIn(
+                    f"Aimed 2 hexes east of {place} and at no figure", aimed.rationale
+                )
+
     def test_every_variant_stays_the_cast_it_was(self):
         state = borrower()
         menu = policy.choose_option(state, state.by_id(1), borrowing_magic_rules())

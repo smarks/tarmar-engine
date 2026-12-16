@@ -623,7 +623,7 @@ class TurnRunner:
             parted = self.state.part_hand_to_hand_out_of_reach(figure)
             if not parted:
                 continue
-            names = ", ".join(other.name for other in parted)
+            names = combat_math.listed_text(other.name for other in parted)
             self.emit(
                 "status",
                 f"{figure.name} is no longer in hand-to-hand with {names}",
@@ -3193,7 +3193,7 @@ class TurnRunner:
             combatant.moved_this_turn = True
         combatant.prone = False
         self._leave_hand_to_hand(combatant)
-        names = ", ".join(partner.name for partner in partners)
+        names = combat_math.listed_text(partner.name for partner in partners)
         self.emit(
             "movement" if destination is not None else "status",
             f"{combatant.name} disengages from hand-to-hand with {names}"
@@ -3883,7 +3883,7 @@ class TurnRunner:
 
     def _names_of(self, combatant_ids: Iterable[int]) -> str:
         """The named combatants as a log line lists them, in the order given."""
-        return ", ".join(
+        return combat_math.listed_text(
             self.state.by_id(combatant_id).name for combatant_id in combatant_ids
         )
 

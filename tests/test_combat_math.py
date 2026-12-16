@@ -472,3 +472,16 @@ class WithArticleTest(TestCase):
     def test_an_empty_word_has_no_article(self):
         with self.assertRaises(ValueError):
             combat_math.with_article("")
+
+
+class ListedTextTests(TestCase):
+    def test_names_are_joined_as_a_sentence_lists_them(self):
+        for names, text in (
+            ([], ""),
+            (["Ada"], "Ada"),
+            (["Ada", "Bram"], "Ada and Bram"),
+            (["Ada", "Bram", "Cy"], "Ada, Bram and Cy"),
+            (["Ada", "Bram", "Cy", "Dot"], "Ada, Bram, Cy and Dot"),
+        ):
+            with self.subTest(names=names):
+                self.assertEqual(combat_math.listed_text(iter(names)), text)

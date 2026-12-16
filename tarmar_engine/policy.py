@@ -1513,8 +1513,13 @@ def aimed_at_hex(
     contest is over this spell at this hex, whatever the cast it was made
     from pressed.
 
+    A Shift chosen with the cast is made before it, and the decision is
+    logged before both. A caller that has put ``actor`` in the hex of that
+    Shift, ``candidate.destination``, gets a rationale that counts from where
+    they will stand.
+
     Args:
-        state: The battle.
+        state: The battle, on the board the cast is made on.
         actor: Who casts.
         candidate: The cast, as the menu offers it.
         target_hex: The hex, a pair of whole numbers.
@@ -1542,6 +1547,12 @@ def aimed_at_hex(
     pressing = ""
     if contest is not None and escalate:
         pressing = f"{_press_note(contest, get_spell(contest.spell_key))}; "
+    aimed_at = hexes.aimed_hex_text(
+        actor.position,
+        cell,
+        preposition="at",
+        before_the_move=candidate.destination == actor.position,
+    )
     return replace(
         candidate,
         target_id=None,
@@ -1549,8 +1560,7 @@ def aimed_at_hex(
         forecast=None,
         score=PLAYER_ONLY_SCORE,
         rationale=(
-            f"{pressing}Aimed "
-            f"{hexes.aimed_hex_text(actor.position, cell, preposition='at')} and "
+            f"{pressing}Aimed {aimed_at} and "
             "at no figure, so no damage is forecast; the AI aims at no hex = "
             f"{score_text(PLAYER_ONLY_SCORE)}"
         ),
@@ -4191,7 +4201,7 @@ class _BreakAwayForecast(_FightForecast):
             f"({score_text(self.first_play.damage)}{self.first_play.damage_note})"
         )
         if self.resumes:
-            partners = " and ".join(self.partners)
+            partners = combat_math.listed_text(self.partners)
             if self.charges_back_in:
                 own += (
                     f", which takes them back into hand-to-hand, or where {partners} "
@@ -6567,10 +6577,9 @@ def _action_roll_deductions(
 def _deductions_text(deductions: list[_Deduction]) -> str:
     """The deductions that take something, as a rationale lists them: "2
     injury and 2 off-balance", "" when none does."""
-    listed = [f"{amount} {reason}" for amount, reason in deductions if amount]
-    if len(listed) <= 1:
-        return "".join(listed)
-    return f"{', '.join(listed[:-1])} and {listed[-1]}"
+    return combat_math.listed_text(
+        f"{amount} {reason}" for amount, reason in deductions if amount
+    )
 
 
 def _rolled_numbers(
