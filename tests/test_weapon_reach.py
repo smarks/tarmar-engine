@@ -3,11 +3,22 @@
 hand-to-hand, a long weapon strikes no one and parries nothing, a medium one
 swings at −4 and a short one strikes at +4."""
 
+import math
 from dataclasses import replace
+from itertools import product
 from typing import Any
 from unittest import TestCase
 
-from tarmar_engine import actions, combat_math, hexes, movement, policy, weapons
+from tarmar_engine import (
+    actions,
+    combat_math,
+    engine,
+    hexes,
+    movement,
+    policy,
+    weapons,
+)
+from tarmar_engine import resolution as combat
 from tarmar_engine.state import BattleState, WeaponLength, WeaponState
 
 from .test_battle_rules_pass import (
@@ -18,7 +29,7 @@ from .test_battle_rules_pass import (
     letters,
 )
 from .test_cast_pieces import runner_on
-from .test_engine import duel_state, events_of_type
+from .test_engine import SeededStubRoller, duel_state, events_of_type
 from .test_forecast_penalties import option
 from .test_hth_table_and_destinations import (
     OPTIONS_PAGE,
@@ -535,7 +546,7 @@ class StepInsideTest(TestCase):
             other = make_combatant(spot, q=0, r=[1, -1][spot - 3], weapon=weapon)
             state.combatants.append(other)
         menu = policy.choose_option(state, state.by_id(1), every_target=True)
-        self.assertEqual(
+        self.assertCountEqual(
             [c.target_id for c in menu.candidates if c.letter == STEP], [2, 3]
         )
 
@@ -821,3 +832,353 @@ class StepInsideTest(TestCase):
         small.by_id(1).facing = 2
         acts(small, STEP, faces=[MISS])
         self.assertEqual(small.by_id(1).facing, 0)
+
+
+class StepInsideForecastTest(TestCase):
+    """What the menu makes of STEP INSIDE, and who the AI takes it with."""
+
+    def entry(self, state: BattleState) -> policy._StepInsideForecast:
+        actor, target = state.by_id(1), state.by_id(2)
+        adjacent = policy._attack_facts(state, actor).adjacent_enemies
+        return policy._forecast_step_inside(state, actor, target, adjacent)
+
+    def test_the_chance_a_blow_does_damage_is_counted_die_by_die(self):
+        """Every d20, its damage dice, and on a 20 the confirming d20."""
+        die = range(1, 7)
+        for stops in (0, 3, 5, 9):
+            for chance in (0.05, 0.4, 0.95):
+                with self.subTest(stops=stops, chance=chance):
+                    faces = round(chance * 20)
+
+                    def through(rolls: int, stops: int = stops) -> float:
+                        sums = [sum(dice) for dice in product(die, repeat=rolls)]
+                        return sum(roll - 1 > stops for roll in sums) / len(sums)
+
+                    crit, severe = (
+                        through(combat.CRIT_DAMAGE_ROLLS),
+                        through(combat.SEVERE_CRIT_DAMAGE_ROLLS),
+                    )
+                    expected = (faces - 1) / 20 * through(1) + (1 / 20) * (
+                        (20 - faces) / 20 * crit + faces / 20 * severe
+                    )
+                    self.assertAlmostEqual(
+                        combat_math.damaging_blow_chance("1d6-1", stops, chance),
+                        expected,
+                    )
+
+    def test_the_free_attack_forecast_is_the_one_made(self):
+        for longer in (PIKE, BROADSWORD):
+            for off_balance in (False, True):
+                with self.subTest(longer=longer.name, off_balance=off_balance):
+                    state = stepping(longer=longer, enemy={"off_balance": off_balance})
+                    free = self.entry(state).free_strike
+                    (blow,) = (
+                        event["payload"]
+                        for event in acts(state, STEP)
+                        if "to_hit_bonus" in event["payload"]
+                    )
+                    assert free is not None
+                    self.assertEqual(
+                        (free.target_number, free.bonus),
+                        (blow["target_number"], blow["to_hit_bonus"]),
+                    )
+
+    def test_getting_in_takes_the_turns_the_free_attack_costs(self):
+        entry = self.entry(stepping())
+        self.assertEqual(entry.stopped_chance, 0.35)
+        self.assertEqual(entry.turns_to_get_in, 1.538)
+        # The pike's own action comes after the stepper's: inside, it has none.
+        self.assertEqual(entry.blow_getting_in, 0)
+        self.assertGreater(entry.blow_kept_out, 0)
+        sooner = self.entry(stepping(enemy={"dexterity": 18}))
+        self.assertEqual(sooner.blow_getting_in, sooner.blow_kept_out)
+        medium = self.entry(stepping(longer=BROADSWORD))
+        self.assertGreater(medium.blow_kept_out, medium.blow_getting_in)
+        self.assertGreater(medium.blow_getting_in, 0)
+
+    def test_armour_that_stops_the_free_attack_lets_it_in(self):
+        plate = stepping()
+        plate.by_id(1).stops = 40
+        entry = self.entry(plate)
+        self.assertEqual((entry.stopped_chance, entry.turns_to_get_in), (0, 1))
+
+    def test_one_never_let_in_scores_nothing(self):
+        entry = replace(self.entry(stepping()), stopped_chance=1.0)
+        self.assertEqual(entry.score, 0)
+        self.assertTrue(entry.rationale().endswith("so never inside = 0.000"))
+
+    def test_without_a_free_attack_it_is_inside_this_turn(self):
+        state = stepping(enemy={"prone": True})
+        entry = self.entry(state)
+        self.assertEqual(entry.turns_to_get_in, 1)
+        self.assertIn(
+            "Get inside Fighter 2's Pike: no free attack, as Fighter 2 is down, so "
+            "inside this turn",
+            entry.rationale(),
+        )
+
+    def test_the_enemy_is_taken_to_do_what_costs_the_figure_more(self):
+        entry = self.entry(stepping())
+        self.assertTrue(entry.partner_leaves)
+        stays = replace(entry, partner_escape_chance=0.0)
+        self.assertLessEqual(entry.score, stays.score)
+        self.assertIn("until Fighter 2 breaks away, P(escape) 0.336", entry.rationale())
+        # One that cannot get out has only its blows.
+        clumsy = self.entry(stepping(enemy={"dexterity": 3}))
+        self.assertFalse(clumsy.partner_leaves)
+        self.assertNotIn("breaks away", clumsy.rationale())
+
+    def test_the_turns_add_up(self):
+        """Getting in, inside until the enemy is out, a turn apart, and in
+        again, every blow of it counted: the pike's holder beside a third
+        enemy, whose blow lands all the while."""
+        for dexterity, sooner in ((9, False), (18, True)):
+            with self.subTest(dexterity=dexterity):
+                state = stepping(enemy={"dexterity": dexterity})
+                state.combatants.append(make_combatant(3, q=0, r=1, facing=2))
+                entry = self.entry(state)
+                free, apart = entry.free_strike, entry.strike
+                assert free is not None and apart is not None
+                self.assertEqual(entry.partner_acts_first, sooner)
+                self.assertGreater(entry.others_blows, 0)
+                entry = replace(entry, partner_escape_chance=0.25)
+                tries, inside_turns = entry.turns_to_get_in, 4
+                getting_in = (
+                    tries * free.score
+                    + (tries - 1) * entry.blow_kept_out
+                    + entry.blow_getting_in
+                    + tries * entry.others_blows
+                )
+                dealt = (inside_turns - sooner) * entry.blow_inside.score
+                first, second, steady = entry.stretches
+                self.assertEqual((first.turns, first.dealt), (tries, 0))
+                self.assertAlmostEqual(first.taken, getting_in / tries, places=2)
+                self.assertEqual(
+                    (second.turns, second.taken), (inside_turns, entry.others_blows)
+                )
+                self.assertAlmostEqual(second.dealt, dealt / inside_turns, places=2)
+                cycle = inside_turns + 1 + tries
+                self.assertAlmostEqual(
+                    steady.dealt, (dealt + apart.score) / cycle, places=2
+                )
+                taken = (
+                    (inside_turns + 1) * entry.others_blows
+                    + entry.blow_kept_out
+                    + getting_in
+                )
+                self.assertAlmostEqual(steady.taken, taken / cycle, places=2)
+                self.assertEqual(entry.dealt_blows, (entry.blow_inside, entry.strike))
+                stays = replace(entry, partner_escape_chance=0.0)
+                self.assertEqual(stays.dealt_blows, (entry.blow_inside,))
+                self.assertEqual(
+                    stays.stretches[1].taken,
+                    policy.round_score(
+                        entry.partner_blow_inside.score + entry.others_blows
+                    ),
+                )
+
+    def test_an_off_balance_owed_this_turn_is_no_part_of_the_fight(self):
+        plain = self.entry(stepping())
+        for figure_id in (1, 2):
+            with self.subTest(off_balance=figure_id):
+                state = stepping()
+                state.by_id(figure_id).off_balance = True
+                self.assertEqual(self.entry(state), plain)
+
+    def test_the_rationale_ends_in_the_score_of_the_menu(self):
+        for weapon, longer in (
+            (DAGGER, PIKE),
+            (CESTUS, WHIP),
+            (BARE_HANDS, BROADSWORD),
+            (BROADSWORD, PIKE),
+        ):
+            with self.subTest(weapon=weapon.name, longer=longer.name):
+                step = option(stepping(weapon, longer), STEP)
+                self.assertTrue(step.rationale.endswith(f" {step.score:.3f}"))
+                self.assertEqual(step.target_id, 2)
+
+    def test_the_ai_lists_the_best_and_the_full_menu_every_one(self):
+        state = stepping(longer=WHIP)
+        state.combatants.append(
+            make_combatant(3, q=0, r=1, facing=2, weapon=replace(PIKE), prone=True)
+        )
+        actor = state.by_id(1)
+        (listed,) = (
+            c for c in policy.choose_option(state, actor).candidates if c.letter == STEP
+        )
+        every = [
+            c
+            for c in policy.choose_option(state, actor, every_target=True).candidates
+            if c.letter == STEP
+        ]
+        self.assertEqual({c.target_id for c in every}, {2, 3})
+        self.assertEqual(listed.score, max(c.score for c in every))
+        self.assertEqual(listed.target_id, every[0].target_id)
+
+    def test_the_ai_steps_inside_with_what_strikes_there(self):
+        """A dagger goes in where the pike outreaches it, and a broadsword,
+        −4 inside, stays at weapon's length. Neither goes in where its blow
+        deals nothing."""
+        for weapon, longer, chosen in (
+            (DAGGER, PIKE, True),
+            (BARE_HANDS, WHIP, True),
+            (BROADSWORD, PIKE, False),
+        ):
+            with self.subTest(weapon=weapon.name, longer=longer.name):
+                state = stepping(weapon, longer)
+                decision = policy.choose_option(state, state.by_id(1))
+                self.assertEqual(decision.chosen.letter == STEP, chosen)
+        plated = stepping(enemy={"stops": 60})
+        self.assertEqual(option(plated, STEP).score, 0)
+
+
+class ReachOnceFreeTest(TestCase):
+    """A break away prices what reach does to both sides once they part."""
+
+    def once_free(self, weapon: WeaponState) -> policy._BreakAwayForecast:
+        """The second fighter's break away, with ``weapon``, from a dagger
+        that steps back inside."""
+        state = in_hand_to_hand(stepping(DAGGER, weapon))
+        state.by_id(1).stops = 3
+        return break_away_forecast(state, 2)
+
+    def test_a_long_weapons_swing_is_lost_as_the_pair_close_again(self):
+        pike = self.once_free(PIKE)
+        self.assertTrue(pike.partner_strikes_first)
+        for play in (pike.first_play, pike.later_play):
+            self.assertGreater(play.damage, 0)
+            self.assertEqual(play.damage_in_close, 0)
+            self.assertEqual(play.refused_in_close, "a swing of the Pike")
+            self.assertFalse(play.swings_at_range_zero)
+        self.assertIn(
+            "a swing of the Pike it has chosen as the pair close again is refused",
+            pike.rationale("Break away"),
+        )
+        sword = self.once_free(BROADSWORD)
+        self.assertGreater(sword.later_play.damage_in_close, 0)
+        self.assertTrue(sword.later_play.swings_at_range_zero)
+
+    def test_a_partner_that_steps_back_inside_resumes_hand_to_hand(self):
+        forecast = self.once_free(PIKE)
+        entry = forecast.partner_entry
+        assert entry is not None
+        self.assertTrue(forecast.resumes)
+        # A turn apart, then the turns the free attack costs the partner.
+        self.assertEqual(
+            forecast.free_turns_before_resuming, round(1 + entry.turns_to_get_in, 3)
+        )
+        free = replace(forecast.partner_blows[0], bonus=99)
+        self.assertIn(
+            free,
+            replace(
+                forecast, partner_entry=replace(entry, free_strike=free)
+            ).dealt_blows,
+        )
+        later = forecast.later_play
+        self.assertEqual(
+            forecast.play_before_resuming,
+            policy.round_score(
+                forecast.first_play.damage
+                + policy.product_of(entry.turns_to_get_in - 1, later.rate)
+                + policy.product_of(entry.turns_to_get_in, entry.free_strike_damage)
+            ),
+        )
+        self.assertIn(
+            "steps inside its Pike, drawing a free attack for "
+            f"{entry.free_strike_damage:.3f} that stops it "
+            f"{entry.stopped_chance:.3f} of the time",
+            forecast.rationale("Break away"),
+        )
+
+    def test_one_whose_own_play_is_to_step_in_tries_at_once(self):
+        """With no turn apart first, and nothing struck on the way."""
+        forecast = self.once_free(PIKE)
+        entry, apart = forecast.partner_entry, forecast.partner_first_plays[0]
+        assert entry is not None
+        opening = replace(forecast.first_play, damage=5.0, rate=2.0)
+        free_turns, dealt, taken = policy._free_before_stepped_inside(
+            opening,
+            forecast.later_play,
+            replace(apart, step_inside=entry),
+            entry,
+            0.5,
+            partner_acts_first=False,
+        )
+        tries = entry.turns_to_get_in
+        self.assertEqual((free_turns, taken), (tries, 0))
+        self.assertAlmostEqual(
+            dealt, 2 * (tries - 1) + 5 + tries * entry.free_strike_damage, places=2
+        )
+
+    def test_only_one_that_has_no_strike_back_in_steps_inside(self):
+        forecast = self.once_free(PIKE)
+        entry = forecast.partner_entry
+        apart = replace(forecast.partner_first_plays[0], step_inside=None)
+        beside = replace(
+            forecast.partner_later_plays[0], strike_offered=None, step_inside=None
+        )
+        steps = policy._steps_back_inside
+        self.assertIsNone(steps(apart, beside))
+        self.assertIs(steps(replace(apart, step_inside=entry), beside), entry)
+        self.assertIs(steps(apart, replace(beside, step_inside=entry)), entry)
+        self.assertIsNone(
+            steps(apart, replace(beside, step_inside=entry, strike_offered=1.0))
+        )
+        self.assertIsNone(
+            steps(
+                replace(apart, strikes_in_close=True),
+                replace(beside, step_inside=entry),
+            )
+        )
+
+    def test_one_that_steps_back_is_tried_only_when_caught(self):
+        forecast = self.once_free(PIKE)
+        entry = forecast.partner_entry
+        assert entry is not None
+        kiting = replace(forecast.first_play, kites=True)
+        apart = forecast.partner_first_plays[0]
+        for moves_first, turns in ((0.0, math.inf), (0.5, 2 * entry.turns_to_get_in)):
+            with self.subTest(moves_first=moves_first):
+                free_turns, _dealt, taken = policy._free_before_stepped_inside(
+                    kiting,
+                    forecast.later_play,
+                    apart,
+                    entry,
+                    moves_first,
+                    partner_acts_first=True,
+                )
+                self.assertEqual(taken, 0)
+                self.assertAlmostEqual(free_turns, turns, places=2)
+
+    def test_stepping_inside_wins_fights_and_does_not_go_round_for_ever(self):
+        """Dagger against pike, 3 stops each, over 40 seeded fights: the
+        dagger won 29 with the option and 17 without, and stepped in at most
+        three times in any of them."""
+        wins = {True: 0, False: 0}
+        for offered in wins:
+            for seed in range(40):
+                steps = []
+                state = stepping(enemy={"dexterity": 10})
+                for figure in state.combatants:
+                    figure.stops, figure.fatigue, figure.max_fatigue = 3, 14, 14
+                state.by_id(1).dexterity = 14
+
+                def choose(board, figure, offered=offered, steps=steps, **fields):
+                    decision = policy.choose_option(board, figure, **fields)
+                    if not offered and decision.chosen.letter == STEP:
+                        decision.chosen = max(
+                            (c for c in decision.candidates if c.letter != STEP),
+                            key=lambda candidate: candidate.score,
+                        )
+                    if decision.chosen.letter == STEP:
+                        steps.append(figure.combatant_id)
+                    return decision
+
+                roller, turns = SeededStubRoller(seed), 0
+                while all(c.active for c in state.combatants) and turns < 100:
+                    turns += 1
+                    engine.run_turn(state, roller, lambda _event: None, choose)
+                self.assertLess(turns, 100)
+                self.assertLess(len(steps), 5)
+                wins[offered] += state.by_id(1).active
+        self.assertGreater(wins[True], wins[False] + 5)

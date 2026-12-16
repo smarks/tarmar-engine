@@ -791,6 +791,49 @@ def expected_landed_damage(
     return float((ordinary * single + natural_twenty * on_a_twenty) / chance)
 
 
+@lru_cache(maxsize=1024)
+def _chance_through(
+    expression: str, stops_applied: int, repetitions: int = 1
+) -> Fraction:
+    """The chance that a dice expression rolled ``repetitions`` times, its
+    modifier counted once, comes to more than the armour stops."""
+    count, sides, modifier = parse_dice_expression(expression)
+    dice_rolled = count * repetitions
+    through = sum(
+        rolls
+        for total, rolls in sum_ways(dice_rolled, sides).items()
+        if total + modifier > stops_applied
+    )
+    return Fraction(through, sides**dice_rolled)
+
+
+def damaging_blow_chance(
+    expression: str, stops_applied: int, hit_chance: float
+) -> float:
+    """The chance that a d20 attack does any damage at all: that it hits and
+    its damage gets past the armour, a natural 20's extra dice counted as
+    :func:`expected_landed_damage` counts them.
+
+    What stops a figure stepping inside a longer weapon (tarmar-studio #369).
+
+    Args:
+        expression: The dice one hit rolls.
+        stops_applied: The armour stops that come off the hit's damage.
+        hit_chance: The attack's chance to hit, as
+            :func:`.resolution.hit_probability` gives it.
+
+    Raises:
+        ValueError: ``hit_chance`` is not a count of the d20's faces.
+    """
+    chance = _d20_chance(hit_chance)
+    natural_twenty = Fraction(1, combat.DIE_FACES)
+    critical = _chance_through(expression, stops_applied, combat.CRIT_DAMAGE_ROLLS)
+    severe = _chance_through(expression, stops_applied, combat.SEVERE_CRIT_DAMAGE_ROLLS)
+    on_a_twenty = (1 - chance) * critical + chance * severe
+    ordinary = (chance - natural_twenty) * _chance_through(expression, stops_applied)
+    return float(ordinary + natural_twenty * on_a_twenty)
+
+
 def expected_attack_damage(
     attacker: CombatantState, defender: CombatantState, hit_chance: float
 ) -> float:

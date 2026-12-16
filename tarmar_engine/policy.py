@@ -3095,6 +3095,10 @@ class _Play:
     #: (tarmar-engine #119).
     blows: tuple[Forecast, ...] = field(default=(), kw_only=True)
     strike_blows: tuple[Forecast, ...] = field(default=(), kw_only=True)
+    #: The forecast of STEP INSIDE (y), where that is the option: it deals a
+    #: foe nothing itself and puts the pair back in close once it gets past
+    #: the free attack (tarmar-studio #369). ``None`` for any other.
+    step_inside: _StepInsideForecast | None = field(default=None, kw_only=True)
 
     @property
     def damage_note(self) -> str:
@@ -3208,6 +3212,18 @@ def _menu_play(
         damage_in_close = 0.0
     elif option in SWING_OPTIONS and blows:
         damage_in_close = _made_in_close(blows[0], figure).score
+    step_inside = None
+    if option == actions.STEP_INSIDE_OPTION:
+        step_inside = next(
+            (
+                _forecast_step_inside(
+                    board, figure, foe, _attack_facts(board, figure).adjacent_enemies
+                )
+                for foe in foes
+                if foe.combatant_id == chosen.target_id
+            ),
+            None,
+        )
     return _Play(
         option=chosen.name,
         damage=damage,
@@ -3223,6 +3239,7 @@ def _menu_play(
         strike_blows=()
         if strike is None or strike.forecast is None
         else (strike.forecast,),
+        step_inside=step_inside,
     )
 
 
@@ -3569,7 +3586,7 @@ def _dealt_within(stretches: tuple[_Stretch, ...], turns: float) -> float:
 class _FightForecast:
     """A fight in close forecast in expectations against striking there, turn
     for turn (tarmar-engine #64, #86): the arithmetic a course that spends
-    turns rolling before it pays is read by. A subclass gives the course's
+    turns before it pays is read by. A subclass gives the course's
     :attr:`stretches`; this reads off them when each side falls, the damage
     the figure deals and the rate and share its score is made of, against
     the same figure striking in close (t) every turn instead. Every figure
@@ -3584,7 +3601,7 @@ class _FightForecast:
     #: The forecast of the figure's blow in close at its partner, one turn's:
     #: its strike (t), or with a weapon in hand that is no dagger the better
     #: of that and the weapon's swing at range zero (:func:`_blow_in_close`).
-    strike: Forecast
+    strike: Forecast | None
     #: The forecast of each partner's blow in close at the figure, one turn's
     #: blow (:func:`_blow_in_close`).
     partner_blows: tuple[Forecast, ...]
@@ -3592,7 +3609,7 @@ class _FightForecast:
     @property
     def strike_in_close(self) -> float:
         """The figure's strike in close at its partner, a turn."""
-        return self.strike.score
+        return 0.0 if self.strike is None else self.strike.score
 
     @property
     def partner_blows_in_close(self) -> tuple[float, ...]:
@@ -3616,7 +3633,8 @@ class _FightForecast:
     def strike_note(self) -> str:
         """What the rationale adds after :attr:`strike_in_close`
         (:func:`_figure_note`)."""
-        return _figure_note(self.strike_in_close, (self.strike,))
+        blows = () if self.strike is None else (self.strike,)
+        return _figure_note(self.strike_in_close, blows)
 
     @property
     def taken_in_close_note(self) -> str:
@@ -3891,6 +3909,9 @@ class _BreakAwayForecast(_FightForecast):
     #: the pair back in close, so a swing the figure makes that turn is made
     #: at range zero (Spencer's rulings of 2026-12-08, tarmar-engine #116)?
     partner_strikes_first: bool
+    #: The STEP INSIDE by which the first partner gets back into
+    #: hand-to-hand (:func:`_steps_back_inside`), or ``None``.
+    partner_entry: _StepInsideForecast | None
 
     @property
     def charges_back_in(self) -> bool:
@@ -3961,8 +3982,13 @@ class _BreakAwayForecast(_FightForecast):
 
     @property
     def dealt_blows(self) -> tuple[Forecast, ...]:
-        """The blows of the figure's free plays, the first and the later."""
-        return (*self.first_play.blows, *self.later_play.blows)
+        """The blows of the figure's free plays, the first and the later, and
+        its free attacks at a partner stepping back inside."""
+        entry = self.partner_entry
+        free = (
+            () if entry is None or entry.free_strike is None else (entry.free_strike,)
+        )
+        return (*self.first_play.blows, *self.later_play.blows, *free)
 
     @property
     def steady_dealt_note(self) -> str:
@@ -4175,6 +4201,14 @@ class _BreakAwayForecast(_FightForecast):
                     f"moves before it {score_text(self.partner_moves_first_chance)} "
                     "of the time"
                 )
+                if self.partner_entry is not None:
+                    own += (
+                        f" and steps inside its {self.partner_entry.longer_weapon}, "
+                        "drawing a free attack for "
+                        f"{score_text(self.partner_entry.free_strike_damage)} that "
+                        "stops it "
+                        f"{score_text(self.partner_entry.stopped_chance)} of the time"
+                    )
             if self.partner_strikes_first:
                 plays = (self.first_play, self.later_play)
                 in_close = []
@@ -4431,6 +4465,63 @@ def _free_before_resuming(
     return round_score(1 + partner_moves_first), round_score(dealt), round_score(taken)
 
 
+def _steps_back_inside(apart: _Play, beside: _Play) -> _StepInsideForecast | None:
+    """The forecast of the STEP INSIDE by which a partner, given its plays
+    apart from a figure that has broken away and beside it, gets back into
+    hand-to-hand, or ``None`` for one that strikes its way back in or keeps
+    out (tarmar-studio #369)."""
+    if beside.strike_offered is not None or apart.strikes_in_close:
+        return None
+    return apart.step_inside or beside.step_inside
+
+
+def _free_before_stepped_inside(
+    first_play: _Play,
+    beside_play: _Play,
+    partner_first_play: _Play,
+    entry: _StepInsideForecast,
+    partner_moves_first: float,
+    *,
+    partner_acts_first: bool,
+) -> tuple[float, float, float]:
+    """:func:`_free_before_resuming` with a partner that gets back in by STEP
+    INSIDE, ``entry``: it deals no blow on the way, and every attempt draws
+    the figure's free attack and may be stopped by it.
+
+    The partner tries from the first free turn if its play apart is to step
+    inside, and otherwise from the second, beside the figure. A figure whose
+    play steps it back is tried only on a turn the partner moves before it.
+    The figure makes its own play on every turn it is free, the last one in
+    close if the partner acts before it.
+    """
+    entry_chance = round_score(1 - entry.stopped_chance)
+    tries_at_once = partner_first_play.step_inside is not None
+    play = first_play if tries_at_once else beside_play
+    last = play.damage_in_close if partner_acts_first else play.damage
+    if first_play.kites:
+        entry_chance = product_of(entry_chance, partner_moves_first)
+        play, last = (
+            first_play,
+            (beside_play.damage_in_close if partner_acts_first else beside_play.damage),
+        )
+    if entry_chance == 0:
+        return math.inf, 0.0, 0.0
+    tries = entry.turns_to_get_in
+    trying = _expected_turns_to_succeed(entry_chance, entry_chance)
+    dealt = (
+        product_of(trying - 1, play.rate)
+        + last
+        + product_of(tries, entry.free_strike_damage)
+    )
+    if tries_at_once or first_play.kites:
+        return trying, round_score(dealt), 0.0
+    return (
+        round_score(1 + trying),
+        round_score(first_play.damage + dealt),
+        partner_first_play.damage,
+    )
+
+
 def _forecast_break_away(
     state: BattleState,
     actor: CombatantState,
@@ -4456,7 +4547,9 @@ def _forecast_break_away(
     condition admits the partner, so it may take the figure back in close
     whenever it likes, and the forecast takes it to, once the figure has had
     one play at it (its first free turn's, or the one beside its partner
-    when its first is a move that deals nothing). The figure's play counts
+    when its first is a move that deals nothing). A partner whose menu plays
+    STEP INSIDE gets back in too, past the figure's free attack
+    (:func:`_free_before_stepped_inside`, tarmar-studio #369). The figure's play counts
     at whichever partner it is aimed at, against the first partner's Fatigue.
 
     How long the figure is free before hand-to-hand resumes is read from who
@@ -4489,10 +4582,15 @@ def _forecast_break_away(
     anyone_closes = first_play.closes or any(
         play.closes for play in partner_first_plays
     )
+    entries = [
+        _steps_back_inside(apart, beside)
+        for apart, beside in zip(partner_first_plays, partner_beside_plays, strict=True)
+    ]
     resumes = (
         first_play.strikes_in_close
         or beside_play.strikes_in_close
         or any(play.strike_offered is not None for play in partner_beside_plays)
+        or any(entry is not None for entry in entries)
     )
     partner_moves_first = _moves_before_chance(partner, actor)
     free_turns, play_before_resuming = 0.0, 0.0
@@ -4501,9 +4599,17 @@ def _forecast_break_away(
     if resumes:
         strikes_first = [
             combat_math.acts_before(other, actor)
-            and (apart.strikes_in_close or beside.strike_offered is not None)
-            for other, apart, beside in zip(
-                partners, partner_first_plays, partner_beside_plays, strict=True
+            and (
+                apart.strikes_in_close
+                or beside.strike_offered is not None
+                or entry is not None
+            )
+            for other, apart, beside, entry in zip(
+                partners,
+                partner_first_plays,
+                partner_beside_plays,
+                entries,
+                strict=True,
             )
         ]
         times = [
@@ -4517,10 +4623,20 @@ def _forecast_break_away(
                 _moves_before_chance(other, actor),
                 partner_strikes_first=first,
             )
-            for other, apart, beside, first in zip(
+            if entry is None
+            else _free_before_stepped_inside(
+                first_play,
+                beside_play,
+                apart,
+                entry,
+                _moves_before_chance(other, actor),
+                partner_acts_first=first,
+            )
+            for other, apart, beside, entry, first in zip(
                 partners,
                 partner_first_plays,
                 partner_beside_plays,
+                entries,
                 strikes_first,
                 strict=True,
             )
@@ -4565,6 +4681,7 @@ def _forecast_break_away(
         better_weapon_to_free=False,
         swings_in_close=swing is not None and strike == swing,
         partner_strikes_first=resumes and strikes_first[0],
+        partner_entry=entries[0] if resumes else None,
     )
     # The bound reads the missile weapon in hand at the rate this forecast's
     # own plays keep up with it, so the two cannot price one bow differently.
@@ -4842,6 +4959,289 @@ def _draw_dagger_candidate(
     )
 
 
+@dataclass(frozen=True)
+class _StepInsideForecast(_FightForecast):
+    """The fight STEP INSIDE (y) opens, forecast in expectations, and the
+    score and rationale read off it (tarmar-studio #369). Built by
+    :func:`_forecast_step_inside`. What it is set against is the fight at
+    weapon's length it leaves: there :attr:`strike` and :attr:`partner_blows`
+    are the blows each side has with the pair apart, and the base class's
+    figures "in close" are that fight's."""
+
+    #: The weapon stepped inside of, by name.
+    longer_weapon: str
+    #: The free attack each attempt draws, or ``None`` with the reason there
+    #: is none (:func:`.movement.why_no_free_strike`).
+    free_strike: Forecast | None
+    no_free_strike: str
+    #: The chance the free attack does damage, which stops the attempt.
+    stopped_chance: float
+    #: What the longer weapon's holder deals the figure with its own action,
+    #: a turn it is kept out, and the turn it gets in.
+    blow_kept_out: float
+    blow_getting_in: float
+    #: What every other enemy beside the figure deals it a turn, in or out.
+    others_blows: float
+    #: The figure's blow once inside, and the enemy's at it there
+    #: (:func:`_blow_in_close`).
+    blow_inside: Forecast
+    partner_blow_inside: Forecast
+    #: The chance a turn that the enemy breaks away, where it is taken to
+    #: roll for that every turn inside and strike no blow; 0 where it is
+    #: taken to strike.
+    partner_escape_chance: float
+    #: Does the enemy act before the figure, so the figure has no blow on the
+    #: turn it breaks away?
+    partner_acts_first: bool
+
+    @property
+    def turns_to_get_in(self) -> float:
+        """Expected turns until the pair are in hand-to-hand, from this one."""
+        chance = round_score(1 - self.stopped_chance)
+        return _expected_turns_to_succeed(chance, chance)
+
+    @property
+    def free_strike_damage(self) -> float:
+        """What the free attack deals an attempt."""
+        return 0.0 if self.free_strike is None else self.free_strike.score
+
+    @property
+    def taken_getting_in(self) -> float:
+        """The damage the figure takes a turn until it is inside: the free
+        strike, the enemy's own action and everyone else's."""
+        turns = self.turns_to_get_in
+        own = self.blow_kept_out
+        if not math.isinf(turns):
+            own = (self.blow_kept_out * (turns - 1) + self.blow_getting_in) / turns
+        return round_score(self.free_strike_damage + own + self.others_blows)
+
+    @property
+    def partner_leaves(self) -> bool:
+        """Is the enemy taken to roll to break away, striking no blow?"""
+        return self.partner_escape_chance > 0
+
+    @property
+    def taken_inside(self) -> float:
+        """The damage the figure takes a turn while it is inside."""
+        own = 0.0 if self.partner_leaves else self.partner_blow_inside.score
+        return round_score(own + self.others_blows)
+
+    @property
+    def turns_inside(self) -> float:
+        """The turns the pair stay in hand-to-hand: until the enemy breaks
+        away, or for good."""
+        if not self.partner_leaves:
+            return math.inf
+        return _expected_turns_to_succeed(
+            self.partner_escape_chance, self.partner_escape_chance
+        )
+
+    @property
+    def dealt_before_parting(self) -> float:
+        """The damage the figure deals inside before the enemy breaks away."""
+        strikes = self.turns_inside - (1 if self.partner_acts_first else 0)
+        return product_of(strikes, self.blow_inside.score)
+
+    @property
+    def cycle_turns(self) -> float:
+        """With the enemy breaking away: the turns from one entry to the
+        next. Those inside, one at weapon's length again, and those getting
+        back in."""
+        return round_score(self.turns_inside + 1 + self.turns_to_get_in)
+
+    @property
+    def steady_dealt(self) -> float:
+        """The damage the figure deals a turn once the fight has settled."""
+        if not self.partner_leaves:
+            return self.blow_inside.score
+        return round_score(
+            (self.dealt_before_parting + self.strike_in_close) / self.cycle_turns
+        )
+
+    @property
+    def steady_taken(self) -> float:
+        """The damage the figure takes a turn once the fight has settled."""
+        if not self.partner_leaves:
+            return self.taken_inside
+        inside = self.taken_inside * self.turns_inside
+        at_length = self.blow_kept_out + self.others_blows
+        getting_in = self.taken_getting_in * self.turns_to_get_in
+        return round_score((inside + at_length + getting_in) / self.cycle_turns)
+
+    @property
+    def dealt_blows(self) -> tuple[Forecast, ...]:
+        """The figure's blow inside, and with the enemy breaking away its
+        blow at weapon's length between."""
+        if self.partner_leaves and self.strike is not None:
+            return (self.blow_inside, self.strike)
+        return (self.blow_inside,)
+
+    @property
+    def stretches(self) -> tuple[_Stretch, ...]:
+        """The fight from this turn: getting in, dealing nothing; the blows
+        each side has inside; and, with the enemy breaking away, the cycle
+        of the two."""
+        getting_in = _Stretch(self.turns_to_get_in, 0.0, self.taken_getting_in)
+        if math.isinf(self.turns_to_get_in):
+            return (getting_in,)
+        steady = _Stretch(math.inf, self.steady_dealt, self.steady_taken)
+        if not self.partner_leaves:
+            return (getting_in, steady)
+        dealt = round_score(self.dealt_before_parting / self.turns_inside)
+        return (
+            getting_in,
+            _Stretch(self.turns_inside, dealt, self.taken_inside),
+            steady,
+        )
+
+    @property
+    def score(self) -> float:
+        """What stepping inside is worth a turn, as a blow's score is
+        (:attr:`rated_score`)."""
+        return self.rated_score
+
+    def rationale(self) -> str:
+        """The forecast as the candidate prints it, ending in
+        :attr:`score`."""
+        text = f"Get inside {self.partner}'s {self.longer_weapon}: {self._entry_text()}"
+        if math.isinf(self.turns_to_get_in):
+            return f"{text} = {score_text(self.score)}"
+        partner_fall = _falls_text(
+            self.partner, self.partner_fatigue, self.turns_to_fell_partner
+        )
+        own_fall = _falls_text(
+            self.figure, self.figure_fatigue, self.turns_until_felled
+        )
+        blow = self.blow_inside
+        text += (
+            f". Inside, {self.figure} strikes for {score_text(blow.score)} a turn"
+            f"{_figure_note(blow.score, (blow,))}{self._answer_text()}. "
+            f"So {partner_fall} and {own_fall}"
+        )
+        if self.damage_dealt == 0:
+            return f"{text}: {self.figure} deals nothing = {score_text(self.score)}"
+        return text + self._rate_text("stepping inside", "Fighting at weapon's length")
+
+    def _entry_text(self) -> str:
+        """The free attack, the turns it takes to get past it, and the damage
+        taken meanwhile."""
+        taken = f"{score_text(self.taken_getting_in)} taken"
+        if self.free_strike is None:
+            return (
+                f"no free attack, as {self.partner} {self.no_free_strike}, so "
+                f"inside this turn, {taken}"
+            )
+        strike = (
+            f"the free attack, {self.free_strike.working()}, does damage and stops "
+            f"it {score_text(self.stopped_chance)} of the time"
+        )
+        if math.isinf(self.turns_to_get_in):
+            return f"{strike}, so never inside"
+        return (
+            f"{strike}, so inside in an expected 1 / "
+            f"(1 - {score_text(self.stopped_chance)}) = "
+            f"{score_text(self.turns_to_get_in)} turns, {taken} a turn until then"
+        )
+
+    def _answer_text(self) -> str:
+        """What the enemy does about a figure inside its weapon."""
+        taken = f"{score_text(self.taken_inside)} taken"
+        if not self.partner_leaves:
+            return f", {taken}"
+        return (
+            f", {taken}, until {self.partner} breaks away, P(escape) "
+            f"{score_text(self.partner_escape_chance)}, in "
+            f"{score_text(self.turns_inside)} turns; then one at weapon's length and "
+            f"in again, so {score_text(self.steady_dealt)} dealt and "
+            f"{score_text(self.steady_taken)} taken a turn over every "
+            f"{score_text(self.cycle_turns)} turns"
+        )
+
+
+def _forecast_step_inside(
+    state: BattleState,
+    actor: CombatantState,
+    target: CombatantState,
+    adjacent: list[CombatantState],
+) -> _StepInsideForecast:
+    """Forecast the fight ``actor`` opens by stepping inside ``target``'s
+    longer weapon (tarmar-studio #369).
+
+    It tries each turn until it is in: every attempt draws the enemy's free
+    strike, and one that does damage stops it
+    (:func:`.combat_math.damaging_blow_chance`). It deals nothing meanwhile
+    and takes the enemy's own action besides. Inside, each side has its blow
+    in close (:func:`_blow_in_close`), where a long weapon strikes no one.
+    ``adjacent`` are the enemies beside the actor, ``target`` among them; the
+    others' blows are taken to land all the while.
+
+    The enemy may break away instead of striking, and come out with its reach
+    again. Which it does is taken to be whichever leaves stepping inside
+    worth less, and not read off its own menu, whose break away would ask
+    this forecast in turn.
+    """
+    no_free_strike = movement.why_no_free_strike(state, target, actor)
+    free_strike, stopped_chance = None, 0.0
+    if no_free_strike is None:
+        numbers, _penalties = _rolled_numbers(
+            target, combat_math.attack_numbers(target, actor), next_turn=True
+        )
+        stops = combat.applied_armour_stops(
+            combat_math.stops_counted(actor),
+            target.weapon.weapon_class,
+            actor.armour_tier,
+        )
+        dice = combat_math.blow_damage_expression(target, target.weapon)
+        free_strike = _d20_forecast(numbers, dice, stops)
+        stopped_chance = round_score(
+            combat_math.damaging_blow_chance(
+                dice,
+                stops,
+                combat.hit_probability(numbers.target_number, numbers.bonus),
+            )
+        )
+    blows = {
+        enemy.combatant_id: _melee_blow_at(state, enemy, actor, next_turn=True)
+        for enemy in adjacent
+    }
+    kept_out = blows[target.combatant_id]
+    # An enemy yet to act when the figure gets in has its blow in close.
+    getting_in = kept_out
+    if kept_out is not None and not combat_math.acts_before(target, actor):
+        getting_in = _swing_in_close(target, actor)
+    stays = _StepInsideForecast(
+        figure=actor.name,
+        partner=target.name,
+        figure_fatigue=_damage_to_fell(actor),
+        partner_fatigue=_damage_to_fell(target),
+        strike=_melee_blow_at(state, actor, target, next_turn=True),
+        partner_blows=tuple(blow for blow in blows.values() if blow is not None),
+        longer_weapon=target.weapon.name,
+        free_strike=free_strike,
+        no_free_strike=no_free_strike or "",
+        stopped_chance=stopped_chance,
+        blow_kept_out=0.0 if kept_out is None else kept_out.score,
+        blow_getting_in=0.0 if getting_in is None else getting_in.score,
+        others_blows=round_score(
+            math.fsum(
+                blow.score
+                for enemy_id, blow in blows.items()
+                if blow is not None and enemy_id != target.combatant_id
+            )
+        ),
+        blow_inside=_blow_in_close(state, actor, target),
+        partner_blow_inside=_blow_in_close(state, target, actor),
+        partner_escape_chance=0.0,
+        partner_acts_first=combat_math.acts_before(target, actor),
+    )
+    _now, escape_dexterity = _roll_dexterities(target)
+    leaves = replace(
+        stays, partner_escape_chance=round_score(four_d6_at_most(escape_dexterity))
+    )
+    # The same course for one that cannot get out.
+    return min(stays, leaves, key=lambda course: course.score)
+
+
 def _hth_strike_forecast(
     state: BattleState,
     actor: CombatantState,
@@ -5034,7 +5434,11 @@ def _is_among(figure: CombatantState, figures: list[CombatantState]) -> bool:
 
 
 def _melee_blow_at(
-    state: BattleState, striker: CombatantState, target: CombatantState
+    state: BattleState,
+    striker: CombatantState,
+    target: CombatantState,
+    *,
+    next_turn: bool = False,
 ) -> Forecast | None:
     """The non-ranged blow ``striker``'s menu would aim at ``target``, an
     enemy beside it, this turn; ``None`` when it holds none, and for a
@@ -5062,6 +5466,8 @@ def _melee_blow_at(
         state: The board as it stands.
         striker: The figure whose menu is read.
         target: An enemy of the striker's.
+        next_turn: Price it as a turn still to come would, an off-balance
+            owed this turn spent.
 
     Returns:
         The blow's forecast, as the striker's menu carries it.
@@ -5070,13 +5476,17 @@ def _melee_blow_at(
     letters = facts.attack_letters()
     blows: list[Forecast] = []
     if letters & SWING_OPTIONS and _is_among(target, facts.swing_targets):
-        blows.append(_attack_forecast(striker, target, ranged=False)[0])
+        blows.append(
+            _attack_forecast(striker, target, ranged=False, next_turn=next_turn)[0]
+        )
     if (
         "t" in letters
         and _is_among(target, facts.hth_targets)
         and not _ai_keeps_its_weapon(striker, in_hth=facts.in_hth)
     ):
-        blows.append(_hth_strike_forecast(state, striker, target)[0])
+        blows.append(
+            _hth_strike_forecast(state, striker, target, next_turn=next_turn)[0]
+        )
     return max(blows, key=lambda blow: blow.score, default=None)
 
 
@@ -6844,16 +7254,29 @@ def _score_options(
                 )
             )
         elif letter == actions.STEP_INSIDE_OPTION:
-            candidates.extend(
-                Candidate(
-                    letter,
-                    name,
-                    PLAYER_ONLY_SCORE,
-                    f"Get inside {target.name}'s {target.weapon.name}; the AI "
-                    f"does not = {score_text(PLAYER_ONLY_SCORE)}",
-                    target_id=target.combatant_id,
+            entries = [
+                (
+                    target,
+                    _forecast_step_inside(
+                        state, actor, target, attacks.adjacent_enemies
+                    ),
                 )
-                for target in _aimed_at(longer_weapons, every_target)
+                for target in longer_weapons
+            ]
+            candidates.extend(
+                _best_first(
+                    [
+                        Candidate(
+                            letter,
+                            name,
+                            entry.score,
+                            entry.rationale(),
+                            target_id=target.combatant_id,
+                        )
+                        for target, entry in entries
+                    ],
+                    every_target,
+                )
             )
         elif letter == "l" and enemy is not None:
             # The AI shoots the adjacent enemy with the lowest id; the
