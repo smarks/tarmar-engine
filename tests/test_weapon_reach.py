@@ -834,48 +834,71 @@ class StepInsideTest(TestCase):
         self.assertEqual(small.by_id(1).facing, 0)
 
 
-class StepInsideShiftTest(TestCase):
-    """The hexes STEP INSIDE may shift to first, and whether the free attack
-    comes there."""
+class ShiftBesideTheTargetTest(TestCase):
+    """The hexes an option that needs its target beside it may shift to first
+    (STEP INSIDE, and tarmar-engine #132's ATTACK and ATTEMPT HTH), and whether
+    STEP INSIDE's free attack comes there."""
 
-    #: Enemies that do not engage the stepper where it stands.
-    UNENGAGED = ({"facing": 0}, {"prone": True})
+    BESIDE = ("j", "o", STEP)
+    #: Enemies that do not engage the first fighter where it stands. One that is
+    #: held engages whom it faces, as the engine reads movement.md's table.
+    UNENGAGED = (
+        {"facing": 0},
+        {"prone": True},
+        {"facing": 0, "grappled_by": 4},
+    )
 
-    def engaged_by_a_third(self) -> BattleState:
-        """The second fighter down, and a third who engages the first, so
-        that the first has an engaged figure's menu."""
-        state = stepping(enemy={"prone": True})
+    def engaged_by_a_third(self, **enemy: Any) -> BattleState:
+        """The second fighter not engaging the first, and a third who does, so
+        that the first has an engaged figure's menu. A fourth, out of the
+        first's reach, holds the second where ``enemy`` says it is held."""
+        state = stepping(enemy=enemy)
         state.combatants.append(
             make_combatant(3, q=0, r=-1, facing=5, weapon=replace(DAGGER))
         )
+        if "grappled_by" in enemy:
+            state.combatants.append(
+                make_combatant(4, q=2, r=0, facing=0, grappling=2, weapon=BARE_HANDS)
+            )
         return state
 
-    def turn(self, state: BattleState, destination: tuple[int, int]) -> list[dict]:
-        """The log of a turn in which the first fighter steps inside the
-        second's weapon by way of ``destination`` and the rest stand."""
+    def turn(
+        self, state: BattleState, key: str, destination: tuple[int, int] | None
+    ) -> list[dict]:
+        """The log of a turn in which the first fighter does ``key`` to the
+        second by way of ``destination`` and the rest stand."""
 
         def choose(board, figure, **fields):
             decision = policy.choose_option(board, figure, **fields)
-            if figure.combatant_id != 1:
-                decision.chosen = replace(
-                    decision.chosen, letter="k", target_id=None, destination=None
-                )
-                return decision
-            step = next(c for c in decision.candidates if c.letter == STEP)
-            decision.chosen = replace(step, destination=destination)
+            mine = figure.combatant_id == 1
+            decision.chosen = replace(
+                decision.chosen,
+                letter=key if mine else "k",
+                target_id=2 if mine else None,
+                destination=destination if mine else None,
+            )
             return decision
 
         events: list[dict] = []
         engine.run_turn(state, SeededStubRoller(1), events.append, choose)
         return events
 
+    def shifts(self, events: list[dict]) -> list[list[int]]:
+        """The hexes shifted to in the log."""
+        payloads = [event.get("payload") or {} for event in events]
+        return [p["to"] for p in payloads if p.get("gait") == "shift"]
+
+    def test_the_options_that_need_their_target_beside_them(self):
+        self.assertEqual(movement.BESIDE_TARGET_OPTIONS, set(self.BESIDE))
+        self.assertLess(movement.BESIDE_TARGET_OPTIONS, movement.SHIFT_OPTIONS)
+
     def test_only_the_hexes_beside_the_enemy(self):
-        for fields in self.UNENGAGED:
-            with self.subTest(**fields):
+        for fields, key in product(self.UNENGAGED, self.BESIDE):
+            with self.subTest(key=key, **fields):
                 state = stepping(enemy=fields)
                 stepper, target = state.by_id(1), state.by_id(2)
-                every = movement.legal_destinations(state, stepper, STEP)
-                offered = movement.legal_destinations(state, stepper, STEP, 2)
+                every = movement.legal_destinations(state, stepper, key)
+                offered = movement.legal_destinations(state, stepper, key, 2)
                 self.assertEqual(len(every), 5)
                 self.assertEqual(
                     offered,
@@ -883,7 +906,7 @@ class StepInsideShiftTest(TestCase):
                 )
                 self.assertEqual(len(offered), 2)
                 for cell in every:
-                    refused = movement.move_refusal(state, stepper, STEP, cell, 2)
+                    refused = movement.move_refusal(state, stepper, key, cell, 2)
                     self.assertEqual(refused is None, cell in offered)
                     if refused is not None:
                         self.assertEqual(
@@ -895,24 +918,25 @@ class StepInsideShiftTest(TestCase):
                             ),
                         )
                         self.assertEqual(
-                            movement.refusal(state, stepper, STEP, cell, 2),
+                            movement.refusal(state, stepper, key, cell, 2),
                             refused.text,
                         )
                     self.assertIsNone(
-                        movement.move_refusal(state, stepper, STEP, cell), "no target"
+                        movement.move_refusal(state, stepper, key, cell), "no target"
                     )
 
     def test_a_hex_that_leaves_an_engagement_says_that_first(self):
         state = stepping()
-        refused = movement.move_refusal(state, state.by_id(1), STEP, (-1, 0), 2)
-        assert refused is not None
-        self.assertEqual(refused.code, movement.LEAVES_ENGAGEMENT)
+        for key in self.BESIDE:
+            with self.subTest(key=key):
+                refused = movement.move_refusal(state, state.by_id(1), key, (-1, 0), 2)
+                assert refused is not None
+                self.assertEqual(refused.code, movement.LEAVES_ENGAGEMENT)
 
     def test_every_other_option_has_its_hexes_whoever_it_is_aimed_at(self):
-        self.assertEqual(movement.BESIDE_TARGET_OPTIONS, {STEP})
         state = stepping(enemy={"facing": 0})
         stepper = state.by_id(1)
-        for key in sorted(movement.SHIFT_OPTIONS - {STEP} | {"n", "a"}):
+        for key in sorted(movement.SHIFT_OPTIONS - set(self.BESIDE) | {"n", "a"}):
             with self.subTest(key=key):
                 every = movement.legal_destinations(state, stepper, key)
                 self.assertGreater(len(every), 2)
@@ -923,6 +947,25 @@ class StepInsideShiftTest(TestCase):
                     self.assertIsNone(
                         movement.move_refusal(state, stepper, key, cell, 2)
                     )
+
+    def test_a_cast_on_a_friend_stays_beside_them(self):
+        """Heal and Shield reach a friend only beside the caster; a cast at an
+        enemy, or on the caster, may be made from any hex the Shift may take."""
+        state = stepping(enemy={"facing": 0})
+        caster, friend = state.by_id(1), state.by_id(2)
+        every = movement.legal_destinations(state, caster, "r")
+        self.assertEqual(movement.legal_destinations(state, caster, "r", 2), every)
+        self.assertEqual(movement.legal_destinations(state, caster, "r", 1), every)
+        caster.team = friend.team = "red"
+        self.assertEqual(
+            movement.legal_destinations(state, caster, "r", 2),
+            {c for c in every if hexes.distance(c, friend.position) == 1},
+        )
+        for key in ("k", "m", "w"):
+            self.assertEqual(movement.legal_destinations(state, caster, key, 2), every)
+        refused = movement.move_refusal(state, caster, "r", (-1, 0), 2)
+        assert refused is not None
+        self.assertEqual(refused.code, movement.LEAVES_TARGET)
 
     def test_a_long_body_stays_beside_by_any_hex_of_it(self):
         state = stepping(enemy={"position": (2, 0), "facing": 0})
@@ -945,32 +988,77 @@ class StepInsideShiftTest(TestCase):
         self.assertLess(len(offered), len(every))
 
     def test_the_turn_takes_the_one_hex_and_refuses_the_other(self):
-        """Refused, it steps inside from where it stands."""
-        state = self.engaged_by_a_third()
-        stepper = state.by_id(1)
-        self.assertEqual(
-            movement.legal_destinations(state, stepper, STEP), {(-1, 0), (1, -1)}
-        )
-        self.assertEqual(
-            movement.legal_destinations(state, stepper, STEP, 2), {(1, -1)}
-        )
-        for destination, ends in (((1, -1), (1, -1)), ((-1, 0), (0, 0))):
-            with self.subTest(destination=destination):
-                state = self.engaged_by_a_third()
-                events = self.turn(state, destination)
-                refused = [
-                    event
-                    for event in events
-                    if "destination_refused" in (event.get("payload") or {})
-                ]
-                self.assertEqual(state.by_id(1).position, ends)
-                self.assertTrue(inside(state))
-                if destination == ends:
-                    self.assertEqual(refused, [])
-                    continue
-                (line,) = refused
-                self.assertIn("that hex is not beside Fighter 2", line["message"])
-                self.assertEqual(line["payload"]["refusal"]["code"], "leaves_target")
+        """Refused, the option is done from where the figure stands. Its turn
+        was lost to a Shift out of reach before tarmar-engine #132."""
+        for fields, key in product(self.UNENGAGED, self.BESIDE):
+            state = self.engaged_by_a_third(**fields)
+            fighter = state.by_id(1)
+            self.assertEqual(
+                movement.legal_destinations(state, fighter, key), {(-1, 0), (1, -1)}
+            )
+            self.assertEqual(
+                movement.legal_destinations(state, fighter, key, 2), {(1, -1)}
+            )
+            for destination, legal in (((1, -1), True), ((-1, 0), False)):
+                with self.subTest(key=key, destination=destination, **fields):
+                    state = self.engaged_by_a_third(**fields)
+                    events = self.turn(state, key, destination)
+                    refused = [
+                        event
+                        for event in events
+                        if "destination_refused" in (event.get("payload") or {})
+                    ]
+                    # Where it ends is the Shift's unless a blow it lands
+                    # forces a retreat, which it follows up.
+                    self.assertEqual(
+                        self.shifts(events), [list(destination)] if legal else []
+                    )
+                    self.assertFalse(
+                        [e["message"] for e in events if "could not" in e["message"]]
+                    )
+                    if key == STEP:
+                        self.assertTrue(inside(state))
+                    if legal:
+                        self.assertEqual(refused, [])
+                        continue
+                    (line,) = refused
+                    self.assertIn("that hex is not beside Fighter 2", line["message"])
+                    self.assertEqual(
+                        line["payload"]["refusal"]["code"], "leaves_target"
+                    )
+
+    def test_with_no_such_hex_there_is_no_shift(self):
+        """The board of tarmar-engine #132: the one hex that keeps the third
+        figure's engagement is two from the target."""
+        for key in self.BESIDE:
+            with self.subTest(key=key):
+                state = stepping(enemy={"facing": 0})
+                state.combatants.append(
+                    make_combatant(3, q=0, r=1, facing=2, weapon=replace(DAGGER))
+                )
+                fighter = state.by_id(1)
+                self.assertEqual(
+                    movement.legal_destinations(state, fighter, key), {(-1, 1)}
+                )
+                self.assertEqual(
+                    movement.legal_destinations(state, fighter, key, 2), frozenset()
+                )
+                events = self.turn(state, key, None)
+                self.assertEqual(self.shifts(events), [])
+                self.assertFalse(
+                    [e["message"] for e in events if "could not" in e["message"]]
+                )
+
+    def test_the_computers_own_choice_names_no_hex_to_shift_to(self):
+        """So it stands, which keeps it beside a target it was beside."""
+        for fields in self.UNENGAGED:
+            with self.subTest(**fields):
+                state = self.engaged_by_a_third(**fields)
+                for figure in state.combatants:
+                    decision = policy.choose_option(state, figure, every_target=True)
+                    for candidate in decision.candidates:
+                        if candidate.letter in movement.SHIFT_OPTIONS:
+                            self.assertIsNone(candidate.destination)
 
     def test_the_free_attack_is_foretold_for_the_hex_chosen(self):
         """An enemy turned partly away has the stepper in front from one of

@@ -15,8 +15,9 @@ tarmar-studio #819 and #866):
   movement". The figure stays engaged with every enemy it was engaged with:
   leaving an engagement is DISENGAGE's (n), with its strike from a slower
   enemy (coordinator's ruling under the standing rule; Spencer may
-  overrule). An option of :data:`BESIDE_TARGET_OPTIONS` also keeps it beside
-  its target, which may not engage it. A figure in hand-to-hand or in a
+  overrule). An option that needs its target beside it
+  (:func:`_needs_beside`) also keeps it there, though the target may not
+  engage it. A figure in hand-to-hand or in a
   grapple has no such move.
 * **Step** — DISENGAGE (n), "Move 1 hex any direction instead of attack",
   and the hand-to-hand DISENGAGE (v), "stand, move to adjacent", take their
@@ -110,11 +111,15 @@ SHIFT_OPTIONS: frozenset[str] = frozenset(
     {"j", "k", "m", "o", "r", "w", actions.STEP_INSIDE_OPTION}
 )
 
-#: The options whose Shift must end beside the enemy they are aimed at,
-#: which one facing away, down or held does not otherwise ask, since it
-#: engages nobody (tarmar-studio #369). ATTACK (j) and ATTEMPT HTH (o) ask no
-#: such thing yet: tarmar-engine #132 waits on Spencer.
-BESIDE_TARGET_OPTIONS: frozenset[str] = frozenset({actions.STEP_INSIDE_OPTION})
+#: The options whose Shift must end beside the enemy they are aimed at, ATTACK,
+#: ATTEMPT HTH and STEP INSIDE (tarmar-engine #132, tarmar-studio #369).
+#: Keeping its engagements does not see to that for an enemy that engages
+#: nobody there, one facing away or down. Of the other options that Shift,
+#: DEFEND, CHANGE WEAPON and SHEATHE WEAPON are aimed at no one, and CAST
+#: SPELL reaches any enemy, but a friend only beside it (:func:`_needs_beside`).
+BESIDE_TARGET_OPTIONS: frozenset[str] = frozenset(
+    {"j", "o", actions.STEP_INSIDE_OPTION}
+)
 
 #: Options that move one hex in the Actions phase.
 STEP_OPTIONS: frozenset[str] = frozenset(
@@ -627,6 +632,18 @@ def keeps_engagement(
     )
 
 
+def _needs_beside(
+    state: BattleState, combatant: CombatantState, key: str, target: CombatantState
+) -> bool:
+    """Must the figure be beside ``target`` to do ``key`` to it? An option of
+    :data:`BESIDE_TARGET_OPTIONS` must, and so must a cast put on a friend
+    (``spells.Spell.friend_beside``, the only casts that name one)."""
+    base = actions.base_option(key)
+    return base in BESIDE_TARGET_OPTIONS or (
+        base in actions.CAST_OPTIONS and target in state.teammates_of(combatant)
+    )
+
+
 def _target_left(
     state: BattleState,
     combatant: CombatantState,
@@ -635,12 +652,14 @@ def _target_left(
     target_id: int | None,
 ) -> CombatantState | None:
     """The target a Shift to ``anchor`` would leave the figure not beside,
-    where ``key`` must end beside it (:data:`BESIDE_TARGET_OPTIONS`); ``None``
-    where it would be beside it, or no target is named."""
-    if target_id is None or actions.base_option(key) not in BESIDE_TARGET_OPTIONS:
+    where ``key`` needs it there (:func:`_needs_beside`); ``None`` where it
+    would be beside it, or no target is named."""
+    if target_id is None:
         return None
     target = state.by_id(target_id)
-    if hexes.figures_adjacent(_shifted_body(combatant, anchor), target.footprint):
+    if not _needs_beside(state, combatant, key, target) or hexes.figures_adjacent(
+        _shifted_body(combatant, anchor), target.footprint
+    ):
         return None
     return target
 
@@ -674,9 +693,10 @@ def legal_destinations(
 ) -> frozenset[Hex]:
     """Every hex ``key`` may place this figure at, as the board stands.
 
-    Aimed at ``target_id``, an option that must end beside its target
-    (:data:`BESIDE_TARGET_OPTIONS`) has only the hexes that do; every other
-    option has the same hexes whoever it is aimed at.
+    Aimed at ``target_id``, an option whose Shift must end beside its target
+    has only the hexes that do, which may be none: ATTACK, ATTEMPT HTH and
+    STEP INSIDE, and CAST SPELL on a friend. Every other option has the same
+    hexes whoever it is aimed at.
     """
     kind = placement(state, combatant, key)
     if kind == "shift":
