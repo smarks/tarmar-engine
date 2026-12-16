@@ -1530,8 +1530,10 @@ class HthBreakAwayTest(TestCase):
         self.assertIn("trades worse blows", scores_rationale(decision, "v"))
         # The margin is said in words, not as the sum 1 / 2.
         self.assertIn(
-            f"does not fell {forecast.partner} within half the turns they stand. "
-            "So only the ",
+            f"does not fell {forecast.partner} within half the turns "
+            f"{forecast.figure} stands. "
+            f"So only the {policy._amount_text(forecast.counted_damage)} "
+            f"{forecast.figure} deals in the first ",
             scores_rationale(decision, "v"),
         )
 
@@ -1539,15 +1541,15 @@ class HthBreakAwayTest(TestCase):
         """The share of the turns a figure stands that it must fell its
         partner in, as the rationale says it: all, half, a third, a quarter,
         and a percentage to three figures for a margin with no word."""
-        whole = "the turns they stand"
+        whole = "the turns Figure stands"
         for divisor, said in (
-            (1.0, "all the turns they stand"),
-            (2.0, "half the turns they stand"),
-            (3.0, "a third of the turns they stand"),
-            (4.0, "a quarter of the turns they stand"),
-            (2.5, "40% of the turns they stand"),
-            (6.0, "16.7% of the turns they stand"),
-            (8.0, "12.5% of the turns they stand"),
+            (1.0, "all the turns Figure stands"),
+            (2.0, "half the turns Figure stands"),
+            (3.0, "a third of the turns Figure stands"),
+            (4.0, "a quarter of the turns Figure stands"),
+            (2.5, "40% of the turns Figure stands"),
+            (6.0, "16.7% of the turns Figure stands"),
+            (8.0, "12.5% of the turns Figure stands"),
         ):
             with self.subTest(divisor=divisor):
                 self.assertEqual(policy._share_text(divisor, whole), said)
@@ -1556,7 +1558,7 @@ class HthBreakAwayTest(TestCase):
         for divisor in (0.0, -2.0):
             with self.subTest(divisor=divisor):
                 with self.assertRaisesRegex(ValueError, "BREAK_AWAY_WIN_MARGIN"):
-                    policy._share_text(divisor, "the turns they stand")
+                    policy._share_text(divisor, "the turns Figure stands")
 
     def test_the_better_weapon_factor_is_named_in_words(self):
         """How many times its strike in close a weapon must be worth, as the

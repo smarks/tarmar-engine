@@ -2639,8 +2639,8 @@ left for a weapon, a spell and a hex.
 Only words changed. No rule, roll, score, event, payload key or saved field did.
 A candidate's `rationale` in a `decision` payload is one of the texts reworded,
 and so is the `reason` of a refusal. An app that looks for one of these
-sentences has to look for the new words; earlier sections here quote them as
-they were.
+sentences has to look for the new words, and for the old ones too if it shows
+battles logged before this. Earlier sections here quote the old ones.
 
 ## What it sits on
 

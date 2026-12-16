@@ -2951,9 +2951,9 @@ MULTIPLE_WORDS: dict[float, str] = {1: "as much as", 2: "twice", 3: "three times
 
 def _share_text(divisor: float, whole: str) -> str:
     """The share :data:`BREAK_AWAY_WIN_MARGIN` names, one ``divisor``-th of
-    ``whole``, in words: "all the turns they stand" for 1, "half the
-    turns they stand" for 2, "a third of the turns they stand" for 3, or "12.5% of
-    the turns they stand" for a divisor :data:`SHARE_WORDS` does not name.
+    ``whole``, in words: "all the turns Figure stands" for 1, "half
+    the turns Figure stands" for 2, "a third of the turns Figure stands" for 3, or
+    "12.5% of the turns Figure stands" for a divisor :data:`SHARE_WORDS` does not name.
 
     Raises:
         ValueError: for a divisor of 0 or less, which names no share.
@@ -4333,6 +4333,7 @@ class _BreakAwayForecast(_FightForecast):
                 f"{score_text(self.forecast_score)}"
             )
         if self.held_to_the_fight_in_close:
+            stands = f"the turns {self.figure} stands"
             return (
                 f"{text}. Free, {self.figure} trades worse blows "
                 f"({score_text(self.steady_dealt)} for "
@@ -4341,9 +4342,9 @@ class _BreakAwayForecast(_FightForecast):
                 f"({score_text(self.strike_in_close)} for {blows}"
                 f"{self._in_close_pair_note()}), and does not "
                 f"fell {self.partner} within "
-                f"{_share_text(BREAK_AWAY_WIN_MARGIN, 'the turns they stand')}. "
+                f"{_share_text(BREAK_AWAY_WIN_MARGIN, stands)}. "
                 "So only the "
-                f"{_amount_text(self.counted_damage)} they deal in their first "
+                f"{_amount_text(self.counted_damage)} {self.figure} deals in the first "
                 f"{score_text(self.counted_turns)} turns counts, against "
                 f"striking in close ({self._in_close_text()}): "
                 f"{_amount_text(self.counted_damage)} / "
