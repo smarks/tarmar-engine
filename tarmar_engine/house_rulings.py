@@ -184,7 +184,8 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "begun), and at once when the caster falls unconscious or dies or the "
         "friend dies. A friend who falls keeps it. One whose caster or friend "
         "a Game Master has struck down or taken out of the battle between "
-        "turns ends as phase 2 begins. A caster's spell on themselves ends as "
+        "turns ends as phase 2 begins, as does one whose two are no longer on "
+        "the same side. A caster's spell on themselves ends as "
         "it always has, in phase 2.",
         "at once",
         "tarmar_engine/engine.py _end_cut_off_spells (_fall_unconscious, "

@@ -795,12 +795,13 @@ class TurnRunner:
 
     def _end_cut_off_spells(self) -> None:
         """End, and log, every spell a friend keeps up on a figure whose
-        caster has fallen, died or left the battle, or which has died itself
-        (tarmar-studio #372; house reading ``friend_spell_ends_with_either``).
+        caster has fallen, died, left the battle or is no longer a teammate,
+        or which has died itself (tarmar-studio #372; house reading
+        ``friend_spell_ends_with_either``).
 
         Called where the engine fells or kills a figure, and as phase 2
-        begins, for a figure a Game Master has struck down or taken out of
-        the battle between turns."""
+        begins, for a figure a Game Master has struck down, taken out of the
+        battle or moved to another side between turns."""
         casters = {caster.combatant_id: caster for caster in self.state.combatants}
         for figure in self.state.combatants:
             for kept in list(figure.friend_spells):
@@ -811,6 +812,8 @@ class TurnRunner:
                     reason = "its caster has left the battle"
                 elif not caster.active:
                     reason = f"{caster.name} can keep it up no longer"
+                elif figure not in self.state.teammates_of(caster):
+                    reason = f"{figure.name} and {caster.name} are no longer friends"
                 else:
                     continue
                 if caster is None:

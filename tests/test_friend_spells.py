@@ -895,6 +895,39 @@ class ShieldRenewedTest(TestCase):
                 self.assertTrue(ended["payload"]["ended"])
                 self.assertEqual(state.by_id(FRIEND).friend_spells, [])
 
+    def test_one_whose_two_are_no_longer_on_one_side(self):
+        """Whichever of them a Game Master moves, and to whatever side, it
+        ends as the next phase 2 begins and is not paid for."""
+        for mover, side in (
+            (FRIEND, "blue"),
+            (FRIEND, ""),
+            (CASTER, "blue"),
+            (CASTER, ""),
+        ):
+            with self.subTest(mover=mover, side=side):
+                state = shielded(CASTER, FAR_FRIEND)
+                state.by_id(mover).team = side
+                events = renew(state)
+                self.assertEqual(
+                    keepers(state), [FAR_FRIEND] if mover == CASTER else []
+                )
+                self.assertEqual(state.by_id(CASTER).mana, 10)
+                self.assertEqual(
+                    (events[0]["message"], events[0]["payload"]),
+                    (
+                        "Shield on Fighter 3 ends: Fighter 3 and Fighter 1 are no "
+                        "longer friends",
+                        {"spell": "shield", "target": FRIEND, "ended": True},
+                    ),
+                )
+
+    def test_one_whose_two_change_side_together_stays(self):
+        state = shielded(CASTER)
+        for mover in (CASTER, FRIEND):
+            state.by_id(mover).team = "green"
+        renew(state)
+        self.assertEqual(keepers(state), [CASTER])
+
     def test_a_craft_lets_it_go(self):
         state = shielded(CASTER)
         state.by_id(CASTER).skill_levels = {KNOT_SKILL: 5}

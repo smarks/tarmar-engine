@@ -2291,7 +2291,9 @@ Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
   without the mastery, or when its caster begins a craft. It also ends at once
   when the caster falls or dies or the friend dies, in a `status` event
   (`spell`, `target`, `ended`). Phase 2 ends one whose caster or friend a Game
-  Master has struck down or removed between turns.
+  Master has struck down or removed between turns, or moved to another side,
+  before the caster pays for it: "Shield on Brin ends: Brin and Ada are no
+  longer friends".
 - **Runaways.** `RunawayState.target_id` is the friend a Shield that ran away
   was cast on. Anchored, it stays on that friend, the anchorer's to renew, and
   the anchor's payload adds `friend`, since its `target` is the roll's number;
