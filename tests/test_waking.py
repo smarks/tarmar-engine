@@ -205,6 +205,25 @@ class EmptiedByARunawayTest(TestCase):
         self.assertTrue(friend.conscious)
         self.assertFalse(friend.emptied_by_runaway)
 
+    def test_until_it_starts_a_turn_on_its_feet(self):
+        """A Game Master stands it up by setting ``conscious`` alone. Put down
+        again later with its mana spent on casts, it is the Game Master's to
+        wake, and the old Runaway is not the reason given."""
+        state = self.emptied()
+        friend = state.by_id(FRIEND)
+        friend.reset_for_turn()
+        self.assertTrue(friend.emptied_by_runaway)
+        friend.conscious, friend.runaway = True, None
+        friend.reset_for_turn()
+        self.assertFalse(friend.emptied_by_runaway)
+        friend.conscious = False
+        events = cast(state, FRIEND, [PLAIN, FOUR])
+        self.assertFalse(friend.conscious)
+        self.assertEqual(
+            [p["kept_down_by"] for p in status_payloads(events, "kept_down_by")],
+            [["game_master"]],
+        )
+
     def test_one_a_game_master_has_put_back_on_its_feet_is_not_woken_again(self):
         state = self.emptied()
         friend = state.by_id(FRIEND)

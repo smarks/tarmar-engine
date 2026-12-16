@@ -404,8 +404,9 @@ class CombatantState:
     conscious: bool = True
     #: Did a Runaway take the last of this figure's mana? While none has come
     #: back, that alone keeps it unconscious, whatever its Fatigue and Body
-    #: (``reactions.InjuryReactions.what_keeps_down``, tarmar-studio #372). Written
-    #: to a snapshot only when set.
+    #: (``reactions.InjuryReactions.what_keeps_down``, tarmar-studio #372). Over
+    #: when the figure wakes, or starts a turn on its feet however it got
+    #: there. Written to a snapshot only when set.
     emptied_by_runaway: bool = False
     prone: bool = False
     # Fumble state (attack-rolls.md §7): off-balance costs −2 on the next
@@ -660,6 +661,10 @@ class CombatantState:
         self.disengaged_from = []
         self.hits_this_turn = 0
         self.retreat_push_targets_this_turn = []
+        # One that is up has come back from whatever felled it, whoever put it
+        # on its feet, so an old Runaway is no reason for its next fall.
+        if self.conscious:
+            self.emptied_by_runaway = False
 
 
 #: Combatant fields :meth:`BattleState.to_dict` writes only when they hold
