@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import asdict, fields, is_dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
@@ -98,10 +98,7 @@ class RollbackTest(TestCase):
         a rolled-back battle."""
         self.assertEqual(
             {name: frozenset(known) for name, known in FIELDS_OF_V0_9_32.items()},
-            {
-                "BattleState": frozenset(FIELDS_OF_V0_9_32["BattleState"]),
-                **FIELDS_BEFORE_ADDITIONS,
-            },
+            FIELDS_BEFORE_ADDITIONS,
         )
 
     def test_every_field_added_since_is_set_in_the_battle_here(self):
@@ -217,6 +214,23 @@ class RollbackTest(TestCase):
                     if type(whole).__name__ == class_name:
                         self.assertNotIn(name, its_own)
                 self.assertEqual(BattleState.from_dict(saved), battle)
+
+    def test_a_field_added_to_the_battle_itself_comes_back(self):
+        """It stays at the top, where v0.9.32 passes over it, and only when
+        it is set."""
+
+        @dataclass
+        class LaterBattle(BattleState):
+            weather: str = "clear"
+
+        known = FIELDS_BEFORE_ADDITIONS["BattleState"]
+        with patch.dict(FIELDS_BEFORE_ADDITIONS, {"LaterBattle": known}):
+            for weather in ("clear", "fog"):
+                with self.subTest(weather=weather):
+                    battle = LaterBattle(turn=3, weather=weather)
+                    saved = json.loads(json.dumps(battle.to_dict()))
+                    self.assertEqual("weather" in saved, weather == "fog")
+                    self.assertEqual(LaterBattle.from_dict(saved), battle)
 
     def test_a_battle_with_nothing_to_add_has_no_key(self):
         caster = make_combatant(1)

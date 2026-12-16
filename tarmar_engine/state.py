@@ -947,6 +947,13 @@ class BattleState:
         # anchor may name combatant 0. What an older engine has no field for
         # goes beside the figures, by combatant id (a string, as JSON has
         # it), or beside the weapons on the ground, and only when there is any.
+        # A field of the battle's own that it lacks stays at the top, where it
+        # is passed over, and is written only when set too.
+        known = FIELDS_BEFORE_ADDITIONS[type(self).__name__]
+        for held in fields(self):
+            unset = getattr(self, held.name) == _default_of(held)
+            if held.name not in known and unset:
+                del data[held.name]
         added: dict[str, dict] = {}
         for combatant, saved in zip(self.combatants, data["combatants"], strict=True):
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
@@ -1003,10 +1010,8 @@ class BattleState:
                 data.get(GROUND_WEAPON_ADDITIONS_KEY, {}),
             )
         ]
-        return cls(
-            arena_radius=data.get("arena_radius", 8),
-            turn=data.get("turn", 0),
-            next_sequence=data.get("next_sequence", 1),
-            combatants=combatants,
-            ground_weapons=ground,
-        )
+        # Every other field is as JSON has it, one added since included; one
+        # that JSON cannot hold as it is needs rebuilding here, and
+        # tests/test_snapshot_rollback.py fails until it is.
+        rest = {held.name: data[held.name] for held in fields(cls) if held.name in data}
+        return cls(**{**rest, "combatants": combatants, "ground_weapons": ground})

@@ -6,7 +6,9 @@ snapshot holds, so one field they have no name for refuses the whole battle,
 while a key they do not know beside the figures is passed over. A studio must
 be able to roll back to them (tarmar-studio #365), so
 :meth:`.state.BattleState.to_dict` writes on a figure only the fields named
-here, and any other, whichever class it is on, beside the figures.
+here, and any other, whichever class it is on, beside the figures. A field of
+the battle itself is beside them already, and is only left out while it holds
+its default.
 
 This is a record of those releases and not a list to keep up: a field added to
 a class since is left out of it, and is then saved apart with nothing more to
@@ -19,6 +21,15 @@ from collections.abc import Mapping
 #: class's name. One that is not here (:class:`.state.FriendSpell`) is held
 #: only by fields that are not here either.
 FIELDS_BEFORE_ADDITIONS: Mapping[str, frozenset[str]] = {
+    "BattleState": frozenset(
+        {
+            "arena_radius",
+            "turn",
+            "next_sequence",
+            "combatants",
+            "ground_weapons",
+        }
+    ),
     "CombatantState": frozenset(
         {
             "combatant_id",

@@ -2499,7 +2499,8 @@ by their rules, so an app can go back to either (tarmar-studio #365).
   `from_dict` puts each back.
 - **A later field** needs nothing more: one that
   `snapshot_baseline.FIELDS_BEFORE_ADDITIONS`, the record of what v0.9.32 has,
-  does not name is saved apart.
+  does not name is saved apart. One on the battle itself stays at the top,
+  which those releases pass over, and is written when set.
 - **What a rollback loses** is what is under those keys. A battle that comes
   back up after it loads without them: no hex aimed at, no friend shielded, no
   shield's share of the stops, no level of Weapon Parry and no weapon that
