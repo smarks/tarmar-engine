@@ -834,6 +834,177 @@ class StepInsideTest(TestCase):
         self.assertEqual(small.by_id(1).facing, 0)
 
 
+class StepInsideShiftTest(TestCase):
+    """The hexes STEP INSIDE may shift to first, and whether the free attack
+    comes there."""
+
+    #: Enemies that do not engage the stepper where it stands.
+    UNENGAGED = ({"facing": 0}, {"prone": True})
+
+    def engaged_by_a_third(self) -> BattleState:
+        """The second fighter down, and a third who engages the first, so
+        that the first has an engaged figure's menu."""
+        state = stepping(enemy={"prone": True})
+        state.combatants.append(
+            make_combatant(3, q=0, r=-1, facing=5, weapon=replace(DAGGER))
+        )
+        return state
+
+    def turn(self, state: BattleState, destination: tuple[int, int]) -> list[dict]:
+        """The log of a turn in which the first fighter steps inside the
+        second's weapon by way of ``destination`` and the rest stand."""
+
+        def choose(board, figure, **fields):
+            decision = policy.choose_option(board, figure, **fields)
+            if figure.combatant_id != 1:
+                decision.chosen = replace(
+                    decision.chosen, letter="k", target_id=None, destination=None
+                )
+                return decision
+            step = next(c for c in decision.candidates if c.letter == STEP)
+            decision.chosen = replace(step, destination=destination)
+            return decision
+
+        events: list[dict] = []
+        engine.run_turn(state, SeededStubRoller(1), events.append, choose)
+        return events
+
+    def test_only_the_hexes_beside_the_enemy(self):
+        for fields in self.UNENGAGED:
+            with self.subTest(**fields):
+                state = stepping(enemy=fields)
+                stepper, target = state.by_id(1), state.by_id(2)
+                every = movement.legal_destinations(state, stepper, STEP)
+                offered = movement.legal_destinations(state, stepper, STEP, 2)
+                self.assertEqual(len(every), 5)
+                self.assertEqual(
+                    offered,
+                    {c for c in every if hexes.distance(c, target.position) == 1},
+                )
+                self.assertEqual(len(offered), 2)
+                for cell in every:
+                    refused = movement.move_refusal(state, stepper, STEP, cell, 2)
+                    self.assertEqual(refused is None, cell in offered)
+                    if refused is not None:
+                        self.assertEqual(
+                            (refused.code, refused.text, refused.placement),
+                            (
+                                movement.LEAVES_TARGET,
+                                "that hex is not beside Fighter 2",
+                                "shift",
+                            ),
+                        )
+                        self.assertEqual(
+                            movement.refusal(state, stepper, STEP, cell, 2),
+                            refused.text,
+                        )
+                    self.assertIsNone(
+                        movement.move_refusal(state, stepper, STEP, cell), "no target"
+                    )
+
+    def test_a_hex_that_leaves_an_engagement_says_that_first(self):
+        state = stepping()
+        refused = movement.move_refusal(state, state.by_id(1), STEP, (-1, 0), 2)
+        assert refused is not None
+        self.assertEqual(refused.code, movement.LEAVES_ENGAGEMENT)
+
+    def test_every_other_option_has_its_hexes_whoever_it_is_aimed_at(self):
+        self.assertEqual(movement.BESIDE_TARGET_OPTIONS, {STEP})
+        state = stepping(enemy={"facing": 0})
+        stepper = state.by_id(1)
+        for key in sorted(movement.SHIFT_OPTIONS - {STEP} | {"n", "a"}):
+            with self.subTest(key=key):
+                every = movement.legal_destinations(state, stepper, key)
+                self.assertGreater(len(every), 2)
+                self.assertEqual(
+                    movement.legal_destinations(state, stepper, key, 2), every
+                )
+                for cell in every:
+                    self.assertIsNone(
+                        movement.move_refusal(state, stepper, key, cell, 2)
+                    )
+
+    def test_a_long_body_stays_beside_by_any_hex_of_it(self):
+        state = stepping(enemy={"position": (2, 0), "facing": 0})
+        stepper = state.by_id(1)
+        stepper.size_hexes, stepper.facing = 2, 3
+        stepper.position = (0, 0)
+        target = state.by_id(2)
+        target.position = hexes.add(stepper.footprint[-1], 1)
+        self.assertTrue(combat_math.figures_adjacent(stepper, target))
+        offered = movement.legal_destinations(state, stepper, STEP, 2)
+        every = movement.legal_destinations(state, stepper, STEP)
+        for cell in every:
+            shifted = replace(stepper, q=cell[0], r=cell[1])
+            self.assertEqual(
+                cell in offered, combat_math.figures_adjacent(shifted, target)
+            )
+        self.assertTrue(
+            any(hexes.distance(cell, target.position) > 1 for cell in offered)
+        )
+        self.assertLess(len(offered), len(every))
+
+    def test_the_turn_takes_the_one_hex_and_refuses_the_other(self):
+        """Refused, it steps inside from where it stands."""
+        state = self.engaged_by_a_third()
+        stepper = state.by_id(1)
+        self.assertEqual(
+            movement.legal_destinations(state, stepper, STEP), {(-1, 0), (1, -1)}
+        )
+        self.assertEqual(
+            movement.legal_destinations(state, stepper, STEP, 2), {(1, -1)}
+        )
+        for destination, ends in (((1, -1), (1, -1)), ((-1, 0), (0, 0))):
+            with self.subTest(destination=destination):
+                state = self.engaged_by_a_third()
+                events = self.turn(state, destination)
+                refused = [
+                    event
+                    for event in events
+                    if "destination_refused" in (event.get("payload") or {})
+                ]
+                self.assertEqual(state.by_id(1).position, ends)
+                self.assertTrue(inside(state))
+                if destination == ends:
+                    self.assertEqual(refused, [])
+                    continue
+                (line,) = refused
+                self.assertIn("that hex is not beside Fighter 2", line["message"])
+                self.assertEqual(line["payload"]["refusal"]["code"], "leaves_target")
+
+    def test_the_free_attack_is_foretold_for_the_hex_chosen(self):
+        """An enemy turned partly away has the stepper in front from one of
+        the two hexes beside it and not from where it stands."""
+        seen = set()
+        for facing in range(6):
+            state = stepping(enemy={"facing": facing})
+            stepper, target = state.by_id(1), state.by_id(2)
+            here = movement.why_no_free_strike(state, target, stepper)
+            self.assertEqual(
+                movement.why_no_free_strike(state, target, stepper, stepper.position),
+                here,
+            )
+            for cell in movement.legal_destinations(state, stepper, STEP, 2):
+                with self.subTest(facing=facing, cell=cell):
+                    there = movement.why_no_free_strike(state, target, stepper, cell)
+                    seen.add((here is None, there is None))
+                    shifted = stepping(enemy={"facing": facing})
+                    shifted.by_id(1).position = cell
+                    events = acts(shifted, STEP)
+                    self.assertEqual(
+                        any("free_strike" in e["payload"] for e in events),
+                        there is None,
+                    )
+                    self.assertEqual(stepper.position, (0, 0))
+        # A Shift out of its front leaves its engagement, so it is not offered.
+        self.assertEqual(seen, {(True, True), (False, True), (False, False)})
+        down = stepping(enemy={"prone": True})
+        self.assertEqual(
+            movement.why_no_free_strike(down, down.by_id(2), down.by_id(1), (0, 1)),
+            "is down",
+        )
+
+
 class StepInsideForecastTest(TestCase):
     """What the menu makes of STEP INSIDE, and who the AI takes it with."""
 

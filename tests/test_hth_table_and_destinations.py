@@ -2458,6 +2458,7 @@ class CandidateDestinationTest(TestCase):
                 movement.NOT_NEXT_TO,
                 movement.NOT_CLEAR,
                 movement.LEAVES_ENGAGEMENT,
+                movement.LEAVES_TARGET,
                 movement.OUT_OF_REACH,
             },
         )

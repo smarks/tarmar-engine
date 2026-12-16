@@ -1277,7 +1277,11 @@ class TurnRunner:
         if destination is None:
             return None
         refusal = movement.move_refusal(
-            self.state, combatant, combatant.chosen_letter, destination
+            self.state,
+            combatant,
+            combatant.chosen_letter,
+            destination,
+            combatant.chosen_target,
         )
         if refusal is None:
             return destination
