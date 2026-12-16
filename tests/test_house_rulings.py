@@ -12,7 +12,16 @@ from unittest import TestCase
 
 import tarmar_rules
 
-from tarmar_engine import actions, engine, hexes, movement, policy, spells
+from tarmar_engine import (
+    actions,
+    burst,
+    combat_math,
+    engine,
+    hexes,
+    movement,
+    policy,
+    spells,
+)
 from tarmar_engine.house_rulings import (
     HOUSE_RULINGS,
     PAGE,
@@ -21,9 +30,12 @@ from tarmar_engine.house_rulings import (
     TACTIC,
     ruling,
 )
-from tarmar_engine.state import BattleState
+from tarmar_engine.magic import WORKING_KEY_PREFIX, WORKING_KEY_SEPARATOR
+from tarmar_engine.state import BattleState, RunawayState, WeaponState
 
-from .test_engine import events_of_type
+from .test_engine import ScriptedRoller, events_of_type
+from .test_state import make_combatant
+from .test_true_magic import example_true_magic_rules
 
 
 class HouseRulingsRecordTest(TestCase):
@@ -55,8 +67,229 @@ class HouseRulingsRecordTest(TestCase):
             self.assertEqual(spells.SPELLS[key].damage, value[key], key)
         self.assertEqual(spells.SPELLS["shield"].tn_bonus, value["shield_tn_bonus"])
         self.assertEqual(
+            spells.SPELLS["shield"].aim_penalty, value["shield_aim_penalty"]
+        )
+        self.assertEqual(
             spells.SPELLS["blur"].attacker_penalty, value["blur_attacker_penalty"]
         )
+
+    def test_spells_aimed_at_a_hex(self):
+        # tarmar-studio #365: which hexes, what the aim allows for and whom
+        # it strikes. test_aimed_spells plays each out.
+        state = BattleState(
+            arena_radius=3,
+            combatants=[
+                make_combatant(1, q=-2, r=0),
+                make_combatant(2, q=1, r=0, dodging=True),
+            ],
+        )
+        caster = state.by_id(1)
+        self.assertEqual(ruling("spell_aimed_at_any_hex").value, "any hex on the board")
+        self.assertEqual(
+            set(policy.legal_aim_hexes(state, caster, "fire_bolt")),
+            set(hexes.arena_hexes(state.arena_radius)),
+        )
+        value = ruling("spell_aimed_at_a_hex").value
+        events: list[dict] = []
+        runner = engine.TurnRunner(state, ScriptedRoller([[2, 2, 2]]), events.append)
+        runner._aim_misses_by(caster, state.by_id(2), (1, 0))
+        self.assertEqual(
+            events[0]["payload"]["target_number"],
+            caster.dexterity - value["dodge_penalty"],
+        )
+        self.assertEqual(value["strikes"], "the living figure in the hex")
+        state.by_id(2).conscious = False
+        self.assertEqual(state.figures_in([(1, 0)]), [state.by_id(2)])
+        state.by_id(2).alive = False
+        self.assertEqual(state.figures_in([(1, 0)]), [])
+        self.assertEqual(ruling("workings_are_aimed_at_figures").value, "figures only")
+        working = WORKING_KEY_SEPARATOR.join((WORKING_KEY_PREFIX, "any", "1"))
+        self.assertIsNotNone(policy.aim_refusal(state, caster, working, (1, 0)))
+        # The step back and the debt roll after a self-inflicted knockout.
+        self.assertEqual(
+            ruling("step_back_shuns_the_aim").value, "steps elsewhere or stands"
+        )
+        caster.chosen_letter = "h"
+        caster.chosen_target_hex = (-3, 0)
+        self.assertIn((-3, 0), runner._hexes_aimed_at(caster))
+        self.assertEqual(
+            ruling("felled_by_their_own_spell").value,
+            {"debt_roll": False, "drain": True},
+        )
+
+    def test_shield_on_a_friend(self):
+        # tarmar-studio #372. test_friend_spells plays each out.
+        shield = spells.SPELLS["shield"]
+        self.assertEqual(
+            ruling("shield_on_a_friend").value,
+            {"tn_bonus": shield.tn_bonus, "aim_penalty": shield.aim_penalty},
+        )
+        state = BattleState(
+            combatants=[
+                make_combatant(1, q=0, r=0, team="red", mana=5, conscious=False),
+                make_combatant(2, q=1, r=0, team="red", active_spells=["shield"]),
+            ]
+        )
+        caster, friend = state.combatants
+        events: list[dict] = []
+        runner = engine.TurnRunner(state, ScriptedRoller(), events.append)
+        self.assertEqual(ruling("two_shields_count_once").value, "once")
+        for _cast in range(2):
+            runner._put_spell(caster, "shield", friend)
+        self.assertEqual(len(state.spells_kept_by(caster)), 1)
+        self.assertEqual(combat_math.spell_tn_bonus(friend), shield.tn_bonus)
+        self.assertEqual(
+            ruling("shield_against_spells").value, "off the aim roll alone"
+        )
+        self.assertEqual(combat_math.spell_aim_penalty(friend), shield.aim_penalty)
+        self.assertEqual(ruling("friend_spell_ends_with_either").value, "at once")
+        runner._end_cut_off_spells()
+        self.assertEqual(state.spells_kept_by(caster), [])
+        holder, field_name = ruling("anchored_spell_stays_on_the_friend").value.split(
+            "."
+        )
+        self.assertEqual(holder, RunawayState.__name__)
+        self.assertTrue(hasattr(RunawayState("shield", 1), field_name))
+
+    def test_heal_on_a_friend(self):
+        # tarmar-studio #372. test_friend_spells plays each out.
+        heal = spells.SPELLS["heal"]
+        self.assertEqual(
+            ruling("heal_on_a_friend").value,
+            {"body_when_strong": heal.body_when_strong},
+        )
+        state = BattleState(
+            arena_radius=3,
+            combatants=[
+                make_combatant(1, q=0, r=0, team="red", fatigue=30),
+                make_combatant(2, q=1, r=0, team="red", fatigue=30),
+                make_combatant(3, q=-2, r=0, team="red"),
+                make_combatant(4, q=0, r=1, team="blue"),
+            ],
+        )
+        caster, friend = state.combatants[:2]
+        self.assertEqual(
+            ruling("spell_on_a_friend_beside").value,
+            "a living teammate in the next hex",
+        )
+        self.assertEqual(policy.spell_recipients(state, caster, heal), [caster, friend])
+        self.assertEqual(ruling("ai_weighs_a_friend_as_itself").value, "as on itself")
+        roll = policy._CastingRoll(0.5, "P(cast) 0.500")
+        for priced, spell in (
+            (policy._healing_cast, heal),
+            (policy._buff_cast, spells.SPELLS["shield"]),
+        ):
+            mine, theirs = (
+                priced(caster, figure, "h", spell, roll).score
+                for figure in (caster, friend)
+            )
+            self.assertEqual(mine, theirs)
+        # test_friend_spells.HealBodyTest and HealAndTheTurnTest pin these.
+        self.assertEqual(
+            ruling("heal_strong_roll").value, "a tier with an effect bonus"
+        )
+        self.assertEqual(
+            ruling("step_back_stays_by_the_friend").value, "steps elsewhere or stands"
+        )
+
+    def test_the_balls_burst(self):
+        # tarmar-studio #368: the area, held by every element's Ball and by
+        # nothing else, and each reading of it. test_ball_burst plays it out.
+        value = ruling("ball_burst").value
+        self.assertEqual(ruling("ball_burst").authority, SPENCER)
+        rules = spells.SPELLS["fire_ball"].burst
+        assert rules is not None
+        self.assertEqual(
+            value,
+            {
+                "edge_divisor": rules.edge_divisor,
+                "edge_radius": rules.edge_radius,
+                "scatter_dice": rules.scatter_dice,
+                "miss_bands": {band.missed_by: band.hexes for band in rules.miss_bands},
+            },
+        )
+        self.assertEqual(
+            {key for key, spell in spells.SPELLS.items() if spell.burst == rules},
+            {f"{element}_ball" for element in spells.ELEMENTS},
+        )
+        self.assertEqual(
+            {key for key, spell in spells.SPELLS.items() if spell.burst is not None},
+            {f"{element}_ball" for element in spells.ELEMENTS},
+        )
+        self.assertEqual(ruling("ball_scatter_directions").value, hexes.DIRECTION_NAMES)
+
+        state = BattleState(
+            arena_radius=6,
+            combatants=[
+                make_combatant(1, q=-4, r=0, dodging=False),
+                make_combatant(2, q=0, r=0, size_hexes=7, dodging=True),
+                make_combatant(3, q=2, r=0, stops=2),
+            ],
+        )
+        caster, beast, edge = state.combatants
+        self.assertEqual(
+            ruling("ball_centered_on_a_figure").value,
+            "the figure's hex nearest the caster",
+        )
+        self.assertEqual(burst.center_on(caster, beast), (-1, 0))
+        self.assertEqual(
+            ruling("ball_strikes_at_once").value,
+            {"order": "center, then around it", "strikes_per_figure": 1},
+        )
+        struck = burst.burst_at(state, rules, (1, 0)).struck
+        self.assertEqual(
+            [(strike.figure.combatant_id, strike.divisor) for strike in struck],
+            [(2, 1), (3, 2)],
+        )
+        # DEX 12 less the dodge's 4: a 13 misses the beast by 5.
+        self.assertEqual(ruling("ball_missed_by").value, "total - effective DEX")
+        events: list[dict] = []
+        runner = engine.TurnRunner(
+            state, ScriptedRoller([[5, 4, 4], [1], [5, 4]]), events.append
+        )
+        runner._land_spell(
+            caster, spells.SPELLS["fire_ball"], 0, 1, target_id=2, target_hex=None
+        )
+        # Two wide to the east of (-1, 0): the beast whole, the other half.
+        shares = ruling("ball_damage_shares").value
+        self.assertEqual(
+            [
+                event["payload"]["purpose"]
+                for event in events_of_type(events, "roll")
+                if event["payload"]["purpose"] == "spell damage"
+            ],
+            ["spell damage"] * shares["rolls"],
+        )
+        taken = {
+            event["payload"]["target"]: event["payload"]
+            for event in events_of_type(events, "damage")
+        }
+        self.assertEqual(taken[2]["net"], 9)
+        self.assertEqual(taken[edge.combatant_id]["raw"], shares["half_of_9"])
+        self.assertEqual(
+            taken[edge.combatant_id]["net"], shares["half_of_9_less_2_stops"]
+        )
+        weights = ruling("ball_priced_by_everyone_struck").value
+        fallen = make_combatant(4, q=0, r=-2, conscious=False)
+        friend = make_combatant(5, q=2, r=-2, team="red", conscious=False)
+        caster.team, beast.team, edge.team = "red", "blue", "blue"
+        state.combatants.extend([fallen, friend])
+        for figure, weight in (
+            (edge, weights["enemies"]),
+            (friend, weights["own_side"]),
+            (fallen, weights["enemies_already_down"]),
+        ):
+            around = figure.position
+            state.combatants = [caster, figure]
+            worth, _counted = policy._BurstWorths(state, caster).of(
+                spells.SPELLS["fire_ball"], rules, around
+            )
+            # 2d6 averages 7; the figure at the edge wears 2 stops.
+            self.assertEqual(worth, weight * (5 if figure is edge else 7))
+        self.assertIs(ruling("workings_do_not_burst").value, False)
+        working = example_true_magic_rules().working("scorch", 2)
+        self.assertIsNotNone(working.damage)
+        self.assertIsNone(working.burst)
 
     def test_geometry_and_tactics(self):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)
@@ -96,9 +329,117 @@ class HouseRulingsRecordTest(TestCase):
             combat_math.hth_entry_reason(edge, edge.by_id(1), edge.by_id(2)),
             "their back is to the wall",
         )
-        self.assertEqual(ruling("squeeze_defences").authority, RULING)
         self.assertEqual(ruling("unconscious_caster_spells_end").authority, RULING)
         self.assertEqual(ruling("dodge_closes_on_missile_threat").authority, TACTIC)
+
+    def test_squeeze_ignores_every_defence(self):
+        from .test_engine import ScriptedRoller, duel_state, rolls_of
+
+        entry = ruling("squeeze_defences")
+        self.assertIn(SPENCER, entry.authority)
+        defences = {
+            "shield": {"shield_bonus": 2},
+            "defend stance": {"defending": True},
+            "dex dodge": {"dexterity": 18},
+            "shield spell": {"active_spells": ["shield"]},
+            "blur": {"active_spells": ["blur"]},
+        }
+        self.assertEqual(set(entry.value), set(defences))
+
+        def struck(by_another: bool = False, **defence) -> tuple[int, int]:
+            state = duel_state()
+            holder, held = state.combatants
+            holder.grappling, held.grappled_by = 2, 1
+            for name, value in {"dexterity": 10, **defence}.items():
+                setattr(held, name, value)
+            events: list[dict] = []
+            runner = engine.TurnRunner(state, ScriptedRoller([[2]]), events.append)
+            if by_another:
+                holder.grappling, held.grappled_by = None, 3
+                runner.resolve_attack(holder, held, ranged=False)
+            else:
+                runner.grapple_squeeze(holder)
+            (attack,) = rolls_of(events, "attack")
+            payload = attack["payload"]
+            return payload["target_number"], payload["total"]
+
+        plain, another = struck(), struck(by_another=True)
+        for name, defence in defences.items():
+            with self.subTest(defence=name):
+                self.assertEqual(struck(**defence), plain)
+                # Somebody else's blow still meets what being held leaves it.
+                self.assertEqual(
+                    struck(by_another=True, **defence) != another,
+                    name in {"dex dodge", "shield spell", "blur"},
+                )
+
+    def test_a_held_figures_dodge_is_worth_nothing_to_a_spell(self):
+        from .test_engine import rolls_of
+        from .test_magic import cast, wizard_state
+
+        entry = ruling("held_figure_dodge_and_spells")
+        self.assertIn(SPENCER, entry.authority)
+        state = wizard_state()
+        held = state.by_id(2)
+        held.dodging, held.grappled_by = True, 99
+        aim = rolls_of(cast(state, [[1, 1, 1], [6, 6, 6]]), "spell aim")[0]
+        taken_off = state.by_id(1).dexterity - aim["payload"]["target_number"]
+        self.assertEqual(taken_off, entry.value)
+
+    def test_a_held_figures_shield_stops_nothing(self):
+        from tarmar_engine import combat_math
+
+        from .test_state import make_combatant
+
+        entry = ruling("held_figure_shield_stops")
+        self.assertIn(SPENCER, entry.authority)
+        held = make_combatant(stops=5, shield_stops=2, grappled_by=99)
+        self.assertEqual(entry.value, "stops - shield_stops")
+        self.assertEqual(combat_math.stops_counted(held), 5 - 2)
+
+    def test_a_shield_beside_a_two_handed_weapon(self):
+        from tarmar_engine.state import WeaponState
+
+        entry = ruling("shield_beside_a_two_handed_weapon")
+        self.assertIn(SPENCER, entry.authority)
+        self.assertEqual(entry.value, "not weapon.two_handed")
+        for two_handed in (False, True):
+            weapon = WeaponState(two_handed=two_handed)
+            self.assertIs(make_combatant(weapon=weapon).shield_counts, not two_handed)
+        self.assertEqual(ruling("shield_back_in_use_is_free").authority, RULING)
+        priced = ruling("ai_counts_the_shield_a_weapon_costs")
+        self.assertEqual(priced.authority, TACTIC)
+        self.assertEqual(priced.value, policy.REARM_LEAST_SCORE)
+
+    def test_no_retreat_is_forced_in_the_turn_a_hold_ends(self):
+        from tarmar_engine.retreat import TarmarForcedRetreat
+
+        from .test_state import make_combatant
+
+        entry = ruling("forced_retreat_after_a_hold")
+        self.assertIn(SPENCER, entry.authority)
+        pusher, victim = make_combatant(1), make_combatant(2)
+        rules = TarmarForcedRetreat()
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [])
+        setattr(victim, entry.value, True)
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [victim])
+        victim.reset_for_turn()
+        self.assertEqual(rules.fresh_from_a_hold(pusher, victim), [])
+
+    def test_weapon_parry(self):
+        from tarmar_engine import combat_math
+
+        entry = ruling("weapon_parry")
+        self.assertIn(SPENCER, entry.authority)
+        self.assertEqual(
+            entry.value,
+            {
+                "per level": combat_math.WEAPON_PARRY_TN_PER_LEVEL,
+                "most": combat_math.WEAPON_PARRY_TN_MOST,
+            },
+        )
+        self.assertEqual(ruling("weapon_parry_reach").authority, RULING)
+        self.assertEqual(ruling("weapon_parry_leaves_defend_score").authority, TACTIC)
 
     def test_mana_on_failure(self):
         from .test_magic import CASTING_FAILURE_PROFILE, cast, wizard_state
@@ -732,6 +1073,154 @@ class HandToHandAndDestinationRulingsTest(TestCase):
         )
         self.assertTrue(close.at_range_zero)
         self.assertEqual(close.bonus, apart.bonus + hexes.RANGE_ZERO_TO_HIT)
+
+    def test_weapon_length_decides_in_close(self):
+        """tarmar-studio #369: what each length adds in hand-to-hand, and that
+        a long weapon has no swing there. test_weapon_reach plays it out."""
+        from tarmar_engine.state import WeaponLength
+
+        from .test_weapon_reach import BROADSWORD, acts, armed_duel
+        from .test_weapon_reach import to_hit as blow_bonus
+
+        entry = ruling("weapon_length_decides_in_close")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.issue, "#369")
+        self.assertEqual(set(entry.value), {length.value for length in WeaponLength})
+        for length, to_hit in entry.value.items():
+            with self.subTest(length=length):
+                weapon = replace(BROADSWORD, length=WeaponLength(length))
+                inside = armed_duel(weapon, inside=True)
+                menu = policy.choose_option(inside, inside.by_id(1)).candidates
+                self.assertEqual(
+                    "j" in {candidate.letter for candidate in menu},
+                    length == WeaponLength.MEDIUM,
+                )
+                if to_hit is not None:
+                    apart = blow_bonus(acts(armed_duel(weapon, inside=False), "j"))
+                    self.assertEqual(blow_bonus(acts(inside, "j")) - apart, to_hit)
+
+    def test_long_weapon_in_close_strikes_nobody(self):
+        """Nor a third enemy stepping away, which narrows ruling 16."""
+        from .test_weapon_reach import PIKE, acts, armed_duel
+
+        entry = ruling("long_weapon_in_close_strikes_nobody")
+        self.assertIn(RULING, entry.authority)
+        self.assertIn("narrows ruling 16", entry.reading)
+        self.assertEqual(set(entry.value), actions.SWING_OPTIONS)
+        for letter in entry.value:
+            for target_id in (2, 3):
+                with self.subTest(letter=letter, target_id=target_id):
+                    state = armed_duel(PIKE, inside=True)
+                    third = make_combatant(3, q=0, r=2, facing=0)
+                    third.disengaged_from = [1]
+                    state.combatants.append(third)
+                    (line,) = acts(state, letter, faces=(), target_id=target_id)
+                    self.assertEqual(
+                        line["payload"]["stale_choice_refused"],
+                        actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND,
+                    )
+
+    def test_long_weapon_in_close_parries_nothing(self):
+        from .test_weapon_reach import BROADSWORD, PIKE, armed_duel
+
+        entry = ruling("long_weapon_in_close_parries_nothing")
+        self.assertIn(RULING, entry.authority)
+        for weapon, worth in ((PIKE, entry.value), (BROADSWORD, 2)):
+            with self.subTest(weapon=weapon.name):
+                state = armed_duel(weapon, inside=True, weapon_parry_level=2)
+                self.assertEqual(
+                    combat_math.weapon_parry_bonus(state.by_id(1), close=True), worth
+                )
+
+    def test_cestus_is_short(self):
+        """It strikes at the +4, and drawing a dagger drops it."""
+        from .test_battle_rules_pass import DAGGER
+        from .test_weapon_reach import CESTUS, acts, armed_duel
+
+        entry = ruling("cestus_is_short")
+        self.assertIn(RULING, entry.authority)
+        self.assertEqual(CESTUS.length, entry.value)
+        state = armed_duel(CESTUS, inside=True, spare_weapons=[replace(DAGGER)])
+        acts(state, "u", faces=())
+        self.assertEqual(state.by_id(1).weapon.name, "Dagger")
+        (lying,) = state.ground_weapons
+        self.assertEqual(lying.weapon.name, "Cestus")
+
+    def test_step_inside(self):
+        from .test_weapon_reach import MISS, acts, inside, stepping
+
+        entry = ruling("step_inside")
+        self.assertEqual(entry.value, actions.STEP_INSIDE_OPTION)
+        state = stepping()
+        acts(state, entry.value, faces=(MISS,))
+        self.assertTrue(inside(state))
+        # One fallen unconscious is stepped inside, with no free attack.
+        state = stepping()
+        state.by_id(2).conscious = False
+        events = acts(state, entry.value, faces=())
+        self.assertTrue(events[-1]["payload"]["stepped_inside"])
+        self.assertIn("no_free_strike", events[-1]["payload"])
+
+    def test_step_inside_free_attack(self):
+        """One a turn, at no shift to hit, and an off-balance -2 kept."""
+        from .test_weapon_reach import MISS, acts, stepping, to_hit
+
+        entry = ruling("step_inside_free_attack")
+        self.assertIn(RULING, entry.authority)
+        state = stepping()
+        striker, stepper = state.by_id(2), state.by_id(1)
+        plain = combat_math.attack_numbers(striker, stepper, ranged=False).bonus
+        striker.off_balance = True
+        events = acts(state, "y", faces=(MISS,))
+        free_attacks = [event for event in events if "free_strike" in event["payload"]]
+        self.assertEqual(len(free_attacks), entry.value)
+        self.assertEqual(to_hit(events), plain)
+        self.assertTrue(striker.off_balance)
+        fresh = stepping()
+        stepper, striker = fresh.by_id(1), fresh.by_id(2)
+        self.assertIsNone(movement.why_no_free_strike(fresh, striker, stepper))
+        striker.free_strike_made_this_turn = True
+        self.assertIsNotNone(movement.why_no_free_strike(fresh, striker, stepper))
+
+    def test_attack_lost_with_its_weapon(self):
+        from .test_weapon_reach import PIKE, acts, armed_duel
+
+        entry = ruling("attack_lost_with_its_weapon")
+        self.assertIn(RULING, entry.authority)
+        self.assertEqual(set(entry.value), actions.SWING_OPTIONS)
+        for letter in entry.value:
+            with self.subTest(letter=letter):
+                state = armed_duel(PIKE, inside=False)
+                state.by_id(1).weapon = WeaponState()
+                state.by_id(1).weapon_lost_this_turn = "Pike"
+                (line,) = acts(state, letter, faces=())
+                self.assertEqual(
+                    line["payload"]["stale_choice_refused"],
+                    actions.REFUSED_WEAPON_LOST,
+                )
+
+    def test_shift_ends_beside_its_target(self):
+        from .test_weapon_reach import stepping
+
+        entry = ruling("shift_ends_beside_its_target")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.issue, "#132")
+        self.assertEqual(set(entry.value), movement.BESIDE_TARGET_OPTIONS)
+        state = stepping(enemy={"facing": 0})
+        for key in entry.value:
+            for cell in movement.legal_destinations(state, state.by_id(1), key, 2):
+                self.assertEqual(hexes.distance(cell, state.by_id(2).position), 1)
+
+    def test_ai_steps_inside(self):
+        """Scored by its forecast, and 0 where an HTH ATTACK gets it in."""
+        from .test_forecast_penalties import option
+        from .test_weapon_reach import stepping
+
+        self.assertEqual(ruling("ai_steps_inside").authority, TACTIC)
+        self.assertGreater(option(stepping(), "y").score, 0)
+        declined = option(stepping(enemy={"movement_modifier": -1}), "y")
+        self.assertEqual(declined.score, policy.PLAYER_ONLY_SCORE)
+        self.assertIn(policy.AI_STRIKES_ITS_WAY_IN_NOTE, declined.rationale)
 
     def test_shot_chosen_before_hand_to_hand_is_refused(self):
         """tarmar-engine #116, ruling 8: the shots the entry names are the
@@ -2410,21 +2899,23 @@ class TrueMagicRulingsTest(TestCase):
                 fatigue, healed = healed_by_naming(target, **teammate)
                 self.assertEqual(fatigue, [36, 20, 10])
                 self.assertNotIn("target", healed)
-        # A teammate who is down is healed, and stays down.
+        # A teammate who is down is healed, and wakes.
         state = healing(3, conscious=False, fatigue=-4)
         complete(state, [CAST_SUCCEEDS, [6]])
         self.assertEqual(state.by_id(3).fatigue, 2)
-        self.assertFalse(state.by_id(3).conscious)
-        # A catalog healing spell heals its caster, whoever it names.
+        self.assertTrue(state.by_id(3).conscious)
+        # The teammate stands two hexes off. A Heal of the catalog's, which
+        # reaches only one beside the caster, is refused and heals nobody.
         state = healing(3)
         caster = state.by_id(1)
         caster.crafting = None
         caster.chosen_spell = "heal"
         caster.chosen_target = 3
-        turn_runner, events = runner_on(state, [CAST_SUCCEEDS, [4]], COMPLETION_PROFILE)
+        turn_runner, events = runner_on(state, (), COMPLETION_PROFILE)
         turn_runner.cast_spell(caster)
+        self.assertEqual(events[0]["payload"]["target_refused"], 3)
         self.assertEqual(
-            [state.by_id(figure).fatigue for figure in (1, 2, 3)], [34, 20, 10]
+            [state.by_id(figure).fatigue for figure in (1, 2, 3)], [30, 20, 10]
         )
         # The menu offers a healing working at those figures and no other:
         # the caster, and for a player each living teammate, conscious or

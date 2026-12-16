@@ -15,7 +15,10 @@ tarmar-studio #819 and #866):
   movement". The figure stays engaged with every enemy it was engaged with:
   leaving an engagement is DISENGAGE's (n), with its strike from a slower
   enemy (coordinator's ruling under the standing rule; Spencer may
-  overrule). A figure in hand-to-hand or in a grapple has no such move.
+  overrule). An option that needs its target beside it
+  (:func:`_needs_beside`) also keeps it there, though the target may not
+  engage it. A figure in hand-to-hand or in a
+  grapple has no such move.
 * **Step** — DISENGAGE (n), "Move 1 hex any direction instead of attack",
   and the hand-to-hand DISENGAGE (v), "stand, move to adjacent", take their
   hex in the Actions phase. A held figure's Struggle Free is v too.
@@ -104,7 +107,19 @@ PLACED_GAITS: dict[str, str] = {
 
 #: The engaged options whose Move column is "Shift/still" and that the engine
 #: implements (action-options.md, Engaged Figures). n is a step, below.
-SHIFT_OPTIONS: frozenset[str] = frozenset({"j", "k", "m", "o", "r", "w"})
+SHIFT_OPTIONS: frozenset[str] = frozenset(
+    {"j", "k", "m", "o", "r", "w", actions.STEP_INSIDE_OPTION}
+)
+
+#: The options whose Shift must end beside the enemy they are aimed at, ATTACK,
+#: ATTEMPT HTH and STEP INSIDE (tarmar-engine #132, tarmar-studio #369).
+#: Keeping its engagements does not see to that for an enemy that engages
+#: nobody there, one facing away or down. Of the other options that Shift,
+#: DEFEND, CHANGE WEAPON and SHEATHE WEAPON are aimed at no one, and CAST
+#: SPELL reaches any enemy, but a friend only beside it (:func:`_needs_beside`).
+BESIDE_TARGET_OPTIONS: frozenset[str] = frozenset(
+    {"j", "o", actions.STEP_INSIDE_OPTION}
+)
 
 #: Options that move one hex in the Actions phase.
 STEP_OPTIONS: frozenset[str] = frozenset(
@@ -275,6 +290,40 @@ def in_hand_to_hand(state: BattleState, combatant: CombatantState) -> bool:
     if combatant.is_beast:
         return False
     return bool(_partners_beside(state, combatant))
+
+
+def why_no_free_strike(
+    state: BattleState,
+    enemy: CombatantState,
+    stepper: CombatantState,
+    anchor: Hex | None = None,
+) -> str | None:
+    """Why ``enemy`` gets no free attack at ``stepper`` as it steps inside
+    its longer weapon, in words that follow the enemy's name, or ``None``
+    when it gets one.
+
+    special-combat-situations.md, "Stepping Inside": "There is no free
+    attack, and you are simply inside, if the enemy is down, unconscious,
+    held in a grapple or already in hand-to-hand with someone else, if you
+    aren't in one of the hexes in front of it, or if it has already made one
+    this turn" (Spencer's direction of 2026-12-15, tarmar-studio #369). Read
+    off the board as it stands, for a pair not yet in hand-to-hand; with an
+    ``anchor``, as it would stand with the stepper shifted there first.
+    """
+    body = stepper.footprint if anchor is None else _shifted_body(stepper, anchor)
+    if not enemy.active:
+        return "is out of the fight"
+    if enemy.prone:
+        return "is down"
+    if combat_math.is_held(enemy):
+        return "is held"
+    if in_hand_to_hand(state, enemy):
+        return "is in hand-to-hand already"
+    if enemy.front_hexes.isdisjoint(body):
+        return f"does not have {stepper.name} in front"
+    if enemy.free_strike_made_this_turn:
+        return "has made its free attack this turn"
+    return None
 
 
 def _paths(
@@ -555,6 +604,12 @@ def _adjacent_clear(state: BattleState, combatant: CombatantState) -> list[Hex]:
     ]
 
 
+def _shifted_body(combatant: CombatantState, anchor: Hex) -> tuple[Hex, ...]:
+    """The hexes the figure fills once shifted to ``anchor``: a Shift turns it
+    no way."""
+    return hexes.footprint(anchor, combatant.facing, combatant.size_hexes)
+
+
 def _engagers(
     state: BattleState, combatant: CombatantState, body: tuple[Hex, ...]
 ) -> set[int]:
@@ -572,10 +627,41 @@ def keeps_engagement(
 ) -> bool:
     """Would a Shift to ``anchor`` leave the figure engaged with every enemy
     it is engaged with now? A Shift that leaves one is a DISENGAGE (n)."""
-    after = hexes.footprint(anchor, combatant.facing, combatant.size_hexes)
     return _engagers(state, combatant, combatant.footprint) <= _engagers(
-        state, combatant, after
+        state, combatant, _shifted_body(combatant, anchor)
     )
+
+
+def _needs_beside(
+    state: BattleState, combatant: CombatantState, key: str, target: CombatantState
+) -> bool:
+    """Must the figure be beside ``target`` to do ``key`` to it? An option of
+    :data:`BESIDE_TARGET_OPTIONS` must, and so must a cast put on a friend
+    (``spells.Spell.friend_beside``, the only casts that name one)."""
+    base = actions.base_option(key)
+    return base in BESIDE_TARGET_OPTIONS or (
+        base in actions.CAST_OPTIONS and target in state.teammates_of(combatant)
+    )
+
+
+def _target_left(
+    state: BattleState,
+    combatant: CombatantState,
+    key: str,
+    anchor: Hex,
+    target_id: int | None,
+) -> CombatantState | None:
+    """The target a Shift to ``anchor`` would leave the figure not beside,
+    where ``key`` needs it there (:func:`_needs_beside`); ``None`` where it
+    would be beside it, or no target is named."""
+    if target_id is None:
+        return None
+    target = state.by_id(target_id)
+    if not _needs_beside(state, combatant, key, target) or hexes.figures_adjacent(
+        _shifted_body(combatant, anchor), target.footprint
+    ):
+        return None
+    return target
 
 
 def placement(state: BattleState, combatant: CombatantState, key: str) -> str:
@@ -600,15 +686,25 @@ def placement(state: BattleState, combatant: CombatantState, key: str) -> str:
 
 
 def legal_destinations(
-    state: BattleState, combatant: CombatantState, key: str
+    state: BattleState,
+    combatant: CombatantState,
+    key: str,
+    target_id: int | None = None,
 ) -> frozenset[Hex]:
-    """Every hex ``key`` may place this figure at, as the board stands."""
+    """Every hex ``key`` may place this figure at, as the board stands.
+
+    Aimed at ``target_id``, an option whose Shift must end beside its target
+    has only the hexes that do, which may be none: ATTACK, ATTEMPT HTH and
+    STEP INSIDE, and CAST SPELL on a friend. Every other option has the same
+    hexes whoever it is aimed at.
+    """
     kind = placement(state, combatant, key)
     if kind == "shift":
         return frozenset(
             cell
             for cell in _adjacent_clear(state, combatant)
             if keeps_engagement(state, combatant, cell)
+            and _target_left(state, combatant, key, cell, target_id) is None
         )
     if kind == "step":
         return frozenset(_adjacent_clear(state, combatant))
@@ -625,6 +721,7 @@ NO_PLACED_MOVE = "no_placed_move"
 NOT_NEXT_TO = "not_next_to"
 NOT_CLEAR = "not_clear"
 LEAVES_ENGAGEMENT = "leaves_engagement"
+LEAVES_TARGET = "leaves_target"
 OUT_OF_REACH = "out_of_reach"
 
 #: Every :class:`MoveRefusal` code.
@@ -633,6 +730,7 @@ MOVE_REFUSAL_CODES: tuple[str, ...] = (
     NOT_NEXT_TO,
     NOT_CLEAR,
     LEAVES_ENGAGEMENT,
+    LEAVES_TARGET,
     OUT_OF_REACH,
 )
 
@@ -678,10 +776,14 @@ class MoveRefusal:
 
 
 def move_refusal(
-    state: BattleState, combatant: CombatantState, key: str, destination: Hex
+    state: BattleState,
+    combatant: CombatantState,
+    key: str,
+    destination: Hex,
+    target_id: int | None = None,
 ) -> MoveRefusal | None:
-    """Why ``destination`` is not a hex ``key`` may place the figure at, or
-    None.
+    """Why ``destination`` is not a hex ``key``, aimed at ``target_id``, may
+    place the figure at, or None (:func:`legal_destinations`).
 
     The engine's line names the hex by its bearing
     (``engine.TurnRunner._placed_destination``), and the refusal's ``text``
@@ -713,6 +815,11 @@ def move_refusal(
                 f"({actions.DISENGAGE_OPTION}) does",
                 instead_key=actions.DISENGAGE_OPTION,
             )
+        left = _target_left(state, combatant, key, destination, target_id)
+        if left is not None:
+            return MoveRefusal(
+                LEAVES_TARGET, key, kind, f"that hex is not beside {left.name}"
+            )
         return None
     gait = PLACED_GAITS[actions.base_option(key)]
     allowance = gait_allowance(combatant, gait)
@@ -730,9 +837,13 @@ def move_refusal(
 
 
 def refusal(
-    state: BattleState, combatant: CombatantState, key: str, destination: Hex
+    state: BattleState,
+    combatant: CombatantState,
+    key: str,
+    destination: Hex,
+    target_id: int | None = None,
 ) -> str | None:
     """:func:`move_refusal`'s words alone, or None for a hex ``key`` may
     take."""
-    refused = move_refusal(state, combatant, key, destination)
+    refused = move_refusal(state, combatant, key, destination, target_id)
     return None if refused is None else refused.text

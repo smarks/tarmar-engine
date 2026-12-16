@@ -31,6 +31,12 @@ SPELL_MISSED_PAST = "missed_past"  # slipped by; the spell flies on
 SPELL_LANE_HIT = "lane_hit"  # the special table struck it anyway
 SPELL_LANE_FIZZLE = "lane_fizzle"  # failed roll-to-miss: fizzles in that hex
 
+# What became of a missile spell that never struck its aimed target (melee
+# #417): the ``note`` on its SpellResult, which the narration reads.
+STRUCK_IN_LANE = "struck_in_lane"  # the special table, in a blocker's hex
+FIZZLED_IN_LANE = "fizzled_in_lane"  # died against a blocker
+FLEW_ON = "flew_on"  # missed its target and struck a figure beyond
+
 
 @dataclass
 class DamageEvent:
@@ -76,6 +82,8 @@ class AttackResult:
     auto_hit: bool = False  # the hit was forced (a weapon striking
     #                              mid-flight, an HTH free hit) — rolled/needed
     #                              are not a test and must not narrate as one
+    met_in_flight: bool = False  # a flying weapon struck whoever it met, by
+    #                              dice of the flight's own, not `rolled`
     confirm_roll: int = 0  # a d20 model's §7 confirm roll for a natural-
     #                              20 crit (0 = no confirm rolled)
     severe_crit: bool = False  # the confirm hit — triple damage, the blow

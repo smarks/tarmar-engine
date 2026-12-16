@@ -44,7 +44,12 @@ from tarmar_engine.classic.state import GameState
 from tarmar_engine.magic import MagicRules
 from tarmar_engine.policy import Candidate, Decision
 from tarmar_engine.profile import TarmarProfile
-from tarmar_engine.state import BattleState, CombatantState, GroundWeapon
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    GroundWeapon,
+    WeaponLength,
+)
 
 from .replay_scenarios import BROADSWORD, MACE, SMALL_BOW, SPEAR, _figure
 from .test_battle_rules_pass import DAGGER, THROWN_ROCK
@@ -76,7 +81,14 @@ TARMAR_WEAPON_VERBS = {
     "q": engine.TurnRunner.pick_up_weapon,
 }
 
-TARMAR_ARMS = (BROADSWORD, SPEAR, SMALL_BOW, MACE, DAGGER, THROWN_ROCK)
+TARMAR_ARMS = (
+    BROADSWORD,
+    replace(SPEAR, length=WeaponLength.LONG),
+    SMALL_BOW,
+    MACE,
+    DAGGER,
+    THROWN_ROCK,
+)
 TARMAR_SPELLS = ("fire_missile", "shield", "heal")
 
 

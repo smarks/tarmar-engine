@@ -138,5 +138,7 @@ class ChargeIntoHandToHandMenuTest(TestCase):
         self.assertIn(actions.CHARGE_HTH_OPTION, actions.CLOSING_INTO_HTH_OPTIONS)
         self.assertEqual(
             actions.CLOSING_INTO_HTH_OPTIONS,
-            frozenset({"o", "t", actions.CHARGE_HTH_OPTION}),
+            frozenset(
+                {"o", "t", actions.CHARGE_HTH_OPTION, actions.STEP_INSIDE_OPTION}
+            ),
         )

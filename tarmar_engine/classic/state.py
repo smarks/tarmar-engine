@@ -40,8 +40,11 @@ from hexarena.pathfinding import Reach
 from .. import hexes
 from .arena import BODY_COST, CLEAR_COST, Arena
 from .combat import (
+    FIZZLED_IN_LANE,
+    FLEW_ON,
     SPELL_LANE_HIT,
     SPELL_MISSED_PAST,
+    STRUCK_IN_LANE,
     AttackForecast,
     AttackResult,
     DamageEvent,
@@ -962,12 +965,14 @@ class _MovementMixin:
         results: list,
         *,
         thrown: bool = False,
+        met_in_flight: bool = False,
         **resolve_kwargs,
     ) -> AttackResult:
         """Resolve one attack and funnel it through the single record path (#371).
 
         The "resolve -> tag thrown -> apply -> record" tail that every full attack
-        site shares: roll the attack via the ruleset, tag it with the thrown flag,
+        site shares: roll the attack via the ruleset, tag it with the thrown flag
+        and with whether the flight's own dice decided it (``met_in_flight``),
         apply it (``_apply`` is the damage/status/DamageEvent chokepoint), and
         append it to the returned ``results`` list. Extra keyword arguments pass
         straight through to :meth:`Ruleset.resolve_attack`. Making this one seam
@@ -980,6 +985,7 @@ class _MovementMixin:
             self.dice, attacker, target, **resolve_kwargs
         )
         result.thrown = thrown
+        result.met_in_flight = met_in_flight
         self._apply(attacker, target, result)
         results.append(result)
         return result
@@ -1088,6 +1094,7 @@ class _MovementMixin:
             victim,
             results,
             thrown=pending.thrown,
+            met_in_flight=True,
             zone=attack_zone(self.arena.layout, attacker, victim),
             ignore_facing=True,
             range_penalty=-dist,
@@ -3182,7 +3189,12 @@ class _CombatMixin:
         # A fumble's own story (dropped/shattered weapon) replaces the swing line.
         if result.dropped_weapon or result.broke_weapon:
             self.log.append(
-                narrate_fumble(attacker, result.weapon, broke=result.broke_weapon)
+                narrate_fumble(
+                    attacker,
+                    result.weapon,
+                    broke=result.broke_weapon,
+                    hit=result.hit,
+                )
             )
             if attacker.ready_weapon in attacker.weapons:
                 attacker.weapons.remove(attacker.ready_weapon)
@@ -3637,7 +3649,7 @@ class _CombatMixin:
                 rolled=rolled,
                 needed=needed,
                 range_penalty=range_penalty,
-                note="struck_in_lane",
+                note=STRUCK_IN_LANE,
             )
         # A failed roll-to-miss an enemy is NOT a hit — "a missed 'roll to miss'
         # an enemy just fizzles in that hex" (lines 650-652). Not a 17/18 casting
@@ -3654,7 +3666,7 @@ class _CombatMixin:
             spell_id=spell.id,
             target_uid=blocker.uid,
             caster_uid=caster.uid,
-            note="fizzled_in_lane",
+            note=FIZZLED_IN_LANE,
             to_hit_breakdown=self.rules.spell_to_hit_breakdown(
                 caster, range_penalty=range_penalty
             ),
@@ -3701,7 +3713,7 @@ class _CombatMixin:
                     rolled=rolled,
                     needed=needed,
                     range_penalty=range_penalty,
-                    note="flew_on",
+                    note=FLEW_ON,
                 )
             # missed this one too — the spell keeps flying
         return None  # ran out of extended ray

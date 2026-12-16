@@ -8,12 +8,23 @@ battle lives entirely in these dataclasses, round-tripped through
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import MISSING, asdict, dataclass, field, fields
+from collections.abc import Iterable, Mapping
+from dataclasses import (
+    MISSING,
+    Field,
+    asdict,
+    dataclass,
+    field,
+    fields,
+    is_dataclass,
+)
+from enum import StrEnum
+from typing import Any
 
 from tarmar_rules import dex_modifier
 
 from . import hexes
+from .snapshot_baseline import FIELDS_BEFORE_ADDITIONS
 
 # special-combat-situations.md — Bare-Handed Damage by STR, as
 # (top-of-band STR, damage expression) rows; the first band the STR fits wins.
@@ -75,6 +86,16 @@ def bare_handed_damage(strength: int) -> str:
     return BARE_HANDED_DAMAGE_TABLE[-1][1]
 
 
+class WeaponLength(StrEnum):
+    """How far a melee weapon reaches (tarmar-studio #369): what its holder may
+    do with it once an enemy is inside its reach, which is hand-to-hand
+    (:func:`.weapons.length_in_hand`)."""
+
+    LONG = "long"
+    MEDIUM = "medium"
+    SHORT = "short"
+
+
 @dataclass
 class WeaponState:
     """A weapon as the engine sees it. ``item_id`` empty = unarmed.
@@ -112,6 +133,27 @@ class WeaponState:
     #: the weapon, so a fired crossbow dropped and picked up is still
     #: unloaded (review of #781).
     reload_turns_left: int = 0
+    #: Takes both hands, so a shield gives its holder nothing
+    #: (armor-and-shields.md; :meth:`CombatantState.shield_counts_beside`,
+    #: tarmar-engine #128). Written to a snapshot only when set.
+    two_handed: bool = False
+    #: How far it reaches: a :class:`WeaponLength`. A dagger is short whatever
+    #: this says (:func:`.weapons.fits_in_close`), so a battle saved before
+    #: the field plays on as it was. Nothing for a bow or crossbow, which
+    #: makes no melee attack. Written to a snapshot only when set.
+    length: str = WeaponLength.MEDIUM
+
+    def __post_init__(self) -> None:
+        """Refuse a length that is none, which would play as a medium one.
+
+        Raises:
+            ValueError: when ``length`` is no :class:`WeaponLength`.
+        """
+        if self.length not in tuple(WeaponLength):
+            raise ValueError(
+                f"{self.name}: length must be one of "
+                f"{', '.join(WeaponLength)}, not {self.length!r}"
+            )
 
 
 @dataclass
@@ -142,12 +184,35 @@ class RunawayState:
         turns_running: 0 on the turn it starts; one more at each drain.
         caught_from: The combatant whose Runaway a failed helper's anchor
             spread to this one, or ``None``.
+        target_id: The friend a continuing spell was cast on (tarmar-studio
+            #372), or ``None`` for one on the combatant, and for any other
+            spell. Written to a snapshot only when set, under
+            :data:`FIGURE_ADDITIONS_KEY`.
     """
 
     spell_key: str
     original_cost: int
     turns_running: int = 0
     caught_from: int | None = None
+    target_id: int | None = None
+
+
+@dataclass
+class FriendSpell:
+    """A continuing spell a friend keeps up on a combatant (tarmar-studio
+    #372).
+
+    Kept on the figure it protects, so whatever reads that figure's defences
+    finds it there; its caster renews it and pays for it
+    (:meth:`BattleState.spells_kept_by`).
+
+    Attributes:
+        spell_key: The spell.
+        caster_id: The combatant who keeps it up.
+    """
+
+    spell_key: str
+    caster_id: int
 
 
 @dataclass
@@ -184,12 +249,16 @@ class ContestState:
         target_id: The target it was cast at.
         defender_ids: The combatants whose counter stopped it last.
         turns: How many times it has been countered in this contest.
+        target_hex: The hex it was aimed at, for a cast that named a hex and
+            no figure (tarmar-studio #365), or ``None``. Written to a
+            snapshot only when set, under :data:`FIGURE_ADDITIONS_KEY`.
     """
 
     spell_key: str
     target_id: int | str | None
     defender_ids: list[int]
     turns: int
+    target_hex: tuple[int, int] | None = None
 
 
 @dataclass
@@ -251,9 +320,27 @@ class CombatantState:
     # Loadout snapshot.
     weapon: WeaponState = field(default_factory=WeaponState)
     weapon_skill_level: int = 0
+    #: The figure's level in the Weapon Parry skill, whatever weapon it
+    #: holds: what its DEFEND adds to the +4 with a melee weapon in hand
+    #: (``combat_math.weapon_parry_bonus``, which caps it; tarmar-studio
+    #: #372). Written to a snapshot only when set.
+    weapon_parry_level: int = 0
     armour_tier: str = "None"
     stops: int = 0
+    #: The Target Number bonus of the shield carried ready, whatever weapon is
+    #: in hand: it counts while :attr:`shield_counts` says so.
     shield_bonus: int = 0
+    #: How much of ``stops`` is the shield's: the Stops of the shield carried ready,
+    #: counted in ``stops`` already and never added to it. A held figure's
+    #: shield stops nothing (``combat_math.stops_counted``, tarmar-studio
+    #: #372). Written to a snapshot only when set; a battle saved without it
+    #: plays on with every stop counted as armour.
+    shield_stops: int = 0
+    #: How much of ``dexterity`` is the shield's: its DEX penalty, 0 or less,
+    #: taken off ``dexterity`` already. It is given back while the shield does
+    #: not count (:attr:`adjusted_dexterity`, tarmar-engine #128). Written to
+    #: a snapshot only when set.
+    shield_dex_penalty: int = 0
     move_walk: int = 4
     move_jog: int = 7
     #: movement.md gait distances. A gait the figure may not use — chainmail
@@ -279,7 +366,11 @@ class CombatantState:
     max_mana: int = 0
     mana: int = 0
     spells: list[str] = field(default_factory=list)
+    #: The continuing spells the combatant keeps up on itself.
     active_spells: list[str] = field(default_factory=list)
+    #: Those friends keep up on it (tarmar-studio #372). Written to a
+    #: snapshot only when there are any, under :data:`FIGURE_ADDITIONS_KEY`.
+    friend_spells: list[FriendSpell] = field(default_factory=list)
     #: spell-mastery.md level per spell key (2 = no gestures, 3 = no verbal
     #: incantation). A spell missing from the map is at level 1. A grappled
     #: caster renews only level 2+ spells and casts only level 3+ ones
@@ -309,8 +400,9 @@ class CombatantState:
     runaway: RunawayState | None = None
     #: The turns each Runaway this combatant anchored had run, by spell key
     #: (tarmar-engine #30): its growth is added to a recast of the spell's
-    #: rolled effect while the key is here. A key leaves when its spell
-    #: leaves ``active_spells``. Written to a snapshot only when non-empty.
+    #: rolled effect while the key is here. A key leaves when this combatant
+    #: no longer keeps its spell up on anyone. Written to a snapshot only
+    #: when non-empty.
     anchored_turns_running: dict[str, int] = field(default_factory=dict)
     #: The counter this combatant has declared and not yet seen resolved
     #: (tarmar-engine #31), or ``None``. Written to a snapshot only when set.
@@ -338,6 +430,12 @@ class CombatantState:
     # Turn state.
     alive: bool = True
     conscious: bool = True
+    #: Did a Runaway take the last of this figure's mana? While none has come
+    #: back, that alone keeps it unconscious, whatever its Fatigue and Body
+    #: (``reactions.InjuryReactions.what_keeps_down``, tarmar-studio #372). Over
+    #: when the figure wakes, or starts a turn on its feet however it got
+    #: there. Written to a snapshot only when set.
+    emptied_by_runaway: bool = False
     prone: bool = False
     # Fumble state (attack-rolls.md §7): off-balance costs −2 on the next
     # action, whatever that action is (tarmar-studio #811). Weapon stress
@@ -377,8 +475,10 @@ class CombatantState:
     # through ``magic.MagicRules.granted`` and never change it. Written to a
     # snapshot only when it names one.
     granted_workings: list[str] = field(default_factory=list)
-    defending: bool = False  # Defend chosen this turn (+4 TN vs melee)
-    dodging: bool = False  # Dodge chosen this turn (+4 TN vs missiles)
+    # Defend chosen this turn (+4 TN vs melee, and Weapon Parry's on top)
+    defending: bool = False
+    # Dodge chosen this turn (combat_math.DODGE_TEXT is what it gives)
+    dodging: bool = False
     yielded: bool = False  # yielded initial movement, moves in phase 4
     # HTH grapple state (hand-to-hand-and-grappling.md). Exactly one of a
     # held pair: the captive's grappled_by names their captor, the captor's
@@ -392,6 +492,11 @@ class CombatantState:
     # constrains both the move allowance and the phase-5 action.
     chosen_letter: str = ""
     chosen_target: int | None = None
+    #: The hex the chosen cast is aimed at, axial ``(q, r)``, or ``None`` for
+    #: one aimed at a figure (tarmar-studio #365;
+    #: ``tarmar_engine.policy.legal_aim_hexes``). Written to a snapshot only
+    #: when set, under :data:`FIGURE_ADDITIONS_KEY`.
+    chosen_target_hex: tuple[int, int] | None = None
     chosen_spell: str = ""
     #: Extra mana the chosen cast pushes into its spell (tarmar-engine #27);
     #: 0 is an ordinary cast. Only a profile with injected Push rules acts on
@@ -425,6 +530,24 @@ class CombatantState:
     # armour stopped; spells are not physical hits (tarmar-studio #813).
     dealt_physical_hit_this_turn: bool = False
     took_physical_hit_this_turn: bool = False
+    #: Did a grapple this figure was in, holding or held, end this turn,
+    #: whichever way? Forced Retreat is closed to it, by it and against it,
+    #: until the next turn (``retreat.TarmarForcedRetreat.fresh_from_a_hold``,
+    #: tarmar-studio #372). Written to a snapshot only when set.
+    hold_ended_this_turn: bool = False
+    #: Did a healing spell wake this figure this turn? It is up in the fight
+    #: again, and does nothing of its own until the next turn (:attr:`may_act`,
+    #: tarmar-studio #372). Written to a snapshot only when set.
+    woke_this_turn: bool = False
+    #: Has this figure made its one free attack of the turn, at an enemy
+    #: stepping inside its longer weapon (``movement.why_no_free_strike``,
+    #: tarmar-studio #369)? Written to a snapshot only when set.
+    free_strike_made_this_turn: bool = False
+    #: The weapon that free attack fumbled away or broke, by name, or "" for
+    #: none: an ATTACK or CHARGE ATTACK the figure had chosen and not yet made
+    #: goes with it (``actions.REFUSED_WEAPON_LOST``). Written to a snapshot
+    #: only when set.
+    weapon_lost_this_turn: str = ""
     # Enemies this figure was adjacent to when it disengaged (option n) this
     # turn: a slower one may still strike it, at the adjDEX difference
     # (special-combat-situations.md, tarmar-studio #777).
@@ -447,6 +570,25 @@ class CombatantState:
     # events that led to this combatant's death (filled by the engine).
     fatal_chain: list[int] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        """Refuse a shield's share of the stops that is no share of them, and
+        a DEX penalty that would add to DEX.
+
+        Raises:
+            ValueError: when ``shield_stops`` is below 0 or above ``stops``,
+                or ``shield_dex_penalty`` is above 0.
+        """
+        if not 0 <= self.shield_stops <= self.stops:
+            raise ValueError(
+                f"{self.name}: shield_stops must be between 0 and stops "
+                f"({self.stops}), which it is a part of, not {self.shield_stops}"
+            )
+        if self.shield_dex_penalty > 0:
+            raise ValueError(
+                f"{self.name}: shield_dex_penalty must be 0 or less, not "
+                f"{self.shield_dex_penalty}"
+            )
+
     @property
     def position(self) -> tuple[int, int]:
         return (self.q, self.r)
@@ -462,10 +604,53 @@ class CombatantState:
         stays for every reader of the old field."""
         return self.weapon.stressed
 
+    @staticmethod
+    def shield_counts_beside(weapon: WeaponState) -> bool:
+        """Does a shield count with ``weapon`` in hand?
+
+        armor-and-shields.md: "Beside a weapon that takes both hands ... a
+        shield gives you nothing" (Spencer's direction of 2026-12-15,
+        tarmar-engine #128). The one rule: its Target Number bonus, its stops
+        and its DEX penalty count together or not at all. Empty hands let it
+        count.
+        """
+        return not weapon.two_handed
+
+    @property
+    def shield_counts(self) -> bool:
+        """Does the figure's shield count with what it has in hand now?"""
+        return self.shield_counts_beside(self.weapon)
+
+    @property
+    def has_shield(self) -> bool:
+        """Does it carry a shield ready that gives or costs it anything?"""
+        return bool(self.shield_bonus or self.shield_stops or self.shield_dex_penalty)
+
+    def dexterity_with(self, weapon: WeaponState) -> int:
+        """Its combat DEX with ``weapon`` in hand: without its shield's
+        penalty when the shield does not count beside that weapon."""
+        if self.shield_counts_beside(weapon):
+            return self.dexterity
+        return self.dexterity - self.shield_dex_penalty
+
+    @property
+    def adjusted_dexterity(self) -> int:
+        """Its combat DEX now, adjDEX: what every roll, order, forecast and
+        score reads, and never :attr:`dexterity` itself, which holds the
+        shield's penalty whether or not the shield counts."""
+        return self.dexterity_with(self.weapon)
+
     @property
     def active(self) -> bool:
         """Still fighting: alive and conscious."""
         return self.alive and self.conscious
+
+    @property
+    def may_act(self) -> bool:
+        """Still fighting, and not woken only this turn: a figure a healing
+        spell wakes acts from the next one (house reading
+        ``woken_figure_acts_next_turn``)."""
+        return self.active and not self.woke_this_turn
 
     @property
     def footprint(self) -> tuple[tuple[int, int], ...]:
@@ -481,12 +666,12 @@ class CombatantState:
     def dex_bonus(self) -> int:
         """d20 to-hit bonus from combat DEX on the shared STR/DEX ladder
         (``tarmar_rules.dex_modifier``)."""
-        return dex_modifier(self.dexterity)
+        return dex_modifier(self.adjusted_dexterity)
 
     @property
     def renewal_order_key(self) -> int:
         """Phase-2 ordering: DEX+INT+WIS, high first (turn-sequence.md)."""
-        return self.dexterity + self.intelligence + self.wisdom
+        return self.adjusted_dexterity + self.intelligence + self.wisdom
 
     def reset_for_turn(self) -> None:
         """Clear the per-turn flags at the start of a turn."""
@@ -495,6 +680,7 @@ class CombatantState:
         self.yielded = False
         self.chosen_letter = ""
         self.chosen_target = None
+        self.chosen_target_hex = None
         self.chosen_spell = ""
         self.chosen_push_mana = 0
         self.chosen_borrow = False
@@ -507,9 +693,17 @@ class CombatantState:
         self.took_damage_this_turn = False
         self.dealt_physical_hit_this_turn = False
         self.took_physical_hit_this_turn = False
+        self.hold_ended_this_turn = False
+        self.woke_this_turn = False
+        self.free_strike_made_this_turn = False
+        self.weapon_lost_this_turn = ""
         self.disengaged_from = []
         self.hits_this_turn = 0
         self.retreat_push_targets_this_turn = []
+        # One that is up has come back from whatever felled it, whoever put it
+        # on its feet, so an old Runaway is no reason for its next fall.
+        if self.conscious:
+            self.emptied_by_runaway = False
 
 
 #: Combatant fields :meth:`BattleState.to_dict` writes only when they hold
@@ -531,6 +725,12 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
     "chosen_true_cast",
 )
 
+#: The snapshot's key for what its figures hold that v0.9.32 and before have
+#: no field for (:mod:`.snapshot_baseline`), by combatant id; and for what the
+#: weapons lying on the ground do, by their place in the list.
+FIGURE_ADDITIONS_KEY = "figure_additions"
+GROUND_WEAPON_ADDITIONS_KEY = "ground_weapon_additions"
+
 #: The combatant fields a snapshot holds as a mapping, and the state class
 #: :meth:`BattleState.from_dict` rebuilds each as.
 _SNAPSHOT_STATE_CLASSES: Mapping[str, type] = {
@@ -541,22 +741,91 @@ _SNAPSHOT_STATE_CLASSES: Mapping[str, type] = {
 }
 
 
-def _snapshot_defaults() -> dict[str, object]:
-    """The default of each field in :data:`SNAPSHOT_FIELDS_WRITTEN_WHEN_SET`,
-    as :func:`dataclasses.asdict` writes it, for comparison only."""
-    defaults: dict[str, object] = {}
-    for combatant_field in fields(CombatantState):
-        if combatant_field.name not in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
-            continue
-        if combatant_field.default_factory is not MISSING:
-            defaults[combatant_field.name] = combatant_field.default_factory()
-        else:
-            defaults[combatant_field.name] = combatant_field.default
-    return defaults
+def _default_of(held: Field) -> object:
+    """What a dataclass field holds when nothing is given for it;
+    :data:`~dataclasses.MISSING` for one that must be given."""
+    if held.default_factory is not MISSING:
+        return held.default_factory()
+    return held.default
 
 
 #: What each field written only when set holds when it is not.
-SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = _snapshot_defaults()
+SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = {
+    held.name: _default_of(held)
+    for held in fields(CombatantState)
+    if held.name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET
+}
+
+
+def _take_additions(whole: Any, saved: dict) -> dict:
+    """Take out of a snapshot every field v0.9.32 and before have no name
+    for, and return those that are set.
+
+    Any field :data:`.snapshot_baseline.FIELDS_BEFORE_ADDITIONS` does not name
+    is one, on the figure or on whatever it holds at any depth, so a field
+    added to a class is saved apart by being added.
+
+    Args:
+        whole: The figure, weapon or state saved.
+        saved: What :func:`dataclasses.asdict` made of it, which loses them.
+
+    Returns:
+        Each field taken that holds something other than its default, by name;
+        and under a field left in place, what was taken from what it holds. A
+        list's are by their place in it, a string as JSON has it.
+    """
+    known = FIELDS_BEFORE_ADDITIONS[type(whole).__name__]
+    additions: dict = {}
+    for held in fields(whole):
+        if held.name not in saved:
+            continue
+        value = getattr(whole, held.name)
+        if held.name not in known:
+            taken = saved.pop(held.name)
+            if value != _default_of(held):
+                additions[held.name] = taken
+            continue
+        within: dict = {}
+        if is_dataclass(value):
+            within = _take_additions(value, saved[held.name])
+        elif isinstance(value, list) and value and is_dataclass(value[0]):
+            within = _take_additions_of_each(value, saved[held.name])
+        if within:
+            additions[held.name] = within
+    return additions
+
+
+def _take_additions_of_each(whole: list, saved: list[dict]) -> dict[str, dict]:
+    """:func:`_take_additions` of each in a list, by its place, for those
+    that have any."""
+    taken = {
+        str(place): _take_additions(held, saved[place])
+        for place, held in enumerate(whole)
+    }
+    return {place: additions for place, additions in taken.items() if additions}
+
+
+def _with_additions(saved: dict, additions: dict) -> dict:
+    """A snapshot with its additions (:func:`_take_additions`) put back;
+    ``saved`` is left as it was. What is under a field that was left in place
+    goes back into what that field holds."""
+    whole = {**saved}
+    for name, value in additions.items():
+        if name not in saved:
+            whole[name] = value
+        elif isinstance(saved[name], list):
+            whole[name] = _with_additions_to_each(saved[name], value)
+        else:
+            whole[name] = _with_additions(saved[name], value)
+    return whole
+
+
+def _with_additions_to_each(saved: list[dict], additions: dict) -> list[dict]:
+    """:func:`_with_additions` for each in a list, by its place."""
+    return [
+        _with_additions(held, additions.get(str(place), {}))
+        for place, held in enumerate(saved)
+    ]
 
 
 @dataclass
@@ -663,6 +932,20 @@ class BattleState:
             and other.team == combatant.team
         ]
 
+    def spells_kept_by(
+        self, caster: CombatantState
+    ) -> list[tuple[str, CombatantState]]:
+        """Every continuing spell the caster keeps up and the figure it is
+        on: those on the caster itself, then those on friends, in the
+        battle's order."""
+        own = [(key, caster) for key in caster.active_spells]
+        return own + [
+            (kept.spell_key, figure)
+            for figure in self.combatants
+            for kept in figure.friend_spells
+            if kept.caster_id == caster.combatant_id
+        ]
+
     def occupied_hexes(self) -> set[tuple[int, int]]:
         """Every hex covered by a living figure's footprint."""
         return {
@@ -671,6 +954,19 @@ class BattleState:
             if combatant.alive
             for cell in combatant.footprint
         }
+
+    def figures_in(self, cells: Iterable[tuple[int, int]]) -> list[CombatantState]:
+        """Every living figure, conscious or not, whose body covers any of
+        ``cells``, each listed once: in the order of the first of the cells
+        it covers, then by combatant id."""
+        found: dict[int, CombatantState] = {}
+        for cell in cells:
+            for combatant in sorted(
+                self.combatants, key=lambda figure: figure.combatant_id
+            ):
+                if combatant.alive and cell in combatant.footprint:
+                    found.setdefault(combatant.combatant_id, combatant)
+        return list(found.values())
 
     def by_id(self, combatant_id: int) -> CombatantState:
         for combatant in self.combatants:
@@ -683,31 +979,53 @@ class BattleState:
         # A Game Master's agreement (tarmar-studio #867) and lifted magic
         # bounds (tarmar-studio #37), Borrowing's debt
         # and choice (tarmar-engine #28), a Runaway and its anchor choice
-        # (#30), a counter, a contest and a counter choice (#31) and a
+        # (#30), a counter, a contest and a counter choice (#31), a
         # craft, granted workings and a True cast choice (#77) are
         # written only when set, so a battle that uses none of them
         # snapshots as it always has. "Set" is "not the default": a chosen
-        # anchor may name combatant 0.
-        for combatant in data["combatants"]:
+        # anchor may name combatant 0. What an older engine has no field for
+        # goes beside the figures, by combatant id (a string, as JSON has
+        # it), or beside the weapons on the ground, and only when there is any.
+        # A field of the battle's own that it lacks stays at the top, where it
+        # is passed over, and is written only when set too.
+        known = FIELDS_BEFORE_ADDITIONS[type(self).__name__]
+        for held in fields(self):
+            unset = getattr(self, held.name) == _default_of(held)
+            if held.name not in known and unset:
+                del data[held.name]
+        added: dict[str, dict] = {}
+        for combatant, saved in zip(self.combatants, data["combatants"], strict=True):
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
-                if combatant[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
-                    del combatant[name]
+                if saved[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
+                    del saved[name]
+            additions = _take_additions(combatant, saved)
+            if additions:
+                added[str(combatant.combatant_id)] = additions
+        if added:
+            data[FIGURE_ADDITIONS_KEY] = added
+        lying = _take_additions_of_each(self.ground_weapons, data["ground_weapons"])
+        if lying:
+            data[GROUND_WEAPON_ADDITIONS_KEY] = lying
         return data
 
     @classmethod
     def from_dict(cls, data: dict) -> BattleState:
         combatants = []
+        added = data.get(FIGURE_ADDITIONS_KEY, {})
         for raw_entry in data.get("combatants", []):
-            entry = dict(raw_entry)
+            entry = _with_additions(
+                raw_entry, added.get(str(raw_entry.get("combatant_id")), {})
+            )
             weapon = WeaponState(**entry.pop("weapon", {}))
             # Before v0.9.5 the stress flag sat on the combatant; a snapshot
             # written then carries it there, and it belongs to the weapon.
             if entry.pop("weapon_stressed", False):
                 weapon.stressed = True
             spares = [WeaponState(**spare) for spare in entry.pop("spare_weapons", [])]
-            # JSON has no tuple: a hex (tarmar-engine #20) and a counter
-            # choice (#31) come back as lists, and each is compared as a tuple.
-            for name in ("chosen_destination", "chosen_counter"):
+            # JSON has no tuple: a hex (tarmar-engine #20, tarmar-studio
+            # #365) and a counter choice (#31) come back as lists, and each is
+            # compared as a tuple.
+            for name in ("chosen_destination", "chosen_counter", "chosen_target_hex"):
                 pair = entry.pop(name, None)
                 if pair is not None:
                     entry[name] = tuple(pair)
@@ -715,19 +1033,24 @@ class BattleState:
                 held = entry.pop(name, None)
                 if held is not None:
                     entry[name] = state_class(**held)
+            entry["friend_spells"] = [
+                FriendSpell(**kept) for kept in entry.pop("friend_spells", [])
+            ]
+            contest = entry.get("contest")
+            if contest is not None and contest.target_hex is not None:
+                contest.target_hex = tuple(contest.target_hex)
             combatants.append(
                 CombatantState(weapon=weapon, spare_weapons=spares, **entry)
             )
         ground = [
-            GroundWeapon(
-                q=lying["q"], r=lying["r"], weapon=WeaponState(**lying["weapon"])
+            GroundWeapon(**{**lying, "weapon": WeaponState(**lying["weapon"])})
+            for lying in _with_additions_to_each(
+                data.get("ground_weapons", []),
+                data.get(GROUND_WEAPON_ADDITIONS_KEY, {}),
             )
-            for lying in data.get("ground_weapons", [])
         ]
-        return cls(
-            arena_radius=data.get("arena_radius", 8),
-            turn=data.get("turn", 0),
-            next_sequence=data.get("next_sequence", 1),
-            combatants=combatants,
-            ground_weapons=ground,
-        )
+        # Every other field is as JSON has it, one added since included; one
+        # that JSON cannot hold as it is needs rebuilding here, and
+        # tests/test_snapshot_rollback.py fails until it is.
+        rest = {held.name: data[held.name] for held in fields(cls) if held.name in data}
+        return cls(**{**rest, "combatants": combatants, "ground_weapons": ground})

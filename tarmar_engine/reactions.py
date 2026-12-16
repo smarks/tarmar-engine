@@ -21,8 +21,9 @@ The two games disagree on what damage does to a figure beyond the numbers:
 from __future__ import annotations
 
 import math
+from enum import StrEnum
 
-from .state import CombatantState
+from .state import BODY_POOL, FATIGUE_POOL, CombatantState
 
 # Reaction verdicts (names shared with melee's ruleset constants).
 DEAD = "dead"
@@ -34,6 +35,28 @@ KNOCKDOWN = "knockdown"
 SEVERE_INJURY_BAND_TOP = 5
 
 
+class KeptDownBy(StrEnum):
+    """What keeps a healed figure unconscious (tarmar-studio #372). A pool's
+    value is the pool's own name."""
+
+    FATIGUE = FATIGUE_POOL
+    BODY = BODY_POOL
+    MANA = "mana"
+    #: The rules give no cause, so a Game Master put it down or left it so.
+    GAME_MASTER = "game_master"
+
+
+#: Each cause as the log says it, after "Brin stays unconscious: ".
+KEPT_DOWN_WORDS: dict[KeptDownBy, str] = {
+    KeptDownBy.FATIGUE: "its Fatigue is still 0 or below",
+    KeptDownBy.BODY: "its Body is still 0 or below",
+    KeptDownBy.MANA: "a Runaway has emptied its mana",
+    KeptDownBy.GAME_MASTER: (
+        "its Fatigue and Body are above 0, so waking it is up to the Game Master"
+    ),
+}
+
+
 class InjuryReactions:
     """Base of the reactions seam.
 
@@ -42,9 +65,26 @@ class InjuryReactions:
     implements them.
     """
 
+    def emptied_pools(self, combatant: CombatantState) -> tuple[KeptDownBy, ...]:
+        """The pools that are low enough to fell the combatant."""
+        raise NotImplementedError
+
     def unconscious(self, combatant: CombatantState) -> bool:
         """Is the combatant felled by its current pools?"""
-        raise NotImplementedError
+        return bool(self.emptied_pools(combatant))
+
+    def cause_is_known(self, combatant: CombatantState) -> bool:
+        """Do the rules say why an unconscious figure is down: its pools, or
+        a Runaway that emptied its mana? Healing wakes no figure a Game
+        Master put down for a reason of their own (tarmar-studio #372)."""
+        return self.unconscious(combatant) or combatant.emptied_by_runaway
+
+    def what_keeps_down(self, combatant: CombatantState) -> tuple[KeptDownBy, ...]:
+        """Whatever of that still holds, so that healing does not wake it."""
+        emptied = self.emptied_pools(combatant)
+        if combatant.emptied_by_runaway and combatant.mana <= 0:
+            return (*emptied, KeptDownBy.MANA)
+        return emptied
 
     def survival_save_penalty(self, combatant: CombatantState) -> int | None:
         """This turn's survival-save penalty, or ``None`` for no save."""
@@ -66,9 +106,16 @@ class InjuryReactions:
 class TarmarReactions(InjuryReactions):
     """Fatigue/Body pool semantics, verbatim from the pre-seam engine."""
 
-    def unconscious(self, combatant: CombatantState) -> bool:
+    def emptied_pools(self, combatant: CombatantState) -> tuple[KeptDownBy, ...]:
         """Either pool at or below zero fells the combatant."""
-        return combatant.fatigue <= 0 or combatant.body <= 0
+        return tuple(
+            cause
+            for cause, pool_value in (
+                (KeptDownBy.FATIGUE, combatant.fatigue),
+                (KeptDownBy.BODY, combatant.body),
+            )
+            if pool_value <= 0
+        )
 
     def survival_save_penalty(self, combatant: CombatantState) -> int | None:
         """The turn's survival-save penalty, or ``None`` when no save is due.

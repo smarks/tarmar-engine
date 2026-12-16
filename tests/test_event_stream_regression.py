@@ -6,10 +6,11 @@ says how the fixture was recorded (on v0.9.21, and again for #79's
 narrower counter menu, #92's compass points, #90's DEFEND and DODGE
 threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
-#116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing
-and tarmar-studio #248's survival-save payloads); each is run here on
-the current engine and compared event for event, a decision's whole
-menu included, and by the state it ends in.
+#116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
+tarmar-studio #248's survival-save payloads, #368's bursting Ball
+and its price, and #372's Heal and Shield on a friend);
+each is run here on the current engine and compared event for event, a
+decision's whole menu included, and by the state it ends in.
 """
 
 import hashlib
@@ -23,7 +24,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as ten changes
+#: :func:`recordings_hash` does. It is the #90 recording as eighteen changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -53,12 +54,33 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: survival-save payloads, merged onto #116 for v0.9.31 and recorded
 #: together once. (Each alone, on the engine before #116, had hashed to
 #: dfccd8a303f2e48583682619dd2d3b5177af8a30785eacacbaf5af583bf10b43 and
-#: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.) The
-#: last nine were measured against the recording before them with the term
-#: held at 0. (The #90 recording itself hashed to
-#: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
+#: d5d2b49cb0d913498ec11303e3a6cfb29e3402e024f46d49d8c2a6dc0ef2cd35.)
+#: (01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12); then
+#: tarmar-studio #368's Ball, which bursts and scatters, and the battle added
+#: for its anchor roll
+#: (405f3cfe22209c34b9848f14048453f8a264009d7bc14172e0060338ba7c5067); then
+#: #368's price for a Ball
+#: (f97bc31dc1c4e466ba986b7dff427ae9260645065a598bf75b7aaf9bbc26ebd7); then
+#: tarmar-studio #372's Heal on a friend, and the battle added for its anchor
+#: roll (5e89a414d292c1753741507ea18cd779c9581094e327a5e3649f310dcda95e55);
+#: then #372's Shield, and the battle added for it
+#: (0dbc54f5c93c8405992ebeeb65fb46a545cc1afaa228731ffc2beda5deb8cebe); then
+#: tarmar-studio #363's payloads that tell how a roll came out
+#: (21820d29e60e5a06c1d8dfeb66379a6b4addec268e7cf8046c74910360618484); then
+#: v0.9.33's fuller words for a DODGE
+#: (b0893b7133cc791e93af82f36972d69c79e8a3a42012be66004b97280d4cd04f); then
+#: #372's Heal that wakes a friend, and the two battles added for it
+#: (f3832933e8e0abda3400804767ef14594323b09b535a052a80aa678df5f5e4e6); then
+#: tarmar-studio #369's STEP INSIDE, on one menu of teams-mages-lifted on seed
+#: 2, whose draw then lands elsewhere
+#: (b25d9a9311c61d983f61c516b1c9bf5aa6ddfb801f678a04138d19b706e55a91); then the
+#: two battles added for it
+#: (feb084380c1be0c1d94c386df2f19ef38f3590b6fcd13feeafb82f5819daebc4); then the
+#: words for where a Ball bursts. The last nineteen were measured against
+#: the recording before them with the term held at 0. (The #90 recording itself
+#: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "01bed94ad831a3cec600b20d317516f1247b6f43436fbfbf89edd9a33f174f12"
+    "413a687861a1a8520cb0cb133aae0f7f6428c3fa2e4860659960ac8a278c9001"
 )
 
 
@@ -100,9 +122,12 @@ class EventStreamRegressionTest(TestCase):
         # The re-record for tarmar-rules#4 changed the STR damage term and
         # nothing else: held at 0, every battle logs what the recording
         # before the bonus holds once #88's, #115's, #65's, #89's and #116's
-        # changes, #97's movement lines and tarmar-studio #248's
-        # survival-save payloads are in it (the constant says how that is
-        # known), event for event, and ends as it did.
+        # changes, #97's movement lines, tarmar-studio #248's survival-save
+        # payloads, #368's Ball, #372's Heal and Shield, #363's outcomes and
+        # the words for a DODGE, the Heal that wakes a friend, and #369's STEP
+        # INSIDE, are in it
+        # (the constant says how that is known), event for event, and ends
+        # as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(
@@ -157,6 +182,20 @@ class EventStreamRegressionTest(TestCase):
         ):
             with self.subTest(event_with=key):
                 self.assertGreater(events_with(key), 0)
+        self.assertTrue(
+            any("healed" in payload and "target" in payload for payload in payloads),
+            "no Heal on a friend",
+        )
+        for mark in ("active", "ended"):
+            self.assertTrue(
+                any(mark in payload and "target" in payload for payload in payloads),
+                f"no friend's Shield {mark}",
+            )
+        for got_in in (True, False):
+            self.assertTrue(
+                any(payload.get("stepped_inside") is got_in for payload in payloads),
+                f"no STEP INSIDE with stepped_inside {got_in}",
+            )
         purposes = {payload.get("purpose") for payload in payloads}
         self.assertLessEqual(
             {"casting", "control", "counter", "debt", "spell aim", "anchor"}, purposes

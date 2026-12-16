@@ -10,15 +10,28 @@ under classic Melee or the Target Number under Tarmar. The threshold reads
 naturally in both directions — classic Melee rolls 3d6 *under* the target
 (``needed N or less``) while Tarmar rolls a d20 *over* it (``needed N or
 more``) — keyed off ``result.roll_under``.
+
+A line that tells of a to-hit, cast, save or escape roll carries that roll's
+outcome (:class:`~.log_line.LogLine`, tarmar-studio #371), taken from the result
+it narrates and never from its own words. The outcome is that of the roll the
+line prints, or else of the roll its leading figure made. Every other line is a
+plain string.
 """
 
 from __future__ import annotations
 
 from ..combat_math import with_article
-from .combat import AttackResult, SpellResult
+from .combat import (
+    FIZZLED_IN_LANE,
+    FLEW_ON,
+    STRUCK_IN_LANE,
+    AttackResult,
+    SpellResult,
+)
 from .data import WeaponKind
 from .facing import REAR, SIDE
 from .figure import Figure, SideLabel
+from .log_line import HITS, MISSES, SUCCESS, LogLine, roll_outcome, to_hit_outcome
 from .options import WEAPON_SWITCH_OPTIONS, Option
 from .ruleset import DEAD, KNOCKDOWN, UNCONSCIOUS
 from .spells import SPELLS
@@ -42,6 +55,11 @@ def _name(figure: Figure) -> str:
 
 def _cap(sentence: str) -> str:
     return sentence[0].upper() + sentence[1:] if sentence else sentence
+
+
+def _told(sentence: str, outcome: str) -> LogLine:
+    """The line for a sentence that tells of a roll, with its outcome."""
+    return LogLine(_cap(sentence), outcome)
 
 
 def _approach(
@@ -91,7 +109,10 @@ def _defense_beat_this_attack(target: Figure, result: AttackResult) -> bool:
 
 
 def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> str:
-    """One vivid line for an attack's outcome (hit, miss, dodge, crit)."""
+    """One vivid line for an attack's outcome (hit, miss, dodge, crit).
+
+    A blow that rolled nothing to hit, a whiff or a free hit in a grapple,
+    carries no roll's outcome."""
     approach = _approach(
         attacker, target, result.weapon, result.zone, getattr(result, "thrown", False)
     )
@@ -149,9 +170,13 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
     # An auto-hit (a flying weapon that struck a figure mid-flight, an HTH free
     # hit) is not decided by the to-hit roll, so `needed`/`rolled` are NOT a
     # hit/miss test — narrating them as one prints "connects (needed 5, rolled
-    # 11)". Say plainly that it was unavoidable instead (#229).
+    # 11)". Say plainly that it was unavoidable instead (#229). The flying
+    # weapon did roll at the figure it met, and struck, so its line says so.
     if getattr(result, "auto_hit", False):
-        return _cap(f"{body} (an unavoidable hit{detail}).")
+        unavoidable = f"{body} (an unavoidable hit{detail})."
+        if result.met_in_flight:
+            return _told(unavoidable, to_hit_outcome(result.hit))
+        return _cap(unavoidable)
     threshold = "or less" if result.roll_under else "or more"
     # A Tarmar natural 20 rolled a second d20 to confirm the severe crit; say
     # how the confirm went so the upgrade (or its absence) is legible (#233).
@@ -159,18 +184,23 @@ def narrate_attack(attacker: Figure, target: Figure, result: AttackResult) -> st
     if result.confirm_roll:
         verdict = "severe crit" if result.severe_crit else "crit not confirmed"
         confirm = f"; confirm rolled {result.confirm_roll} — {verdict}"
-    return _cap(
+    return _told(
         f"{body} (needed {result.needed} {threshold}, "
-        f"rolled {result.rolled}{confirm}{detail})."
+        f"rolled {result.rolled}{confirm}{detail}).",
+        to_hit_outcome(result.hit),
     )
 
 
-def narrate_fumble(attacker: Figure, weapon, *, broke: bool) -> str:
-    """A dropped or shattered weapon (a natural-roll fumble)."""
+def narrate_fumble(
+    attacker: Figure, weapon, *, broke: bool, hit: bool = False
+) -> LogLine:
+    """A dropped or shattered weapon (a natural-roll fumble), in place of the
+    line for its to-hit roll, which missed unless ``hit``."""
+    outcome = to_hit_outcome(hit)
     name = weapon.name if weapon else "weapon"
     if broke:
-        return _cap(f"{_name(attacker)}'s {name} shatters with the blow!")
-    return _cap(f"{_name(attacker)} fumbles and drops {with_article(name)}!")
+        return _told(f"{_name(attacker)}'s {name} shatters with the blow!", outcome)
+    return _told(f"{_name(attacker)} fumbles and drops {with_article(name)}!", outcome)
 
 
 def narrate_status(target: Figure, status: str | None) -> str | None:
@@ -230,7 +260,12 @@ def narrate_move(
 
 
 def narrate_hth(attacker: Figure, target: Figure, kind: str) -> str | None:
-    """A hand-to-hand grapple beat (p.17): the grab, a shrug-off, or a free hit."""
+    """A hand-to-hand grapple beat (p.17): the grab, a shrug-off, or a free hit.
+
+    The one roll is the defender's defense, so the two lines that lead with the
+    defender carry its success. The grab that gets past it carries none: that
+    line leads with the attacker, who rolled nothing, and the defender's
+    failure on it would read as the grab's."""
     if kind == "grapple":
         return _cap(
             f"{_name(attacker)} drags {_name(target)} to the ground, grappling!"
@@ -238,38 +273,49 @@ def narrate_hth(attacker: Figure, target: Figure, kind: str) -> str | None:
     if kind == "join":
         return _cap(f"{_name(attacker)} piles onto {_name(target)} in the brawl!")
     if kind == "shrug":
-        return _cap(
-            f"{_name(target)} shrugs off {_name(attacker)}'s grab and keeps its feet."
+        return _told(
+            f"{_name(target)} shrugs off {_name(attacker)}'s grab and keeps its feet.",
+            SUCCESS,
         )
     if kind == "free_hit":
-        return _cap(
+        return _told(
             f"{_name(target)} twists free and lands a blow as "
-            f"{_name(attacker)} is thrown back!"
+            f"{_name(attacker)} is thrown back!",
+            SUCCESS,
         )
     return None
 
 
 def narrate_cascade(attacker: Figure, intended: Figure, struck: Figure) -> str:
     """A blow that missed its downed target in an HTH pile and caught someone
-    else instead (Hitting Your Friends, p.17)."""
+    else instead (Hitting Your Friends, p.17). The miss and the hit each have
+    their own line, with its outcome; this one only ties them together."""
     return _cap(
         f"{_name(attacker)}'s blow goes wide of {_name(intended)} "
         f"and strikes {_name(struck)} instead!"
     )
 
 
-def narrate_hth_disengage(figure: Figure, broke_free: bool) -> str:
+def narrate_hth_disengage(figure: Figure, broke_free: bool) -> LogLine:
     """A figure's attempt to wrench free of a grapple (p.19)."""
+    outcome = roll_outcome(broke_free)
     if broke_free:
-        return _cap(f"{_name(figure)} wrenches free of the grapple and scrambles up!")
-    return _cap(f"{_name(figure)} struggles to break free, but can't.")
+        return _told(
+            f"{_name(figure)} wrenches free of the grapple and scrambles up!", outcome
+        )
+    return _told(f"{_name(figure)} struggles to break free, but can't.", outcome)
 
 
 def narrate_shield_rush(attacker: Figure, target: Figure, outcome: str) -> str:
-    """A shield-rush attempt (p.13): a miss, a no-effect bounce, or a knockdown."""
+    """A shield-rush attempt (p.13): a miss, a no-effect bounce, or a knockdown.
+
+    It carries the rusher's own to-hit roll. Whether the foe then made its save
+    is in the sentence. A foe too massive to move is rolled against by nobody,
+    so that line carries none."""
     if outcome == "miss":
-        return _cap(
-            f"{_name(attacker)} rushes with a shield, but {_name(target)} slips aside."
+        return _told(
+            f"{_name(attacker)} rushes with a shield, but {_name(target)} slips aside.",
+            MISSES,
         )
     if outcome == "no_effect":
         return _cap(
@@ -277,12 +323,14 @@ def narrate_shield_rush(attacker: Figure, target: Figure, outcome: str) -> str:
             f"massive to budge."
         )
     if outcome == "fall":
-        return _cap(
+        return _told(
             f"{_name(attacker)} slams a shield into {_name(target)}, who "
-            f"crashes to the ground!"
+            f"crashes to the ground!",
+            HITS,
         )
-    return _cap(
-        f"{_name(attacker)} slams a shield into {_name(target)}, who keeps their feet."
+    return _told(
+        f"{_name(attacker)} slams a shield into {_name(target)}, who keeps their feet.",
+        HITS,
     )
 
 
@@ -343,7 +391,30 @@ def narrate_cast_lost(caster: Figure, spell, reason: str) -> str:
     )
 
 
+def _spell_outcome(result: SpellResult) -> str | None:
+    """The outcome of the roll a cast's line tells of.
+
+    The roll at the aimed target is the cast itself, a success or a failure. A
+    spell that struck another figure on its way hit that figure. One that died
+    against a figure it was rolled to miss failed that roll. A hit that was
+    forced rolled nothing, and has none.
+    """
+    if result.auto_hit:
+        return None
+    if result.hit and result.note in (STRUCK_IN_LANE, FLEW_ON):
+        return HITS
+    return roll_outcome(result.hit)
+
+
 def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
+    """One truthful line for a cast (:func:`_spell_sentence`), carrying the
+    outcome of its roll (:func:`_spell_outcome`)."""
+    sentence = _spell_sentence(caster, target, result)
+    outcome = _spell_outcome(result)
+    return sentence if outcome is None else LogLine(sentence, outcome)
+
+
+def _spell_sentence(caster: Figure, target: Figure, result: SpellResult) -> str:
     """One truthful line for a cast's outcome (TFT: Wizard).
 
     Reports what actually happened — a landed missile blow for its rolled damage,
@@ -359,7 +430,7 @@ def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
     # Line-of-flight beats (melee #417): a spell that never reached its aimed
     # target. Each is a pure function of the result's own fields (plus the
     # passed figures), so the truthfulness audit can re-render it faithfully.
-    if result.note == "struck_in_lane":
+    if result.note == STRUCK_IN_LANE:
         if result.damage == 0:
             return _cap(
                 f"{caster_name}'s {spell_name} catches {target_name} square in "
@@ -370,12 +441,12 @@ def narrate_spell(caster: Figure, target: Figure, result: SpellResult) -> str:
             f"{caster_name}'s {spell_name} catches {target_name} square in its "
             f"path — {crushing}blow connects for {result.damage}!"
         )
-    if result.note == "fizzled_in_lane":
+    if result.note == FIZZLED_IN_LANE:
         return _cap(
             f"{caster_name}'s {spell_name} fizzles out against {target_name}, "
             f"standing square in its path."
         )
-    if result.note == "flew_on":
+    if result.note == FLEW_ON:
         if result.damage == 0:
             return _cap(
                 f"the stray {spell_name} flies on and catches {target_name} — "
@@ -492,16 +563,20 @@ def narrate_spell_expired(figure: Figure, spell) -> str:
     return _cap(f"the {spell.name} on {_name(figure)} fades away.")
 
 
-def narrate_trip(target: Figure, *, fell: bool, rolled: int, needed: int) -> str:
+def narrate_trip(target: Figure, *, fell: bool, rolled: int, needed: int) -> LogLine:
     """Magic Fist's trip save (spell-ref lines 18-21, melee #421): a 6+-hit fist
     sweeps its target off its feet unless it saves — 3 dice at or under the
-    higher of ST and DX. Reports the real roll either way."""
+    higher of ST and DX. Reports the real roll either way, and carries the
+    target's save."""
+    outcome = roll_outcome(not fell)
     if fell:
-        return _cap(
+        return _told(
             f"the blow sweeps {_name(target)} off its feet — down it goes "
-            f"(needed {needed} or less to keep footing, rolled {rolled})!"
+            f"(needed {needed} or less to keep footing, rolled {rolled})!",
+            outcome,
         )
-    return _cap(
+    return _told(
         f"{_name(target)} staggers under the blow but keeps its feet "
-        f"(needed {needed} or less, rolled {rolled})."
+        f"(needed {needed} or less, rolled {rolled}).",
+        outcome,
     )

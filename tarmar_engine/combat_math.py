@@ -19,11 +19,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 
 from . import actions, hexes, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression, sum_ways, with_added_modifier
-from .spells import get_spell
+from .spells import DODGE_DEX_CHECK_PENALTY, Spell, get_spell
 from .state import BattleState, CombatantState, WeaponState
 
 #: ``"1 hex"`` / ``"8 hexes"``, here beside :func:`figure_distance` so the AI's
@@ -33,6 +34,13 @@ hexes_text = hexes.hexes_text
 
 # attack-rolls.md §7 fumble table: off-balance is −2 to your next action.
 OFF_BALANCE_PENALTY = 2
+
+# Weapon Parry (skills-glossary.md, "Adds to your defense roll when parrying
+# a melee attack with a weapon"; Spencer's ruling of 2026-12-15,
+# tarmar-studio #372): what a level adds to a DEFEND's Target Number bonus,
+# and the most the skill adds.
+WEAPON_PARRY_TN_PER_LEVEL = 1
+WEAPON_PARRY_TN_MOST = 3
 
 
 @dataclass(frozen=True)
@@ -124,7 +132,7 @@ def figures_adjacent(a: CombatantState, b: CombatantState) -> bool:
 def action_order_key(combatant: CombatantState) -> tuple[int, int]:
     """Where a figure acts in the Actions phase: adjusted DEX, high to low,
     ties to the lower combatant id (turn-sequence.md)."""
-    return -combatant.dexterity, combatant.combatant_id
+    return -combatant.adjusted_dexterity, combatant.combatant_id
 
 
 def acts_before(first: CombatantState, second: CombatantState) -> bool:
@@ -161,27 +169,25 @@ def swings_at_range_zero(attacker: CombatantState, *, close: bool) -> bool:
 
     Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand needs
     free hands or a dagger in hand, and any melee attack a figure in
-    hand-to-hand (``close``) makes with a weapon in hand that is no dagger
-    (:func:`.weapons.holds_weapon_unusable_in_close`) is at range zero, −4
+    hand-to-hand (``close``) makes with a medium weapon in hand
+    (:func:`.weapons.swings_in_close`; a long one makes none there,
+    tarmar-studio #369) is at range zero, −4
     to hit (:data:`.hexes.RANGE_ZERO_TO_HIT`), whoever it is aimed at: its
     partner, or a figure beside it struck with an ATTACK or CHARGE ATTACK it
     chose before the pair closed.
     """
-    return close and weapons.holds_weapon_unusable_in_close(attacker)
+    return close and weapons.swings_in_close(attacker)
 
 
-def strikes_with_a_dagger_in_close(attacker: CombatantState, *, close: bool) -> bool:
-    """Is ``attacker``'s melee attack a dagger strike in hand-to-hand, at the
-    HTH +4 (Spencer's rulings of 2026-12-08, tarmar-engine #116: the +4 is
-    for bare hands and a dagger)? Any melee attack a figure in hand-to-hand
-    (``close``) makes with a dagger in hand, whoever it is aimed at. An HTH
-    strike adds the +4 itself; this is for an ATTACK or CHARGE ATTACK."""
-    return (
-        close
-        and not attacker.is_beast
-        and bool(attacker.weapon.item_id)
-        and attacker.weapon.hth_usable
-    )
+def strikes_short_in_close(attacker: CombatantState, *, close: bool) -> bool:
+    """Is ``attacker``'s melee attack made in hand-to-hand with a short
+    weapon, at the HTH +4 (Spencer's rulings of 2026-12-08, tarmar-engine
+    #116, for bare hands and a dagger; tarmar-studio #369 for any short
+    weapon, :func:`.weapons.has_short_weapon`)? Any melee attack a figure in
+    hand-to-hand (``close``) makes with one in hand, whoever it is aimed at.
+    An HTH strike adds the +4 itself; this is for an ATTACK or CHARGE
+    ATTACK."""
+    return close and weapons.has_short_weapon(attacker)
 
 
 def engages(enemy: CombatantState) -> bool:
@@ -308,7 +314,8 @@ def blow_damage_bonus(attacker: CombatantState, weapon: WeaponState) -> int:
 
     Args:
         attacker: The figure striking; its ``strength`` is effective STR and
-            its ``dexterity`` combat DEX, armour penalty included.
+            its DEX combat DEX with ``weapon`` in hand, armour penalty
+            included (:meth:`.state.CombatantState.dexterity_with`).
         weapon: The weapon the blow is struck with.
 
     Returns:
@@ -318,7 +325,7 @@ def blow_damage_bonus(attacker: CombatantState, weapon: WeaponState) -> int:
         return 0
     return combat.weapon_damage_bonus(
         strength=attacker.strength,
-        dexterity=attacker.dexterity,
+        dexterity=attacker.dexterity_with(weapon),
         weapon_class=weapon.weapon_class,
     )
 
@@ -333,14 +340,166 @@ def blow_damage_expression(attacker: CombatantState, weapon: WeaponState) -> str
     return with_added_modifier(weapon.damage, blow_damage_bonus(attacker, weapon))
 
 
+def spells_on(figure: CombatantState) -> set[str]:
+    """The continuing spells up on a figure, its own and those its friends
+    keep up on it. Each counts once however many keep it up (house reading
+    ``two_shields_count_once``)."""
+    return {*figure.active_spells, *(kept.spell_key for kept in figure.friend_spells)}
+
+
 def spell_tn_bonus(defender: CombatantState) -> int:
-    """TN added by the defender's active continuing spells (e.g. Shield)."""
-    return sum(get_spell(key).tn_bonus for key in defender.active_spells)
+    """TN added by the continuing spells up on the defender (e.g. Shield)."""
+    return sum(get_spell(key).tn_bonus for key in spells_on(defender))
 
 
 def spell_attacker_penalty(defender: CombatantState) -> int:
-    """To-hit penalty active spells impose on attacks at the defender (Blur)."""
-    return sum(get_spell(key).attacker_penalty for key in defender.active_spells)
+    """To-hit penalty the spells up on the defender impose on attacks at them
+    (Blur)."""
+    return sum(get_spell(key).attacker_penalty for key in spells_on(defender))
+
+
+def spell_aim_penalty(target: CombatantState | None) -> int:
+    """What the spells up on a spell's target take off the DEX it is aimed on
+    (Shield, tarmar-studio #372), or nothing for an empty hex. A figure that
+    is down is still shielded, though it dodges nothing
+    (:func:`dodge_against_spell`)."""
+    if target is None:
+        return 0
+    return sum(get_spell(key).aim_penalty for key in spells_on(target))
+
+
+def is_held(figure: CombatantState) -> bool:
+    """Is the figure held in a grapple by someone else?
+
+    hand-to-hand-and-grappling.md, "Being Grappled": among what a held
+    figure cannot do is "gain any benefit from a shield, or Dodge/Defend".
+    That describes the held figure's own state, not who is striking at it,
+    so it binds every attacker and not the captor alone (tarmar-engine #13).
+    The figure doing the holding is not held.
+    """
+    return figure.grappled_by is not None
+
+
+def dodge_counts(figure: CombatantState) -> bool:
+    """Does the figure's DODGE count against what is loosed at it?
+
+    The one reading of it, for a missile or a thrown weapon
+    (:func:`attack_numbers`) and for a spell's aim roll, the engine's and
+    the forecast's: a figure dodging, unless it is held (:func:`is_held`;
+    Spencer's ruling of 2026-12-15, tarmar-engine #127).
+    """
+    return figure.dodging and not is_held(figure)
+
+
+def shield_protects(figure: CombatantState) -> bool:
+    """Does the figure's shield add its Target Number and its stops now?
+
+    Not beside a weapon that takes both hands, where it gives nothing and
+    costs no DEX (``CombatantState.shield_counts``, tarmar-engine #128), and
+    not while the figure is held (:func:`is_held`), where it gives nothing
+    and is still on the arm, its DEX penalty with it (Spencer's ruling of
+    2026-12-15, tarmar-studio #372). The figure holding it keeps its own.
+    """
+    return figure.shield_counts and not is_held(figure)
+
+
+def stops_counted(figure: CombatantState) -> int:
+    """The armour stops that come off what strikes the figure now.
+
+    Everything it wears and carries (``CombatantState.stops``), less its
+    shield's share of them (``CombatantState.shield_stops``) when the shield
+    does not protect it (:func:`shield_protects`): what it wears stops what
+    it always did. Every weapon, blow, squeeze and spell, and the
+    forecast of each, reads it here, before a Heavy Striking weapon halves
+    what is left.
+    """
+    if shield_protects(figure):
+        return figure.stops
+    return figure.stops - figure.shield_stops
+
+
+def shield_change_text(
+    figure: CombatantState, before: WeaponState, after: WeaponState
+) -> str:
+    """What ``after`` in the figure's hand in place of ``before`` makes of its
+    shield, as the log and the menu say it: "shield (+2 TN, 1 stop, -1 DEX) is
+    out of use: the Great Hammer takes both hands", or "... is back in use".
+    Of a held figure, whose shield does nothing until it is free
+    (:func:`is_held`), the second says that too. Nothing for a figure with no
+    shield, or where the change makes no difference to it (tarmar-engine
+    #128)."""
+    counts = figure.shield_counts_beside(after)
+    if not figure.has_shield or counts == figure.shield_counts_beside(before):
+        return ""
+    stops = figure.shield_stops
+    parts = [
+        *([f"{figure.shield_bonus:+d} TN"] if figure.shield_bonus else []),
+        *([f"{stops} stop{'' if stops == 1 else 's'}"] if stops else []),
+        *([f"{figure.shield_dex_penalty:+d} DEX"] if figure.shield_dex_penalty else []),
+    ]
+    shield = f"shield ({', '.join(parts)})"
+    if not counts:
+        return f"{shield} is out of use: the {after.name} takes both hands"
+    freed = " once nobody holds it" if is_held(figure) else ""
+    return f"{shield} is back in use{freed}"
+
+
+#: What a DODGE gives the figure, as the log and the menu both print it:
+#: special-combat-situations.md's +4 against what is shot or thrown at it
+#: (:func:`attack_numbers`), and the same off the DEX of a spell's aim
+#: (:func:`dodge_against_spell`).
+DODGE_TEXT = (
+    f"{hexes.DEFEND_DODGE_TN_BONUS:+d} TN vs missiles and thrown weapons, "
+    f"{-DODGE_DEX_CHECK_PENALTY:+d} DEX to aim a spell at it"
+)
+
+
+def weapon_parry_bonus(figure: CombatantState, *, close: bool | None = None) -> int:
+    """What Weapon Parry adds to the figure's DEFEND, were it defending.
+
+    :data:`WEAPON_PARRY_TN_PER_LEVEL` a level, to
+    :data:`WEAPON_PARRY_TN_MOST`, with a melee weapon in hand
+    (:func:`.weapons.has_melee_weapon`, what ATTACK is made with: a hand
+    weapon that can be thrown is one, bare hands and a missile weapon are
+    none). A beast parries with no weapon, and a held figure's Defend counts
+    for nothing. Nor does a long weapon parry in hand-to-hand, where it
+    cannot strike (:func:`.weapons.too_long_in_close`, tarmar-studio #369).
+    Read when the blow is struck, so a weapon lost since parries nothing.
+
+    Args:
+        figure: The figure defending.
+        close: Is it in hand-to-hand? ``None`` reads its own record
+            (:func:`in_close`); the engine passes what the board says.
+    """
+    if figure.is_beast or is_held(figure) or not weapons.has_melee_weapon(figure):
+        return 0
+    if close is None:
+        close = in_close(figure)
+    if close and weapons.too_long_in_close(figure):
+        return 0
+    return min(
+        WEAPON_PARRY_TN_PER_LEVEL * figure.weapon_parry_level, WEAPON_PARRY_TN_MOST
+    )
+
+
+def defend_bonus(figure: CombatantState, *, close: bool | None = None) -> int:
+    """What DEFEND adds to the figure's Target Number against a blow that is
+    no missile's, were it defending: the +4 and Weapon Parry's on top
+    (:func:`weapon_parry_bonus`), or nothing while it is held
+    (:func:`is_held`). ``close`` is as :func:`weapon_parry_bonus` has it."""
+    if is_held(figure):
+        return 0
+    return hexes.DEFEND_DODGE_TN_BONUS + weapon_parry_bonus(figure, close=close)
+
+
+def defend_parts_text(figure: CombatantState, *, close: bool | None = None) -> str:
+    """The two parts of :func:`defend_bonus` as the log and the forecast both
+    print them: ``"+4 Defend, +2 Weapon Parry"``. Empty when the skill adds
+    nothing, and the bonus is the plain +4 every DEFEND gives."""
+    parry = weapon_parry_bonus(figure, close=close)
+    if not parry:
+        return ""
+    return f"{hexes.DEFEND_DODGE_TN_BONUS:+d} Defend, {parry:+d} Weapon Parry"
 
 
 def attack_numbers(
@@ -353,13 +512,14 @@ def attack_numbers(
     ignore_attacker_skill: bool = False,
     ignore_defender_bonuses: bool = False,
     close: bool | None = None,
+    defender_close: bool | None = None,
 ) -> AttackNumbers:
     """TN and to-hit bonus for attacker striking defender, situation included.
 
     Situational modifiers applied (dex-adjustments.md): the defender's arc
     (side +2 / rear +4; a prone defender counts every hex as rear), range for
     missile and thrown attacks, range zero for a melee attack made in
-    hand-to-hand with a weapon that is no dagger (:func:`swings_at_range_zero`,
+    hand-to-hand with a medium weapon (:func:`swings_at_range_zero`,
     −4, tarmar-engine #116; only a blow with the weapon in hand, so not one
     that ignores the attacker's skill), and active-spell penalties.
     ``close`` says whether the attacker is in hand-to-hand; ``None`` reads it
@@ -368,6 +528,10 @@ def attack_numbers(
     (:func:`blow_lands_in_close`). Defend and Dodge
     add their +4 to the Target Number against the attack types they cover
     (special-combat-situations.md): Defend vs melee, Dodge vs missiles/thrown.
+    Weapon Parry adds to a Defend made with a melee weapon in hand
+    (:func:`defend_bonus`); ``defender_close`` says whether the defender is
+    in hand-to-hand, where a long one parries nothing, and ``None`` reads its
+    record too.
 
     Multi-hex figures: distance runs footprint edge to footprint edge, and a
     multi-hex defender's arc is read from its head hex — the rules publish no
@@ -386,11 +550,9 @@ def attack_numbers(
     * ``ignore_attacker_skill`` drops the attacker's weapon skill and
       strength-fit penalty — "No Weapon skill applies" to a bare-handed HTH
       action, whatever the attacker's readied-weapon skill level.
-    * ``ignore_defender_bonuses`` drops the defender's shield, active-spell
-      TN bonus, dodge modifier, and Defend/Dodge state — a Squeeze target
-      "gets no Dodge/Defend bonus against it — they're already held." DODGE
-      (c) covers missiles only, so the line is read as the DEX dodge
-      (tarmar-studio #826, coordinator's ruling; Spencer may overrule).
+    * ``ignore_defender_bonuses`` drops every defence: the shield, the Shield
+      spell and Blur, the DEX dodge modifier, and the Defend/Dodge state. A
+      Squeeze ignores them all (Spencer's ruling, tarmar-studio #372, D17).
 
     A fifth is not an override at all but a fact read off the defender: a
     defender whose ``grappled_by`` is set loses its shield and its
@@ -398,6 +560,9 @@ def attack_numbers(
     because "gain any benefit from a shield, or Dodge/Defend" is on the same
     section's list of what a held figure cannot do (#13). Its DEX dodge
     modifier and any active-spell TN bonus are not on that list and stand.
+    What its shield stops goes too, where the damage is worked out
+    (:func:`stops_counted`). A weapon in hand that takes both hands costs it
+    the shield as well, against every attacker (:func:`shield_protects`).
     """
     distance = figure_distance(attacker, defender)
     arc = hexes.arc_of(defender.position, defender.facing, attacker.position)
@@ -430,37 +595,32 @@ def attack_numbers(
     situational += extra_situational
 
     bonus = combat.to_hit_bonus(
-        effective_dexterity=attacker.dexterity,
+        effective_dexterity=attacker.adjusted_dexterity,
         skill_level=0 if ignore_attacker_skill else attacker.weapon_skill_level,
         effective_strength=attacker.strength,
         str_req=None if ignore_attacker_skill else (attacker.weapon.str_req or None),
         situational=situational,
     )
 
-    # hand-to-hand-and-grappling.md, "Being Grappled": among what a held
-    # figure cannot do is "gain any benefit from a shield, or Dodge/Defend".
-    # That describes the held figure's own state, not who is swinging at it,
-    # so it binds a third party's blow as much as the captor's Squeeze —
-    # derived here from ``grappled_by`` rather than left to the one call site
-    # that passed ``ignore_defender_bonuses`` (#13). The page takes away the
-    # shield and the two defensive stances and nothing else, so a Shield
-    # spell already up and the defender's DEX dodge modifier both stand.
-    defender_is_held = defender.grappled_by is not None
-
+    # A held figure loses its shield and its two defensive stances and
+    # nothing else (:func:`is_held`), so a Shield spell already up and the
+    # defender's DEX dodge modifier both stand. Read off the defender rather
+    # than left to the one call site that passed ``ignore_defender_bonuses``
+    # (#13), so a third party's blow finds it as the captor's Squeeze does.
     defend_dodge = 0
-    if not ignore_defender_bonuses and not defender_is_held:
-        if ranged and defender.dodging:
+    if not ignore_defender_bonuses:
+        if ranged and dodge_counts(defender):
             defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
         if not ranged and defender.defending:
-            defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
+            defend_dodge = defend_bonus(defender, close=defender_close)
 
     if ignore_defender_bonuses:
         shield_and_spell_bonus = 0
         defender_dodge = 0
     else:
-        shield_bonus = 0 if defender_is_held else defender.shield_bonus
+        shield_bonus = defender.shield_bonus if shield_protects(defender) else 0
         shield_and_spell_bonus = shield_bonus + spell_tn_bonus(defender)
-        defender_dodge = combat.dodge_modifier(defender.dexterity)
+        defender_dodge = combat.dodge_modifier(defender.adjusted_dexterity)
 
     target = (
         combat.target_number(
@@ -496,12 +656,39 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
     return float(_exact_expected_damage(expression, stops_applied, repetitions))
 
 
+def stops_against_spell(spell: Spell, target: CombatantState) -> int:
+    """What a figure's armour takes off the damage a spell deals it: the
+    stops that count for it now (:func:`stops_counted`), or nothing from a
+    spell that skips armour. The engine's damage, a Ball's to everyone in it
+    included, and the AI's forecasts all read it here."""
+    return 0 if spell.ignores_armour else stops_counted(target)
+
+
+def dodge_against_spell(target: CombatantState | None) -> int:
+    """What a spell's target takes off the DEX it is aimed on by dodging: the
+    dodge's re-mapped +4 TN (#56), or nothing for a figure whose dodge does
+    not count (:func:`dodge_counts`: it is not dodging, or is held), one that
+    has fallen since it dodged, or an empty hex."""
+    dodges = target is not None and target.active and dodge_counts(target)
+    return DODGE_DEX_CHECK_PENALTY if dodges else 0
+
+
+def expected_share(expression: str, stops_applied: int, divisor: int) -> Fraction:
+    """:func:`expected_damage` of a figure's share of a spell's burst: the
+    damage divided by ``divisor``, rounding down, and the figure's armour
+    stops taken off what is left. Exact, so shares add up the same in any
+    order (tarmar-engine #65)."""
+    return _exact_expected_damage(expression, stops_applied, divisor=divisor)
+
+
+# A menu asks for the same few dice, stops and shares hundreds of times.
+@lru_cache(maxsize=1024)
 def _exact_expected_damage(
-    expression: str, stops_applied: int, repetitions: int = 1
+    expression: str, stops_applied: int, repetitions: int = 1, divisor: int = 1
 ) -> Fraction:
     """:func:`expected_damage` as the exact fraction it is: the damage that
     gets through, summed over every way the dice can fall, over the number
-    of ways.
+    of ways; with a ``divisor``, :func:`expected_share`.
 
     It was a sum of floating-point products, whose last bit depended on how
     the interpreter adds floats (Python 3.12 changed ``sum``). Three d6 came
@@ -513,9 +700,8 @@ def _exact_expected_damage(
     """
     count, sides, modifier = parse_dice_expression(expression)
     dice_rolled = count * repetitions
-    total_modifier = modifier - stops_applied
     landed = sum(
-        max(0, total + total_modifier) * rolls
+        max(0, (total + modifier) // divisor - stops_applied) * rolls
         for total, rolls in sum_ways(dice_rolled, sides).items()
     )
     return Fraction(landed, sides**dice_rolled)
@@ -605,6 +791,49 @@ def expected_landed_damage(
     return float((ordinary * single + natural_twenty * on_a_twenty) / chance)
 
 
+@lru_cache(maxsize=1024)
+def _chance_through(
+    expression: str, stops_applied: int, repetitions: int = 1
+) -> Fraction:
+    """The chance that a dice expression rolled ``repetitions`` times, its
+    modifier counted once, comes to more than the armour stops."""
+    count, sides, modifier = parse_dice_expression(expression)
+    dice_rolled = count * repetitions
+    through = sum(
+        rolls
+        for total, rolls in sum_ways(dice_rolled, sides).items()
+        if total + modifier > stops_applied
+    )
+    return Fraction(through, sides**dice_rolled)
+
+
+def damaging_blow_chance(
+    expression: str, stops_applied: int, hit_chance: float
+) -> float:
+    """The chance that a d20 attack does any damage at all: that it hits and
+    its damage gets past the armour, a natural 20's extra dice counted as
+    :func:`expected_landed_damage` counts them.
+
+    What stops a figure stepping inside a longer weapon (tarmar-studio #369).
+
+    Args:
+        expression: The dice one hit rolls.
+        stops_applied: The armour stops that come off the hit's damage.
+        hit_chance: The attack's chance to hit, as
+            :func:`.resolution.hit_probability` gives it.
+
+    Raises:
+        ValueError: ``hit_chance`` is not a count of the d20's faces.
+    """
+    chance = _d20_chance(hit_chance)
+    natural_twenty = Fraction(1, combat.DIE_FACES)
+    critical = _chance_through(expression, stops_applied, combat.CRIT_DAMAGE_ROLLS)
+    severe = _chance_through(expression, stops_applied, combat.SEVERE_CRIT_DAMAGE_ROLLS)
+    on_a_twenty = (1 - chance) * critical + chance * severe
+    ordinary = (chance - natural_twenty) * _chance_through(expression, stops_applied)
+    return float(ordinary + natural_twenty * on_a_twenty)
+
+
 def expected_attack_damage(
     attacker: CombatantState, defender: CombatantState, hit_chance: float
 ) -> float:
@@ -613,7 +842,7 @@ def expected_attack_damage(
     (:func:`blow_damage_expression`), criticals too
     (:func:`expected_landed_damage`, which ``hit_chance`` is for)."""
     stops = combat.applied_armour_stops(
-        defender.stops, attacker.weapon.weapon_class, defender.armour_tier
+        stops_counted(defender), attacker.weapon.weapon_class, defender.armour_tier
     )
     return expected_landed_damage(
         blow_damage_expression(attacker, attacker.weapon), stops, hit_chance

@@ -11,7 +11,9 @@ code:
   neighbour, :meth:`TarmarForcedRetreat.retreat_hexes`), and only a victim
   with no clear hex at all rolls 3d6 ≤ DEX or falls prone. The TurnRunner
   keeps doing the pushing and event emission, and asks its retreat chooser
-  which hex and whether to advance; this class supplies the rules.
+  which hex and whether to advance; this class supplies the rules. A
+  grapple bars it while it lasts and for the rest of the turn it ends in
+  (:meth:`TarmarForcedRetreat.fresh_from_a_hold`).
 * :class:`MeleeStyleForcedRetreat` — melee's structural mechanics
   (``engine/state.py`` ``_ForceRetreatMixin``): only *melee* damage arms a
   push, per specific target hit (a missile or thrown hit never does), each
@@ -58,6 +60,14 @@ class ForcedRetreatRules:
         """Whom the eligible pusher shoves, or ``None``."""
         raise NotImplementedError
 
+    def fresh_from_a_hold(
+        self, pusher: CombatantState, victim: CombatantState
+    ) -> list[CombatantState]:
+        """Which of the two a hold that ended this turn keeps out of the
+        retreat ``pusher`` would otherwise force on ``victim``. Empty, as
+        here for rules with no such wait, lets it go ahead."""
+        return []
+
     def retreat_hexes(
         self,
         state: BattleState,
@@ -77,7 +87,7 @@ class TarmarForcedRetreat(ForcedRetreatRules):
 
     def blocked_save_target(self, victim: CombatantState) -> int:
         """…at or under this number (DEX), or falls prone."""
-        return victim.dexterity
+        return victim.adjusted_dexterity
 
     def pusher_eligible(self, combatant: CombatantState) -> bool:
         """Dealt physical hits this turn, took none, and is not in a grapple.
@@ -139,9 +149,10 @@ class TarmarForcedRetreat(ForcedRetreatRules):
     ) -> CombatantState | None:
         """The turn's chosen target, if it is still a pushable mark.
 
-        Alive, adjacent, and not grapple-locked — the grapple exemption
-        holds even when a third party dealt the damage ("against — or to —
-        a grappled figure").
+        Alive, adjacent, no teammate, and not grapple-locked. A teammate is
+        the figure a Heal named, cast by someone who struck a blow out of
+        turn. The grapple exemption holds even when a third party dealt the
+        damage ("against — or to — a grappled figure").
         """
         target_id = combatant.chosen_target
         if target_id is None:
@@ -151,9 +162,23 @@ class TarmarForcedRetreat(ForcedRetreatRules):
             combatant.footprint, victim.footprint
         ):
             return None
+        if victim in state.teammates_of(combatant):
+            return None
         if hexes.figure_locked_by_grapple(victim.grappled_by, victim.grappling):
             return None
         return victim
+
+    def fresh_from_a_hold(
+        self, pusher: CombatantState, victim: CombatantState
+    ) -> list[CombatantState]:
+        """Each of the two that was in a grapple which ended this turn.
+
+        hand-to-hand-and-grappling.md: "Retreat becomes available again the
+        turn after the grapple ends." Whichever way it ended, and whether the
+        figure was the one holding or the one held (Spencer's ruling of
+        2026-12-15, tarmar-studio #372).
+        """
+        return [figure for figure in (pusher, victim) if figure.hold_ended_this_turn]
 
 
 class MeleeStyleForcedRetreat(ForcedRetreatRules):

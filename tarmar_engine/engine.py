@@ -69,7 +69,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from . import actions, combat_math, hexes, movement, policy, weapons
+from . import actions, burst, combat_math, hexes, movement, policy, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression
 from .magic import (
@@ -99,7 +99,14 @@ from .magic import (
     spell_for,
 )
 from .profile import TARMAR, RulesProfile
-from .spells import DODGE_DEX_CHECK_PENALTY, Spell, get_spell
+from .reactions import KEPT_DOWN_WORDS, KeptDownBy
+from .spells import (
+    AIM_DICE,
+    SPELLS,
+    BurstRules,
+    Spell,
+    get_spell,
+)
 from .state import (
     BODY_POOL,
     CASTER_POOLS,
@@ -109,10 +116,10 @@ from .state import (
     ContestState,
     CounterState,
     CraftState,
+    FriendSpell,
     GroundWeapon,
     RunawayState,
     WeaponState,
-    bare_handed_damage,
 )
 
 #: The dice every casting roll throws, a catalog spell's and a working's
@@ -130,6 +137,23 @@ SURVIVAL_SAVE_DICE = "3d6"
 #: :data:`~.state.BODY_POOL`, so a game can tell two figures of one name
 #: apart and record the pools the save was rolled at (tarmar-studio #248).
 SURVIVAL_SAVER_KEY = "saver"
+#: The payload keys of what a roll was for and how it came out. Every ``roll``
+#: event carries both, and so does the line after a roll that says in words
+#: what came of it, so a game can mark that line while the dice are hidden
+#: (tarmar-studio #363): the roll's own words (:func:`told_by`), or an
+#: attack's for a spell's aim (:func:`aim_told`).
+ROLL_PURPOSE_KEY = "purpose"
+ROLL_OUTCOME_KEY = "outcome"
+#: What an attack roll is for, and how it came out where it struck or did
+#: not, as :func:`tarmar_rules.combat.resolve_attack` words it.
+ATTACK_PURPOSE = "attack"
+ATTACK_HIT = "hit"
+ATTACK_MISS = "miss"
+#: How a roll to keep hold of something came out where it was made: a pushed
+#: spell, a craft through a hit, a debt, a Runaway anchored.
+ROLL_HELD = "held"
+#: How a debt or an anchor roll came out where it was not.
+ROLL_FAILED = "failed"
 #: Who settles a severe critical's bleeding, as its status line says: the
 #: engine marks it and does not tick it (tarmar-studio #198 named the Game
 #: Master here, where the line said "GM-adjudicated").
@@ -170,6 +194,7 @@ CONTEST_END_REASONS: dict[str, str] = {
     "another_action": "chooses another action",
     "unopposed": "presses it again and no counter meets it",
     "through": "gets past the counter",
+    "unconscious": "has fallen unconscious",
 }
 
 # Gait by movement option and the Fatigue each gait costs, kept under these
@@ -207,11 +232,22 @@ RANGE_ZERO_TO_HIT_KEY = "range_zero_to_hit"
 #: The payload key of SHEATHE WEAPON's line (Spencer's ruling of 2026-12-08,
 #: tarmar-engine #116); its ``weapon`` names the weapon slung.
 SHEATHED = "sheathed"
+#: The payload key of the line that says a figure's shield is out of use, with
+#: a weapon in hand that takes both hands, or back in (tarmar-engine #128):
+#: whether it counts now.
+SHIELD_COUNTS = "shield_counts"
 #: The payload key naming the figures a pair's hand-to-hand ended with: a v
 #: DISENGAGE's movement line, and the status line of a figure parted from a
 #: partner by any move that leaves it (Spencer's ruling 17 of 2026-12-09,
 #: tarmar-engine #116).
 HTH_ENDED = "hth_ended"
+#: The payload key of the line saying a forced retreat that was owed is not
+#: made, naming which of the two were in a grapple that ended this turn
+#: (tarmar-studio #372).
+RETREAT_BARRED_BY_A_HOLD = "retreat_barred_by_a_hold"
+#: The payload key of a DEFEND's line for what Weapon Parry adds to its Target
+#: Number bonus, present only when it adds something (tarmar-studio #372).
+WEAPON_PARRY_KEY = "weapon_parry"
 #: The payload key of the line saying a DISENGAGE (n) chosen while engaged,
 #: before an enemy came into hand-to-hand with the figure, is made as the
 #: hand-to-hand one, v (ruling 17); its value is
@@ -245,6 +281,11 @@ def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
     if ended.distance == 0:
         return ", ending where it started"
     return f", ending {ended.text} of its start"
+
+
+def _share_name(divisor: int) -> str:
+    """A share of the damage as a line names it: "half"."""
+    return "half" if divisor == 2 else f"one part in {divisor}"
 
 
 def _movement_payload(
@@ -314,6 +355,33 @@ class RollUnder:
     natural_total: int
     margin: int
     automatic: bool
+
+
+def told_by(record: RollRecord, outcome: str) -> dict[str, object]:
+    """What a roll was for and how it came out, for the payload of the line
+    that says in words what came of it.
+
+    Each roll is told once: a later line about what it led to (the cost of a
+    failed debt, a craft lost, a Ball that went wide) does not repeat it.
+
+    Args:
+        record: The roll.
+        outcome: The word the roll's own event ends in.
+    """
+    return {ROLL_PURPOSE_KEY: record.purpose, ROLL_OUTCOME_KEY: outcome}
+
+
+def aim_told(missed_by: int) -> dict[str, object]:
+    """How a spell's aim came out, in an attack's words, for the payload of
+    the line that says where the spell went.
+
+    Args:
+        missed_by: What the aim missed by; 0 or under for a hit.
+    """
+    return {
+        ROLL_PURPOSE_KEY: ATTACK_PURPOSE,
+        ROLL_OUTCOME_KEY: ATTACK_MISS if missed_by > 0 else ATTACK_HIT,
+    }
 
 
 class TurnRunner:
@@ -609,7 +677,7 @@ class TurnRunner:
             self.state.active_combatants(),
             key=lambda combatant: (
                 -rolls[combatant.combatant_id],
-                -combatant.dexterity,
+                -combatant.adjusted_dexterity,
                 combatant.combatant_id,
             ),
         )
@@ -639,19 +707,27 @@ class TurnRunner:
         if magic is not None and magic.runaway is not None:
             for caster in self._in_renewal_order(lambda c: c.runaway is not None):
                 self._feed_runaway(caster, magic.runaway)
-        for caster in self._in_renewal_order(lambda c: bool(c.active_spells)):
-            for key in list(caster.active_spells):
+        self._end_cut_off_spells()
+        for caster in self._in_renewal_order(
+            lambda c: bool(self.state.spells_kept_by(c))
+        ):
+            for key, figure in self.state.spells_kept_by(caster):
                 spell = get_spell(key)
+                named = spell.name
+                renewed: dict[str, str | int | bool] = {"spell": key}
+                if figure is not caster:
+                    named = f"{spell.name} on {figure.name}"
+                    renewed["target"] = figure.combatant_id
                 if not caster.active:
                     # casting-spells.md: "Unrenewed spells end immediately."
                     # An unconscious caster renews nothing (#826).
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     self.emit(
                         "status",
                         f"{caster.name} is unconscious and cannot renew "
-                        f"{spell.name}; it ends",
+                        f"{named}; it ends",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True, "unconscious": True},
+                        payload={**renewed, "ended": True, "unconscious": True},
                     )
                     continue
                 if (
@@ -665,7 +741,7 @@ class TurnRunner:
                     # Mastery 2+); anything else lapses." (#821) Both sides
                     # of a hold have their hands full ("holding on or being
                     # held"), so the grappler too — coordinator's ruling.
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     held = (
                         "is grappled"
                         if caster.grappled_by is not None
@@ -673,36 +749,92 @@ class TurnRunner:
                     )
                     self.emit(
                         "status",
-                        f"{caster.name} {held} and cannot sustain "
-                        f"{spell.name}; it lapses",
+                        f"{caster.name} {held} and cannot sustain {named}; it lapses",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True, "grappled": True},
+                        payload={**renewed, "ended": True, "grappled": True},
                     )
                     continue
                 if caster.mana >= spell.level:
                     caster.mana -= spell.level
                     self.emit(
                         "action",
-                        f"{caster.name} renews {spell.name} "
+                        f"{caster.name} renews {named} "
                         f"({spell.level} mana, {caster.mana} left)",
                         actor=caster.name,
-                        payload={"spell": key, "mana_left": caster.mana},
+                        payload={**renewed, "mana_left": caster.mana},
                     )
                 else:
-                    self._end_active_spell(caster, key)
+                    self._end_active_spell(caster, key, figure)
                     self.emit(
                         "status",
-                        f"{caster.name} cannot pay for {spell.name}; it ends",
+                        f"{caster.name} cannot pay for {named}; it ends",
                         actor=caster.name,
-                        payload={"spell": key, "ended": True},
+                        payload={**renewed, "ended": True},
                     )
 
     @staticmethod
-    def _end_active_spell(caster: CombatantState, key: str) -> None:
-        """A continuing spell ends for its caster, and with it any growth an
-        anchored Runaway of it earned (``anchored_turns_running``)."""
-        caster.active_spells.remove(key)
-        caster.anchored_turns_running.pop(key, None)
+    def _put_spell(caster: CombatantState, key: str, figure: CombatantState) -> None:
+        """A continuing spell goes up on a figure, the caster's to keep up.
+        One the caster already keeps up on that figure is not put up twice
+        (house reading ``two_shields_count_once``)."""
+        if figure is caster:
+            if key not in caster.active_spells:
+                caster.active_spells.append(key)
+            return
+        kept = FriendSpell(key, caster.combatant_id)
+        if kept not in figure.friend_spells:
+            figure.friend_spells.append(kept)
+
+    def _end_active_spell(
+        self, caster: CombatantState, key: str, figure: CombatantState
+    ) -> None:
+        """A continuing spell its caster keeps up on a figure ends, and, once
+        the caster keeps it up on no one, with it any growth an anchored
+        Runaway of it earned (``anchored_turns_running``)."""
+        if figure is caster:
+            caster.active_spells.remove(key)
+        else:
+            figure.friend_spells.remove(FriendSpell(key, caster.combatant_id))
+        if all(kept != key for kept, _figure in self.state.spells_kept_by(caster)):
+            caster.anchored_turns_running.pop(key, None)
+
+    def _end_cut_off_spells(self) -> None:
+        """End, and log, every spell a friend keeps up on a figure whose
+        caster has fallen, died, left the battle or is no longer a teammate,
+        or which has died itself (tarmar-studio #372; house reading
+        ``friend_spell_ends_with_either``).
+
+        Called where the engine fells or kills a figure, and as phase 2
+        begins, for a figure a Game Master has struck down, taken out of the
+        battle or moved to another side between turns."""
+        casters = {caster.combatant_id: caster for caster in self.state.combatants}
+        for figure in self.state.combatants:
+            for kept in list(figure.friend_spells):
+                caster = casters.get(kept.caster_id)
+                if not figure.alive:
+                    reason = f"{figure.name} is dead"
+                elif caster is None:
+                    reason = "its caster has left the battle"
+                elif not caster.active:
+                    reason = f"{caster.name} can keep it up no longer"
+                elif figure not in self.state.teammates_of(caster):
+                    reason = f"{figure.name} and {caster.name} are no longer friends"
+                else:
+                    continue
+                if caster is None:
+                    figure.friend_spells.remove(kept)
+                else:
+                    self._end_active_spell(caster, kept.spell_key, figure)
+                self.emit(
+                    "status",
+                    f"{get_spell(kept.spell_key).name} on {figure.name} ends: {reason}",
+                    actor=(figure if caster is None else caster).name,
+                    payload={
+                        "spell": kept.spell_key,
+                        "target": figure.combatant_id,
+                        "ended": True,
+                    },
+                )
 
     @staticmethod
     def _decision_payload(decision: policy.Decision) -> dict:
@@ -726,6 +858,7 @@ class TurnRunner:
             decision = choose_option(self.state, combatant)
             combatant.chosen_letter = decision.chosen.letter
             combatant.chosen_target = decision.chosen.target_id
+            combatant.chosen_target_hex = decision.chosen.target_hex
             combatant.chosen_spell = decision.chosen.spell_key
             combatant.chosen_push_mana = decision.chosen.push_mana
             combatant.chosen_borrow = decision.chosen.borrow
@@ -859,8 +992,8 @@ class TurnRunner:
         self.begin_phase(5, "Actions", "adjusted-DEX order, high to low")
         self._counters_taken = set()
         for combatant in self._in_action_order():
-            if not combatant.active:
-                continue  # felled earlier in this very phase
+            if not combatant.may_act:
+                continue  # felled earlier in this very phase, or woken in it
             self.execute_action(combatant)
             self._check_hand_to_hand_records(f"{combatant.name}'s action")
         self._complete_workings()
@@ -877,14 +1010,81 @@ class TurnRunner:
         (``profile.retreat``); the runner keeps the pushing and the events."""
         self.begin_phase(6, "Forced Retreat")
         for combatant in self.state.combatants:
-            if not combatant.active:
+            if not combatant.may_act:
                 continue
             if not self.profile.retreat.pusher_eligible(combatant):
                 continue
             victim = self.profile.retreat.victim_of(self.state, combatant)
-            if victim is not None:
-                self.push_back(combatant, victim)
+            if victim is None:
+                continue
+            # Asked last, so the log speaks of the wait only where a retreat
+            # would otherwise have been forced.
+            just_parted = self.profile.retreat.fresh_from_a_hold(combatant, victim)
+            if just_parted:
+                self._no_retreat_after_a_hold(combatant, victim, just_parted)
+                continue
+            self.push_back(combatant, victim)
         self.survival_saves()
+
+    def _defend(
+        self, combatant: CombatantState, words: str, *, plain_bonus_shown: bool = True
+    ) -> None:
+        """The figure defends for the rest of the turn, and the log says by
+        how much: the Target Number bonus, and where Weapon Parry adds to it
+        its two parts (:func:`.combat_math.defend_parts_text`), the skill's
+        own in the payload too (:data:`WEAPON_PARRY_KEY`).
+
+        Args:
+            combatant: The figure defending.
+            words: What the line says it does, after its name.
+            plain_bonus_shown: Is the bonus printed when it is the +4 every
+                Defend gives? Weapon Parry's always is.
+        """
+        combatant.defending = True
+        close = movement.in_hand_to_hand(self.state, combatant)
+        whole = combat_math.defend_bonus(combatant, close=close)
+        bonus = f"{whole:+d} TN vs melee this turn"
+        payload: dict[str, object] = {"defending": True}
+        parts = combat_math.defend_parts_text(combatant, close=close)
+        if parts:
+            bonus = f"{bonus}: {parts}"
+            payload[WEAPON_PARRY_KEY] = combat_math.weapon_parry_bonus(
+                combatant, close=close
+            )
+        shown = f" ({bonus})" if parts or plain_bonus_shown else ""
+        self.emit(
+            "status",
+            f"{combatant.name} {words}{shown}",
+            actor=combatant.name,
+            payload=payload,
+        )
+
+    def _no_retreat_after_a_hold(
+        self,
+        pusher: CombatantState,
+        victim: CombatantState,
+        just_parted: list[CombatantState],
+    ) -> None:
+        """Say why a retreat that was owed is not forced: ``just_parted``,
+        one of the two or both, came out of a grapple this turn (Spencer's
+        ruling of 2026-12-15, tarmar-studio #372)."""
+        who = (
+            f"{just_parted[0].name} was"
+            if len(just_parted) == 1
+            else "both of them were"
+        )
+        self.emit(
+            "info",
+            f"{pusher.name} cannot force {victim.name} back a hex: "
+            f"{who} in a grapple that ended this turn",
+            actor=pusher.name,
+            payload={
+                RETREAT_BARRED_BY_A_HOLD: [
+                    figure.combatant_id for figure in just_parted
+                ],
+                "victim": victim.combatant_id,
+            },
+        )
 
     # ------------------------------------------------------------- subroutines
     def _footprint_clear(self, combatant: CombatantState, anchor, facing) -> bool:
@@ -930,6 +1130,8 @@ class TurnRunner:
             save_target = self.profile.retreat.blocked_save_target(
                 victim
             ) - self.profile.reactions.injury_penalty(victim)
+            fell = "falls"
+            stood = "keeps their feet"
             record, _sequence = self.roll(
                 self.profile.retreat.blocked_save_dice,
                 purpose="retreat save",
@@ -937,9 +1139,7 @@ class TurnRunner:
                 target_number=save_target,
                 versus="DEX",
                 roll_under=True,
-                judge=lambda made: (
-                    "falls" if made.total > save_target else "keeps their feet"
-                ),
+                judge=lambda made: fell if made.total > save_target else stood,
             )
             if record.total > save_target:
                 victim.prone = True
@@ -947,13 +1147,14 @@ class TurnRunner:
                     "status",
                     f"{victim.name} has no retreat hex and falls",
                     actor=victim.name,
-                    payload={"prone": True},
+                    payload={"prone": True, **told_by(record, fell)},
                 )
             else:
                 self.emit(
                     "info",
                     f"{victim.name} has no retreat hex but keeps their feet",
                     actor=victim.name,
+                    payload=told_by(record, stood),
                 )
             return
         vacated = victim.position
@@ -1024,6 +1225,7 @@ class TurnRunner:
                 FATIGUE_POOL: combatant.fatigue,
                 BODY_POOL: combatant.body,
             }
+            saved = "clings to life"
             record, sequence = self.roll(
                 SURVIVAL_SAVE_DICE,
                 purpose="survival",
@@ -1031,9 +1233,7 @@ class TurnRunner:
                 modifier=worst_penalty,
                 target_number=save_target,
                 roll_under=True,
-                judge=lambda save: (
-                    "clings to life" if save.total <= save_target else "dies"
-                ),
+                judge=lambda save: saved if save.total <= save_target else "dies",
                 extra_payload=saver,
             )
             if record.total <= save_target:
@@ -1041,7 +1241,7 @@ class TurnRunner:
                     "info",
                     f"{combatant.name} clings to life (survival save made)",
                     actor=combatant.name,
-                    payload=dict(saver),
+                    payload={**saver, **told_by(record, saved)},
                 )
                 continue
             combatant.fatal_chain.append(sequence)
@@ -1049,8 +1249,9 @@ class TurnRunner:
 
     def _die(self, combatant: CombatantState) -> None:
         """The engine's one death: the combatant dies, the ``death`` event
-        cites its fatal chain, its grapples end, and any Runaway ends with
-        it."""
+        cites its fatal chain, the spells between it and its friends end
+        (:meth:`_end_cut_off_spells`), its grapples end, and any Runaway ends
+        with it."""
         combatant.alive = False
         combatant.runaway = None
         self.emit(
@@ -1059,6 +1260,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"fatal_chain": list(combatant.fatal_chain)},
         )
+        self._end_cut_off_spells()
         # A corpse neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
 
@@ -1075,7 +1277,11 @@ class TurnRunner:
         if destination is None:
             return None
         refusal = movement.move_refusal(
-            self.state, combatant, combatant.chosen_letter, destination
+            self.state,
+            combatant,
+            combatant.chosen_letter,
+            destination,
+            combatant.chosen_target,
         )
         if refusal is None:
             return destination
@@ -1098,13 +1304,72 @@ class TurnRunner:
     def _face_chosen_target(
         self, combatant: CombatantState, *, part: bool = True
     ) -> None:
-        """Face the chosen target, if it is up (:meth:`face_towards`, whose
-        ``part`` this passes on)."""
-        if combatant.chosen_target is None:
+        """Face the chosen target, if it is up, or the hex the chosen cast is
+        aimed at, unless the combatant stands in it (:meth:`face_towards`,
+        whose ``part`` this passes on). A cast put on the combatant or on a
+        friend beside it turns it nowhere (:meth:`_recipient_named`)."""
+        aimed_hex = self._aimed_hex(combatant)
+        if aimed_hex is not None and aimed_hex != combatant.position:
+            self.face_towards(combatant, aimed_hex, part=part)
+        if combatant.chosen_target is None or self._recipient_named(combatant):
             return
         target = self.state.by_id(combatant.chosen_target)
         if target.active:
             self.face_towards(combatant, target.position, part=part)
+
+    def _recipient_named(self, combatant: CombatantState) -> CombatantState | None:
+        """The figure the combatant's chosen cast names to have its spell put
+        on, for a catalog spell that may go on the caster or a friend beside
+        them (:attr:`.spells.Spell.friend_beside`); ``None`` for another
+        option or spell, and for a cast that names no one, which is the
+        caster's own."""
+        if (
+            actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS
+            or combatant.chosen_target is None
+        ):
+            return None
+        # A key no spell has is cast_spell's error to raise, not this one's.
+        spell = SPELLS.get(combatant.chosen_spell)
+        if spell is None or not spell.friend_beside:
+            return None
+        return self.state.by_id(combatant.chosen_target)
+
+    def _recipient_refused(self, caster: CombatantState, spell: Spell) -> bool:
+        """Does the chosen cast name a figure its spell may not be put on as
+        the board now stands (:func:`.policy.recipient_refusal`)? The refusal
+        is logged here and the caller makes no cast: the spell falls back on
+        no one else, the caster included."""
+        if not spell.friend_beside or caster.chosen_target is None:
+            return False
+        figure = self.state.by_id(caster.chosen_target)
+        reason = policy.recipient_refusal(self.state, caster, figure)
+        if reason is None:
+            return False
+        self.emit(
+            "info",
+            f"{caster.name} cannot cast {spell.name} on {figure.name}: {reason}",
+            actor=caster.name,
+            payload={
+                "spell": spell.key,
+                "target_refused": figure.combatant_id,
+                "reason": reason,
+            },
+        )
+        return True
+
+    @staticmethod
+    def _aimed_hex(combatant: CombatantState) -> hexes.Hex | None:
+        """The hex the combatant's option is aimed at, or ``None`` for none:
+        the one place the engine reads ``chosen_target_hex``, which a caller
+        may have set to a list (:func:`.hexes.as_hex`). ``None`` too for what
+        is no hex at all, which :meth:`_aim_refused` refuses in words when
+        the combatant acts."""
+        if combatant.chosen_target_hex is None:
+            return None
+        try:
+            return hexes.as_hex(combatant.chosen_target_hex)
+        except ValueError:
+            return None
 
     def move_to_destination(self, combatant: CombatantState) -> None:
         """A gait option's move to its chosen hex (tarmar-engine #20).
@@ -1224,7 +1489,20 @@ class TurnRunner:
         self._pay_gait_fatigue(combatant, gait)
 
     def kite_step(self, combatant: CombatantState) -> None:
-        """Phase-4 walk-slow adjustment: open distance to the nearest enemy."""
+        """Phase-4 walk-slow adjustment: open distance to the nearest enemy.
+
+        The player did not choose this step, so it never takes a caster into
+        the hex their cast is aimed at, nor into the burst of one that
+        strikes an area (house reading ``step_back_shuns_the_aim``): another
+        hex farther from the enemy is taken, or none. The turn to face that
+        enemy, made whether or not a step is, swings no part of a large body
+        into it either: the caster then keeps its facing. A part that is in
+        it already holds no turn back.
+
+        Nor does either take a caster away from a friend beside them whom
+        their cast names (:meth:`_recipient_named`; house reading
+        ``step_back_stays_by_the_friend``).
+        """
         enemies = self.state.enemies_of(combatant)
         if not enemies:
             return
@@ -1235,6 +1513,16 @@ class TurnRunner:
                 enemy.combatant_id,
             ),
         )
+        shunned = self._hexes_aimed_at(combatant)
+        friend = self._recipient_named(combatant)
+        if friend is not None and not combat_math.figures_adjacent(combatant, friend):
+            friend = None
+
+        def leaves_the_friend(body: tuple[hexes.Hex, ...]) -> bool:
+            return friend is not None and not hexes.figures_adjacent(
+                body, friend.footprint
+            )
+
         start = combatant.position
         steps = 0
         for _step in range(WALK_SLOW_MAX):
@@ -1254,13 +1542,28 @@ class TurnRunner:
                     combatant.position, nearest.position
                 ):
                     continue
+                # The body as it steps, and as it turns to the enemy after.
+                turned = hexes.direction_towards(destination, nearest.position)
+                bodies = [
+                    hexes.footprint(destination, facing, combatant.size_hexes)
+                    for facing in (combatant.facing, turned)
+                ]
+                if any(
+                    not shunned.isdisjoint(body) or leaves_the_friend(body)
+                    for body in bodies
+                ):
+                    continue
                 combatant.position = destination
                 steps += 1
                 moved = True
                 break
             if not moved:
                 break
-        self.face_towards(combatant, nearest.position, part=False)
+        turned = hexes.direction_towards(combatant.position, nearest.position)
+        body = hexes.footprint(combatant.position, turned, combatant.size_hexes)
+        swung_into = set(body).difference(combatant.footprint)
+        if shunned.isdisjoint(swung_into) and not leaves_the_friend(body):
+            self.face_towards(combatant, nearest.position, part=False)
         if steps:
             combatant.moved_this_turn = True
             self.emit(
@@ -1273,6 +1576,25 @@ class TurnRunner:
                 ),
             )
         self._part_those_left_behind(combatant)
+
+    def _hexes_aimed_at(self, combatant: CombatantState) -> frozenset[hexes.Hex]:
+        """The hexes the combatant's chosen cast strikes if it lands where it
+        is aimed, as the board stands: the hex it names, and the whole burst
+        of a spell that has one, around that hex or the figure it names. None
+        for another option, or a spell for one figure that names a figure."""
+        if actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS:
+            return frozenset()
+        center = self._aimed_hex(combatant)
+        # A key no spell has is cast_spell's error to raise, not a step's.
+        spell = SPELLS.get(combatant.chosen_spell)
+        if spell is None or spell.burst is None:
+            return frozenset() if center is None else frozenset({center})
+        if center is None:
+            target = self._living_target(combatant, combatant.chosen_target)
+            if target is None:
+                return frozenset()
+            center = burst.center_on(combatant, target)
+        return frozenset(burst.burst_at(self.state, spell.burst, center).cells)
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:
         """Charge a turn's movement at ``gait`` its Fatigue, if it costs any
@@ -1422,6 +1744,68 @@ class TurnRunner:
         )
         return True
 
+    def _long_weapon_refused_in_hand_to_hand(
+        self, combatant: CombatantState, letter: str
+    ) -> bool:
+        """Refuse, in the log, a swing of a long weapon chosen before an enemy
+        came into hand-to-hand with the figure, and say whether it was refused.
+
+        Spencer's direction of 2026-12-15 (tarmar-studio #369): inside its
+        reach a long weapon (:func:`.weapons.too_long_in_close`) strikes no
+        one, its partner or a figure beside it, so the ATTACK or CHARGE
+        ATTACK (:data:`.actions.SWING_OPTIONS`) is lost, and the turn with it.
+        The hand-to-hand menu does not offer it. One ``info`` event, its
+        payload the shape of :meth:`_shot_refused_in_hand_to_hand`'s with
+        :data:`.actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND`.
+        """
+        if (
+            letter not in actions.SWING_OPTIONS
+            or not weapons.too_long_in_close(combatant)
+            or not movement.in_hand_to_hand(self.state, combatant)
+        ):
+            return False
+        self.emit(
+            "info",
+            f"{combatant.name} is in hand-to-hand, where the "
+            f"{combatant.weapon.name} is too long to strike with, and loses the "
+            "attack chosen",
+            actor=combatant.name,
+            payload={
+                "letter": letter,
+                "stale_choice_refused": actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND,
+            },
+        )
+        return True
+
+    def _swing_lost_with_its_weapon(
+        self, combatant: CombatantState, letter: str
+    ) -> bool:
+        """Refuse, in the log, a swing whose weapon left the hand after it was
+        chosen, and say whether it was refused.
+
+        The free attack at an enemy stepping inside may fumble the weapon away
+        or break it before the figure's own action comes. Bare hands make no
+        ATTACK (:func:`.weapons.has_melee_weapon`), so the ATTACK or CHARGE
+        ATTACK is lost and the turn with it, as a long weapon's is with the
+        enemy inside (a reading of tarmar-studio #369). Nothing else takes a
+        weapon from a figure before it acts. One ``info`` event, its payload
+        the shape of :meth:`_shot_refused_in_hand_to_hand`'s with
+        :data:`.actions.REFUSED_WEAPON_LOST`.
+        """
+        if letter not in actions.SWING_OPTIONS or not combatant.weapon_lost_this_turn:
+            return False
+        self.emit(
+            "info",
+            f"{combatant.name} loses the attack chosen: the "
+            f"{combatant.weapon_lost_this_turn} is out of their hands",
+            actor=combatant.name,
+            payload={
+                "letter": letter,
+                "stale_choice_refused": actions.REFUSED_WEAPON_LOST,
+            },
+        )
+        return True
+
     def _action_roll_penalty(self, combatant: CombatantState) -> int:
         """The situational penalty a roll the figure makes as its action owes.
 
@@ -1456,6 +1840,10 @@ class TurnRunner:
 
     def _execute_option(self, combatant: CombatantState) -> None:
         letter = actions.base_option(combatant.chosen_letter)
+        # A cast and a craft check the hex themselves, after their own
+        # caller's errors; nothing else takes one.
+        if letter not in policy.AIMING_OPTIONS and self._aim_refused(combatant):
+            return
         if letter in ("a", "sprint"):
             # Movement only, and the movement is made in phase 3 or 4, before
             # any grapple of this turn takes hold: there is no action left to
@@ -1464,6 +1852,10 @@ class TurnRunner:
         if self._refused_in_a_grapple(combatant, letter):
             return
         if self._shot_refused_in_hand_to_hand(combatant, letter):
+            return
+        if self._long_weapon_refused_in_hand_to_hand(combatant, letter):
+            return
+        if self._swing_lost_with_its_weapon(combatant, letter):
             return
         if letter in ("g", "p"):
             combatant.prone = False
@@ -1478,8 +1870,7 @@ class TurnRunner:
             combatant.dodging = True
             self.emit(
                 "status",
-                f"{combatant.name} dodges (+{hexes.DEFEND_DODGE_TN_BONUS} TN "
-                "vs missiles this turn)",
+                f"{combatant.name} dodges ({combat_math.DODGE_TEXT}, this turn)",
                 actor=combatant.name,
                 payload={"dodging": True},
             )
@@ -1500,14 +1891,7 @@ class TurnRunner:
             self.pick_up_weapon(combatant)
             return
         if letter == "k":
-            combatant.defending = True
-            self.emit(
-                "status",
-                f"{combatant.name} defends (+{hexes.DEFEND_DODGE_TN_BONUS} TN "
-                "vs melee this turn)",
-                actor=combatant.name,
-                payload={"defending": True},
-            )
+            self._defend(combatant, "defends")
             return
         if letter == actions.DISENGAGE_OPTION:
             self.disengage_step(combatant)
@@ -1527,6 +1911,9 @@ class TurnRunner:
                 self.grapple_strike_back(combatant)
             else:
                 self.hth_strike(combatant)
+            return
+        if letter == actions.STEP_INSIDE_OPTION:
+            self.step_inside(combatant)
             return
         if letter == "u":
             self.draw_dagger(combatant)
@@ -1632,12 +2019,12 @@ class TurnRunner:
     def _melee_bonus_in_close(
         self, attacker: CombatantState, defender: CombatantState
     ) -> int:
-        """The HTH +4 a melee attack with a dagger takes when it lands in
+        """The HTH +4 a melee attack with a short weapon takes when it lands in
         hand-to-hand (:meth:`_blow_lands_in_close`,
-        :func:`.combat_math.strikes_with_a_dagger_in_close`), else 0. A
-        weapon that is no dagger takes range zero's −4 instead, which
+        :func:`.combat_math.strikes_short_in_close`), else 0. A medium weapon
+        takes range zero's −4 instead, which
         :func:`.combat_math.attack_numbers` adds."""
-        if combat_math.strikes_with_a_dagger_in_close(
+        if combat_math.strikes_short_in_close(
             attacker, close=self._blow_lands_in_close(attacker, defender)
         ):
             return self.profile.grapple.to_hit_bonus
@@ -1648,10 +2035,11 @@ class TurnRunner:
 
         One its maker makes in hand-to-hand, at whoever it is aimed, whether
         chosen in close or chosen before an enemy's strike put the pair
-        there, is made at range zero, −4 to hit, with a weapon that is no
-        dagger (:func:`.combat_math.swings_at_range_zero`), and with a dagger
-        is a dagger strike at the HTH +4 (:meth:`_melee_bonus_in_close`;
-        Spencer's rulings of 2026-12-08, tarmar-engine #116).
+        there, is made at range zero, −4 to hit, with a medium weapon
+        (:func:`.combat_math.swings_at_range_zero`), and at the HTH +4 with a
+        short one (:meth:`_melee_bonus_in_close`; Spencer's rulings of
+        2026-12-08, tarmar-engine #116). A long weapon's never reaches here
+        (:meth:`_long_weapon_refused_in_hand_to_hand`).
         """
         target = self._living_target(combatant, combatant.chosen_target)
         if target is None:
@@ -1765,12 +2153,12 @@ class TurnRunner:
         (:meth:`_blow_lands_in_close`; Spencer's ruling 16 of 2026-12-09,
         tarmar-engine #116).
         """
-        penalty = max(0, target.dexterity - attacker.dexterity)
+        penalty = max(0, target.adjusted_dexterity - attacker.adjusted_dexterity)
         self.emit(
             "info",
             f"{attacker.name} strikes at {target.name} as they disengage "
-            f"({-penalty:+d} to hit: adjDEX {attacker.dexterity} against "
-            f"{target.dexterity})",
+            f"({-penalty:+d} to hit: adjDEX {attacker.adjusted_dexterity} against "
+            f"{target.adjusted_dexterity})",
             actor=attacker.name,
             payload={"disengage_strike": True, "penalty": penalty},
         )
@@ -1813,12 +2201,10 @@ class TurnRunner:
                 )
                 last_shot = True
             else:
-                combatant.defending = True
-                self.emit(
-                    "status",
-                    f"{combatant.name} is engaged before loosing and defends instead",
-                    actor=combatant.name,
-                    payload={"defending": True},
+                self._defend(
+                    combatant,
+                    "is engaged before loosing and defends instead",
+                    plain_bonus_shown=False,
                 )
                 return
         if not weapons.can_shoot(combatant):
@@ -1829,7 +2215,11 @@ class TurnRunner:
             )
             return
         weapon = combatant.weapon
-        shots = 1 if last_shot else weapons.shots_per_turn(weapon, combatant.dexterity)
+        shots = (
+            1
+            if last_shot
+            else weapons.shots_per_turn(weapon, combatant.adjusted_dexterity)
+        )
         for shot in range(shots):
             if shot:
                 if combatant.weapon is not weapon or not combatant.active:
@@ -1840,8 +2230,9 @@ class TurnRunner:
                 self.emit(
                     "info",
                     f"{combatant.name} looses a second shot this turn "
-                    f"(adjDEX {combatant.dexterity}, {weapon.double_shot_dex}+ "
-                    f"for {combat_math.with_article(weapon.name)})",
+                    f"(adjDEX {combatant.adjusted_dexterity}, "
+                    f"{weapon.double_shot_dex}+ for "
+                    f"{combat_math.with_article(weapon.name)})",
                     actor=combatant.name,
                     payload={"second_shot": True},
                 )
@@ -1856,11 +2247,12 @@ class TurnRunner:
                     actor=combatant.name,
                     payload={"thrown": True, "lands_at": list(target.position)},
                 )
+                self._tell_of_the_shield(combatant, weapon)
                 break
         if last_shot:
             combatant.last_shot_spent = True
         if combatant.weapon is weapon:
-            cycle = weapons.reload_cycle(weapon, combatant.dexterity)
+            cycle = weapons.reload_cycle(weapon, combatant.adjusted_dexterity)
             if cycle > 1:
                 combatant.weapon = replace(weapon, reload_turns_left=cycle)
                 self.emit(
@@ -1900,6 +2292,7 @@ class TurnRunner:
             ignore_attacker_skill=weapon_override is not None,
             ignore_defender_bonuses=ignore_defender_bonuses,
             close=movement.in_hand_to_hand(self.state, attacker),
+            defender_close=movement.in_hand_to_hand(self.state, defender),
         )
         bonus = numbers.bonus - self._action_roll_penalty(attacker)
         # The three dice are thrown first and logged after, so each one can
@@ -1907,7 +2300,7 @@ class TurnRunner:
         # not just a number a reader has to adjudicate themselves (#301).
         record = self.roll_unlogged(
             "1d20",
-            purpose="attack",
+            purpose=ATTACK_PURPOSE,
             modifier=bonus,
             target_number=numbers.target_number,
         )
@@ -2018,7 +2411,7 @@ class TurnRunner:
         damage_total = max(0, damage_total)
         net = combat.damage_after_armour(
             damage_total,
-            defender.stops,
+            combat_math.stops_counted(defender),
             weapon.weapon_class,
             defender.armour_tier,
         )
@@ -2077,6 +2470,7 @@ class TurnRunner:
                 payload={"fumble": "off_balance"},
             )
             return
+        in_hand = attacker.weapon
         if acting_weapon.stressed and acting_weapon is attacker.weapon:
             # attack-rolls.md: "weapon takes stress (breaks on a second
             # fumble)" — any second fumble, whatever its own roll (#814).
@@ -2112,10 +2506,7 @@ class TurnRunner:
             actor=attacker.name,
             payload={"fumble": key},
         )
-
-    @staticmethod
-    def _unarmed_weapon(combatant: CombatantState) -> WeaponState:
-        return WeaponState(damage=bare_handed_damage(combatant.strength))
+        self._tell_of_the_shield(attacker, in_hand)
 
     # ------------------------------------------------------------- weapons
     def _weapon_leaves_hand(
@@ -2132,7 +2523,7 @@ class TurnRunner:
                 self.state.ground_weapons.append(
                     GroundWeapon(q=lands_at[0], r=lands_at[1], weapon=weapon)
                 )
-        combatant.weapon = self._unarmed_weapon(combatant)
+        combatant.weapon = weapons.bare_hands(combatant)
         combatant.weapon_skill_level = 0
 
     def _free_hands_to_close(self, combatant: CombatantState) -> None:
@@ -2177,6 +2568,7 @@ class TurnRunner:
                 "lands_at": list(combatant.position),
             },
         )
+        self._tell_of_the_shield(combatant, weapon)
 
     @staticmethod
     def _take_up(combatant: CombatantState, weapon: WeaponState) -> None:
@@ -2184,12 +2576,35 @@ class TurnRunner:
         combatant.weapon = weapon
         combatant.weapon_skill_level = combatant.weapon_skills.get(weapon.item_id, 0)
 
+    def _tell_of_the_shield(
+        self, combatant: CombatantState, previous: WeaponState
+    ) -> None:
+        """Say when a change of what is in hand has put the figure's shield
+        out of use or back in (tarmar-engine #128); nothing otherwise.
+
+        Called after the line that tells of the change, by everything that
+        takes a weapon up or lets one go.
+
+        Args:
+            combatant: The figure, with what it has in hand now.
+            previous: What it had in hand before.
+        """
+        change = combat_math.shield_change_text(combatant, previous, combatant.weapon)
+        if change:
+            self.emit(
+                "status",
+                f"{combatant.name}'s {change}",
+                actor=combatant.name,
+                payload={SHIELD_COUNTS: combatant.shield_counts},
+            )
+
     def ready_weapon(self, combatant: CombatantState) -> None:
         """READY WEAPON (e): "Re-sling current, ready new weapon" (#780).
 
         The weapon readied is :func:`policy.best_weapon` among those carried;
         the one in hand goes back on the figure. Shields are not modelled as
-        readied items (a shield's bonus is a standing fact of the snapshot).
+        readied items: one carried ready counts again as soon as the weapon
+        in hand leaves it a hand (:meth:`_tell_of_the_shield`).
         """
         choice = policy.best_weapon(combatant, weapons.carried_weapons(combatant))
         if choice is None:
@@ -2212,6 +2627,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"letter": "e", "weapon": choice.name},
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def change_weapon(self, combatant: CombatantState) -> None:
         """CHANGE WEAPON (m): "Drop current, ready new non-missile" (#780)."""
@@ -2234,6 +2650,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"letter": "m", "weapon": choice.name},
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def weapons_in_reach(self, combatant: CombatantState) -> list[GroundWeapon]:
         """Weapons lying in the figure's hex or an adjacent one
@@ -2267,6 +2684,7 @@ class TurnRunner:
                 "from": list(lying.position),
             },
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def sheathe_weapon(self, combatant: CombatantState) -> None:
         """SHEATHE WEAPON (w engaged, x in hand-to-hand): "Sling weapon in
@@ -2289,7 +2707,7 @@ class TurnRunner:
             return
         combatant.weapon_skills[weapon.item_id] = combatant.weapon_skill_level
         combatant.spare_weapons.append(weapon)
-        combatant.weapon = self._unarmed_weapon(combatant)
+        combatant.weapon = weapons.bare_hands(combatant)
         combatant.weapon_skill_level = 0
         self.emit(
             "action",
@@ -2301,6 +2719,7 @@ class TurnRunner:
                 SHEATHED: True,
             },
         )
+        self._tell_of_the_shield(combatant, weapon)
 
     def drop_prone(self, combatant: CombatantState) -> None:
         """DROP (d): "Go prone or kneeling". Kneeling is not a state the
@@ -2478,6 +2897,7 @@ class TurnRunner:
             weapon_class="Flexible / Snare",
             extra_situational=self.profile.grapple.to_hit_bonus,
             ignore_attacker_skill=True,
+            defender_close=movement.in_hand_to_hand(self.state, defender),
         )
         bonus = numbers.bonus - self._action_roll_penalty(attacker)
         record, attack_sequence = self.roll(
@@ -2542,7 +2962,7 @@ class TurnRunner:
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
-                    "outcome": "hit",
+                    "outcome": ATTACK_HIT,
                     "attack_roll": attack_sequence,
                 },
             )
@@ -2554,7 +2974,7 @@ class TurnRunner:
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
-                    "outcome": "miss",
+                    "outcome": ATTACK_MISS,
                     "attack_roll": attack_sequence,
                 },
             )
@@ -2617,9 +3037,19 @@ class TurnRunner:
         *,
         message: str,
         actor_name: str,
+        told: Mapping[str, object] | None = None,
     ) -> None:
+        """End a hold and say so: the one way it ends, whatever ended it.
+        ``told`` is the roll that did (:func:`told_by`), or ``None`` where
+        none did.
+
+        Neither figure forces a retreat, or is forced into one, for the rest
+        of the turn (``CombatantState.hold_ended_this_turn``, tarmar-studio
+        #372).
+        """
         grappler.grappling = None
         grapplee.grappled_by = None
+        grappler.hold_ended_this_turn = grapplee.hold_ended_this_turn = True
         self.emit(
             "status",
             message,
@@ -2628,6 +3058,7 @@ class TurnRunner:
                 "grapple_ended": True,
                 "grappler": grappler.combatant_id,
                 "grapplee": grapplee.combatant_id,
+                **(told or {}),
             },
         )
 
@@ -2663,14 +3094,17 @@ class TurnRunner:
 
     def _escape_roll(
         self, combatant: CombatantState, *, made: str, failed: str
-    ) -> bool:
-        """The HTH DISENGAGE roll, "Roll 4d6 ≤ DEX", made or not.
+    ) -> tuple[bool, dict[str, object]]:
+        """The HTH DISENGAGE roll, "Roll 4d6 ≤ DEX": whether it was made,
+        and the roll for the line that says so (:func:`told_by`).
 
         Struggle Free uses "the same roll as a plain HTH Disengage". The DEX
         is effective: injury-thresholds-death.md's -1/-2 band (#296) and an
         off-balance figure's −2 on this action (#811) come off it.
         """
-        effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
+        effective_dex = combatant.adjusted_dexterity - self._action_roll_penalty(
+            combatant
+        )
         record, _sequence = self.roll(
             "4d6",
             purpose="escape",
@@ -2680,7 +3114,8 @@ class TurnRunner:
             roll_under=True,
             judge=lambda attempt: failed if attempt.total > effective_dex else made,
         )
-        return record.total <= effective_dex
+        escaped = record.total <= effective_dex
+        return escaped, told_by(record, made if escaped else failed)
 
     def grapple_struggle_free(self, combatant: CombatantState) -> None:
         """Struggle Free (letter v): "the same roll as a plain HTH
@@ -2691,11 +3126,15 @@ class TurnRunner:
         if grappler_id is None:
             return
         grappler = self.state.by_id(grappler_id)
-        if not self._escape_roll(combatant, made="struggles free", failed="still held"):
+        escaped, told = self._escape_roll(
+            combatant, made="struggles free", failed="still held"
+        )
+        if not escaped:
             self.emit(
                 "info",
                 f"{combatant.name} fails to struggle free and remains held",
                 actor=combatant.name,
+                payload=told,
             )
             return
         destination = self._step_destination(combatant, grappler)
@@ -2712,6 +3151,7 @@ class TurnRunner:
             message=f"{combatant.name} struggles free of {grappler.name}"
             + ("" if destination is not None else " but has nowhere to step to"),
             actor_name=combatant.name,
+            told=told,
         )
 
     def hth_disengage(self, combatant: CombatantState) -> None:
@@ -2735,11 +3175,15 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return
-        if not self._escape_roll(combatant, made="breaks away", failed="still in"):
+        escaped, told = self._escape_roll(
+            combatant, made="breaks away", failed="still in"
+        )
+        if not escaped:
             self.emit(
                 "info",
                 f"{combatant.name} fails to disengage and remains in hand-to-hand",
                 actor=combatant.name,
+                payload=told,
             )
             return
         start = combatant.position
@@ -2764,6 +3208,7 @@ class TurnRunner:
                 "to": list(combatant.position),
                 "gait": "shift",
                 HTH_ENDED: [partner.combatant_id for partner in partners],
+                **told,
             },
         )
 
@@ -2791,7 +3236,9 @@ class TurnRunner:
             grappler,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else self._unarmed_weapon(combatant)
+                None
+                if weapons.has_short_weapon(combatant)
+                else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="strikes back at",
@@ -2846,11 +3293,133 @@ class TurnRunner:
             target,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else self._unarmed_weapon(combatant)
+                None
+                if weapons.has_short_weapon(combatant)
+                else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="closes and strikes",
         )
+
+    def step_inside(self, combatant: CombatantState) -> None:
+        """STEP INSIDE (y): get inside the longer weapon of an enemy beside
+        the figure, into hand-to-hand, with no attack of its own.
+
+        special-combat-situations.md, "Stepping Inside" (Spencer's direction
+        of 2026-12-15, tarmar-studio #369): the enemy makes one free melee
+        attack first, at weapon's length, and keeps its own action; a blow
+        that does damage stops the figure there, and otherwise the two are in
+        hand-to-hand. :func:`.movement.why_no_free_strike` says when there is
+        no such attack, and the figure is simply inside.
+
+        The choice was made in Phase 3, so it is checked again here: the
+        enemy may have died or moved off, changed its weapon, or come into
+        hand-to-hand first. Each refusal is an ``info`` event whose payload
+        carries ``step_inside_refused`` (``"no_target"``, ``"out_of_reach"``,
+        ``"already_inside"`` or ``"not_longer"``). The outcome is an
+        ``action`` event whose payload's ``stepped_inside`` is true or false,
+        with ``no_free_strike``, the reason, when none was made.
+        """
+        if combatant.chosen_target is None:
+            self._refuse_step_inside(
+                combatant, "no_target", "has no one to step inside of"
+            )
+            return
+        target = self.state.by_id(combatant.chosen_target)
+        refusal = self._step_inside_refusal(combatant, target)
+        if refusal is not None:
+            self._refuse_step_inside(combatant, *refusal)
+            return
+        # It comes in facing the enemy, unless turning would swing a body more
+        # than a hex long out of its reach.
+        turned = hexes.footprint(
+            combatant.position,
+            hexes.direction_towards(combatant.position, target.position),
+            combatant.size_hexes,
+        )
+        if hexes.figures_adjacent(turned, target.footprint):
+            self.face_towards(combatant, target.position)
+        # Named before the free attack, whose fumble may drop or break it.
+        reach = f"{target.name}'s {target.weapon.name}"
+        unopposed = movement.why_no_free_strike(self.state, target, combatant)
+        stopped = unopposed is None and self._free_strike(target, combatant)
+        if not combatant.active:
+            return  # the blow's own events say what became of it
+        payload: dict[str, object] = {
+            "letter": actions.STEP_INSIDE_OPTION,
+            "target": target.combatant_id,
+            "stepped_inside": not stopped,
+        }
+        if stopped:
+            message = f"{combatant.name} is stopped by the blow, outside {reach}"
+        else:
+            self._enter_hth(combatant, target)
+            message = f"{combatant.name} steps inside {reach}, into hand-to-hand"
+        if unopposed is not None:
+            payload["no_free_strike"] = unopposed
+            message += f": no free attack, for {target.name} {unopposed}"
+        self.emit("action", message, actor=combatant.name, payload=payload)
+
+    def _refuse_step_inside(
+        self, combatant: CombatantState, code: str, words: str
+    ) -> None:
+        """Say in the log that a STEP INSIDE came to nothing, and why."""
+        self.emit(
+            "info",
+            f"{combatant.name} {words}",
+            actor=combatant.name,
+            payload={
+                "letter": actions.STEP_INSIDE_OPTION,
+                "step_inside_refused": code,
+                "target": combatant.chosen_target,
+            },
+        )
+
+    @staticmethod
+    def _step_inside_refusal(
+        combatant: CombatantState, target: CombatantState
+    ) -> tuple[str, str] | None:
+        """Why the figure's STEP INSIDE at ``target`` comes to nothing as the
+        board stands, as the ``step_inside_refused`` code and the words that
+        follow its name; ``None`` when it may be made."""
+        if not target.alive:
+            return "no_target", f"has no one to step inside of: {target.name} is dead"
+        if not combat_math.figures_adjacent(combatant, target):
+            return "out_of_reach", f"is too far from {target.name} to step inside"
+        if target.combatant_id in combatant.hth_with:
+            return "already_inside", f"is in hand-to-hand with {target.name} already"
+        if not weapons.is_longer(target, combatant):
+            if weapons.length_in_hand(target) is None:
+                why = f"{target.name} has no melee weapon to step inside of"
+            elif weapons.length_in_hand(combatant) is None:
+                why = f"the {combatant.weapon.name} is no melee weapon"
+            else:
+                why = f"{target.name} does not have the longer weapon"
+            return "not_longer", f"cannot step inside: {why}"
+        return None
+
+    def _free_strike(self, striker: CombatantState, stepper: CombatantState) -> bool:
+        """The one free melee attack of the turn at a figure stepping inside
+        the striker's longer weapon, and whether it did damage.
+
+        An ordinary blow at weapon's length that takes nothing from the
+        striker's own turn: its action is still to come or already taken, an
+        off-balance −2 it owes waits for that action, and its chosen target
+        stays. The damage counts for Forced Retreat as any blow's does.
+        """
+        striker.free_strike_made_this_turn = True
+        hits_before = stepper.hits_this_turn
+        wielded = striker.weapon
+        self.emit(
+            "info",
+            f"{striker.name} gets a free attack as {stepper.name} steps in",
+            actor=striker.name,
+            payload={"free_strike": True, "target": stepper.combatant_id},
+        )
+        self.resolve_attack(striker, stepper, ranged=False)
+        if not weapons.has_melee_weapon(striker):
+            striker.weapon_lost_this_turn = wielded.name
+        return stepper.hits_this_turn > hits_before
 
     def draw_dagger(self, combatant: CombatantState) -> None:
         """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822), for a
@@ -2873,7 +3442,11 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return
-        effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
+        effective_dex = combatant.adjusted_dexterity - self._action_roll_penalty(
+            combatant
+        )
+        fumbled = "fumbles the draw"
+        drawn = "draws it"
         record, _sequence = self.roll(
             "3d6",
             purpose="draw dagger",
@@ -2881,26 +3454,31 @@ class TurnRunner:
             target_number=effective_dex,
             versus="DEX",
             roll_under=True,
-            judge=lambda draw: (
-                "fumbles the draw" if draw.total > effective_dex else "draws it"
-            ),
+            judge=lambda draw: fumbled if draw.total > effective_dex else drawn,
         )
         if record.total > effective_dex:
             self.emit(
                 "info",
                 f"{combatant.name} fails to draw the {dagger.name}",
                 actor=combatant.name,
+                payload=told_by(record, fumbled),
             )
             return
         combatant.spare_weapons.remove(dagger)
+        previous = combatant.weapon
         self._weapon_leaves_hand(combatant, lands_at=combatant.position)
         self._take_up(combatant, dagger)
         self.emit(
             "action",
             f"{combatant.name} draws the {dagger.name}",
             actor=combatant.name,
-            payload={"letter": "u", "weapon": dagger.name},
+            payload={
+                "letter": "u",
+                "weapon": dagger.name,
+                **told_by(record, drawn),
+            },
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def grapple_squeeze(self, combatant: CombatantState) -> None:
         """Squeeze: the grappler's bare-handed strike on the held target,
@@ -2916,17 +3494,14 @@ class TurnRunner:
             # the stale hold rather than squeezing a body every turn (#11).
             self._release_grapples_involving(target)
             return
-        # "The target gets no Dodge/Defend bonus against it — they're
-        # already held." Option c DODGE covers missiles only, so the page's
-        # line can only mean the DEX dodge: Squeeze strips it, with the
-        # shield and the Defend stance (#826 — coordinator's ruling under the
-        # standing rule; Spencer may overrule). A Shield spell's TN bonus
-        # goes with them, as it always has.
+        # Spencer ruled that Squeeze ignores every defence: Dodge and Defend,
+        # as the page says, and the DEX dodge, the shield, the Shield spell
+        # and Blur (tarmar-studio #372, D17).
         self.resolve_attack(
             combatant,
             target,
             ranged=False,
-            weapon_override=self._unarmed_weapon(combatant),
+            weapon_override=weapons.bare_hands(combatant),
             extra_situational=self.profile.grapple.to_hit_bonus,
             ignore_defender_bonuses=True,
             verb="squeezes",
@@ -2969,6 +3544,12 @@ class TurnRunner:
         ``true_cast_rolls_the_spells_own_roll``). Casting it deeper is a
         push, with Push's Control Roll and bonus, and each point pushed
         drains its caster once the casting is done (:meth:`_take_drain`).
+
+        A player may aim the cast at a hex in place of a figure
+        (``CombatantState.chosen_target_hex``, tarmar-studio #365). One the
+        spell may not name is refused in the log (:meth:`_aim_refused`): no
+        cast is made, and nothing is spent. So is a Heal named for a figure
+        it may not be put on (:meth:`_recipient_refused`).
 
         The checks are made here. The guard on where a figure may cast
         (:meth:`_cast_blocked`) and the casting itself, from the counter to
@@ -3024,6 +3605,8 @@ class TurnRunner:
             if magic is None
             else magic.lifted_bounds_passed(combatant, spell, push_mana, kind=kind)
         )
+        if self._aim_refused(combatant) or self._recipient_refused(combatant, spell):
+            return
         if self._cast_blocked(combatant, spell):
             return
         if combatant.mana < cost and not shortfall:
@@ -3038,6 +3621,7 @@ class TurnRunner:
             spell,
             push_mana=push_mana,
             target_id=combatant.chosen_target,
+            target_hex=self._aimed_hex(combatant),
             true_cast=true_cast,
             roll_target=attribute_score(combatant, spell.attribute),
             versus=spell.attribute,
@@ -3046,6 +3630,41 @@ class TurnRunner:
             channel_used=channel_used,
             lifted_past=lifted_past,
         )
+
+    def _aim_refused(self, caster: CombatantState) -> bool:
+        """Is the chosen option aimed at a hex it may not name: a cast or a
+        craft at one :func:`.policy.aim_refusal` refuses, or any other option
+        at any hex? The refusal is logged here, and the caller takes no
+        action. A cast the log refused falls back on no other target, nor an
+        attack on the nearest enemy: the player named this hex and no
+        figure."""
+        named = caster.chosen_target_hex
+        if named is None:
+            return False
+        target_hex = self._aimed_hex(caster)
+        if actions.base_option(caster.chosen_letter) in policy.AIMING_OPTIONS:
+            reason = policy.aim_refusal(self.state, caster, caster.chosen_spell, named)
+        else:
+            reason = policy.ONLY_SPELLS_AIM
+        if reason is None:
+            return False
+        payload: dict[str, object] = {
+            "spell": caster.chosen_spell,
+            "target_hex_refused": None,
+            "reason": reason,
+        }
+        where = "at that"
+        if target_hex is not None:
+            where = hexes.aimed_hex_text(caster.position, target_hex, preposition="at")
+            payload["target_hex_refused"] = list(target_hex)
+            payload["bearing"] = hexes.bearing(caster.position, target_hex).payload()
+        self.emit(
+            "info",
+            f"{caster.name} cannot aim {where}: {reason}",
+            actor=caster.name,
+            payload=payload,
+        )
+        return True
 
     def _check_true_cast(self, caster: CombatantState, spell: Spell) -> None:
         """Refuse a True cast its caster may not make. The menu offers none
@@ -3288,9 +3907,7 @@ class TurnRunner:
             purpose: What it drops the weapon to do, ending the line: "cast".
             payload_key: :data:`DROPPED_TO_CAST` or :data:`DROPPED_TO_CRAFT`.
         """
-        if movement.in_hand_to_hand(
-            self.state, caster
-        ) and policy.casting_drops_the_weapon(caster, spell.key):
+        if policy.drops_its_weapon_to_cast(self.state, caster, spell.key):
             self._drop_weapon_free(caster, purpose=purpose, payload_key=payload_key)
 
     def _cast_blocked(self, caster: CombatantState, spell: Spell) -> bool:
@@ -3337,6 +3954,7 @@ class TurnRunner:
         craft: CraftState | None,
         channel_used: tuple[int, str] | None,
         lifted_past: tuple[str, ...],
+        target_hex: hexes.Hex | None = None,
     ) -> None:
         """A casting from the counter to the drain: the one copy of the
         sequence, for a cast and for a working.
@@ -3345,7 +3963,9 @@ class TurnRunner:
         (:meth:`_oppose_cast`); the casting roll; the payment, on a success
         or on a failing total that loses the mana; the ``action`` event; the
         effect of a success (:meth:`_resolve_cast`) or the Runaway a failing
-        total starts; the debt roll of a casting that paid and borrowed; and
+        total starts; the debt roll of a casting that paid and borrowed,
+        unless its own effect felled its caster (house reading
+        ``felled_by_their_own_spell``); and
         the drain of a True cast that paid (:meth:`_take_drain`): for a
         casting that went off, for one whose roll failed
         (:attr:`~.magic.CastingEnding.FAILED`) or for one a Control band
@@ -3378,6 +3998,8 @@ class TurnRunner:
             spell: The spell cast.
             push_mana: The mana pushed past the spell's cost.
             target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
             true_cast: Is this a True cast?
             roll_target: The casting roll's target before the caster's own
                 penalties: the injury band and the off-balance penalty come
@@ -3410,6 +4032,7 @@ class TurnRunner:
             spell,
             cost,
             target_id=target_id,
+            target_hex=target_hex,
             true_cast=true_cast,
             stands=craft is None,
         )
@@ -3443,7 +4066,9 @@ class TurnRunner:
                 },
             )
             if shortfall and borrowing is not None:
-                self._debt_roll(caster, spell, borrowing, cost=cost)
+                self._debt_roll(
+                    caster, spell, borrowing, cost=cost, target_id=target_id
+                )
             if true_cast:
                 # No casting roll was made: the drain cites none.
                 self._take_drain(
@@ -3550,6 +4175,7 @@ class TurnRunner:
                 refund_cap,
                 push_mana=push_mana,
                 target_id=target_id,
+                target_hex=target_hex,
             )
             if not went_off:
                 ending = CastingEnding.STOPPED
@@ -3559,9 +4185,10 @@ class TurnRunner:
                 casting_failure is not None
                 and sum(record.faces) == casting_failure.runaway_total
             ):
-                self._begin_runaway(caster, spell, cost)
-        if borrowed and borrowing is not None:
-            self._debt_roll(caster, spell, borrowing, cost=cost)
+                self._begin_runaway(caster, spell, cost, target_id=target_id)
+        # Only their own spell can have felled the caster since the roll.
+        if borrowed and borrowing is not None and caster.active:
+            self._debt_roll(caster, spell, borrowing, cost=cost, target_id=target_id)
         if true_cast and pays:
             # A working is drained for its whole mana, a catalog spell for
             # the mana pushed past its cost.
@@ -3670,6 +4297,11 @@ class TurnRunner:
         other choice ends it, abandoned or blocked, as it would any craft
         (:meth:`_settle_craft_choice`).
 
+        A working is aimed at a figure, never at a hex: an action that names
+        a hex is refused in the log (:meth:`_aim_refused`), beginning and
+        gathering nothing, and a craft that stands goes on standing with that
+        turn not counted.
+
         Raises:
             ValueError: with no True Magic rules injected, for a craft the
                 combatant may not begin (:meth:`_begin_craft`), or for a
@@ -3683,6 +4315,8 @@ class TurnRunner:
                 f"{combatant.name} lost their craft this turn, which took their action",
                 actor=combatant.name,
             )
+            return
+        if self._aim_refused(combatant):
             return
         true_magic = self._true_magic_rules(combatant)
         standing = combatant.crafting
@@ -3854,14 +4488,18 @@ class TurnRunner:
             caster, working, purpose="craft", payload_key=DROPPED_TO_CRAFT
         )
         caster.crafting = craft
-        for active_key in list(caster.active_spells):
-            self._end_active_spell(caster, active_key)
+        for active_key, figure in self.state.spells_kept_by(caster):
+            self._end_active_spell(caster, active_key, figure)
+            let_go = spell_for(active_key, magic).name
+            ended: dict[str, str | int | bool] = {"spell": active_key}
+            if figure is not caster:
+                let_go += f" on {figure.name}"
+                ended["target"] = figure.combatant_id
             self.emit(
                 "status",
-                f"{caster.name} turns to their craft and lets "
-                f"{spell_for(active_key, magic).name} go; it ends",
+                f"{caster.name} turns to their craft and lets {let_go} go; it ends",
                 actor=caster.name,
-                payload={"spell": active_key, "ended": True, "crafting": True},
+                payload={**ended, "ended": True, "crafting": True},
             )
         return craft
 
@@ -3929,12 +4567,13 @@ class TurnRunner:
         # is lost, and starts no Runaway, whatever its band (house reading
         # ``working_runaway_costs_the_mana_gathered``).
         runaway = band is not None and band.is_runaway and gathered > 0
+        outcome = ROLL_HELD if band is None else band.label
         concentration_sequence = self.emit_roll(
             concentration.record,
             actor=combatant.name,
             versus=interruption.roll.attribute,
             roll_under=True,
-            outcome="held" if band is None else band.label,
+            outcome=outcome,
         )
         if band is None:
             message = (
@@ -3959,6 +4598,7 @@ class TurnRunner:
                 "held": held,
                 "band": None if band is None else band.key,
                 "runaway": runaway,
+                **told_by(concentration.record, outcome),
             },
         )
         if band is not None:
@@ -4284,14 +4924,14 @@ class TurnRunner:
         *,
         push_mana: int,
         target_id: int | None,
+        target_hex: hexes.Hex | None = None,
     ) -> bool:
         """A successful cast's tier, Control Roll, aim and effect, in order.
 
         The effect is the spell's own: a continuing spell begins, a healing
         one restores the pool it names to the figure it heals
-        (:meth:`_healed_figure`), and a damaging one is aimed, where it is
-        targeted, and lands on the figure the casting names
-        (:meth:`_living_target`). A working with a narrated effect applies
+        (:meth:`_spell_recipient`), and a damaging one is aimed and lands
+        (:meth:`_land_spell`). A working with a narrated effect applies
         nothing and reports what it rolled (:meth:`_narrate_working`).
 
         Args:
@@ -4303,15 +4943,18 @@ class TurnRunner:
             refund_cap: The most a tier's refund may hand back.
             push_mana: The mana pushed past the spell's cost.
             target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
 
         Returns:
             Whether the spell went off. Only a Control band whose spell does
-            not take effect stops it: a missed aim, no living target, damage
-            the armour stops, a narrated effect and a continuing spell all
-            went off.
+            not take effect stops it: a missed aim, no living target, an
+            empty hex, damage the armour stops, a narrated effect and a
+            continuing spell all went off.
         """
         effect_bonus = 0
         bonus_sources: list[str] = []
+        strong = False
         if magic is not None:
             tier = self._casting_success_tier(
                 combatant, spell, magic, natural_total, refund_cap
@@ -4322,6 +4965,7 @@ class TurnRunner:
                 and tier.effect_bonus
                 and spell_effect_kind(spell) is not None
             ):
+                strong = True
                 effect_bonus += tier.effect_bonus
                 bonus_sources.append(f"{tier.effect_bonus:+d} {tier.label}")
         if push_mana and magic is not None and magic.push is not None:
@@ -4352,28 +4996,41 @@ class TurnRunner:
             self._narrate_working(combatant, spell, narrated, target_id)
             return True
         if spell.continuing:
-            combatant.active_spells.append(spell.key)
+            figure = self._spell_recipient(combatant, spell, target_id)
+            self._put_spell(combatant, spell.key, figure)
+            put_up: dict[str, str | int | bool] = {"spell": spell.key, "active": True}
+            if figure is not combatant:
+                put_up["target"] = figure.combatant_id
             self.emit(
                 "status",
-                f"{spell.name} shimmers around {combatant.name}",
+                f"{spell.name} shimmers around {figure.name}",
                 actor=combatant.name,
-                payload={"spell": spell.key, "active": True},
+                payload=put_up,
             )
             return True
         if spell.heals:
             heal_record, _sequence = self.roll(
                 spell.damage or "1d6", purpose="healing", actor=combatant.name
             )
-            figure = self._healed_figure(combatant, spell, target_id)
+            figure = self._spell_recipient(combatant, spell, target_id)
             pool = spell.damage_pool
-            maximum = getattr(figure, CASTER_POOLS[pool])
-            healed = min(
-                max(0, heal_record.total + effect_bonus),
-                maximum - getattr(figure, pool),
-            )
-            setattr(figure, pool, getattr(figure, pool) + healed)
+            reactions = self.profile.reactions
+            was_down = not figure.conscious
+            cause_is_known = reactions.cause_is_known(figure)
+            healed = self._restore(figure, pool, heal_record.total + effect_bonus)
             pool_now = getattr(figure, pool)
             heal_payload: dict[str, int] = {"healed": healed, pool: pool_now}
+            body_note = ""
+            body_healed = (
+                self._restore(figure, BODY_POOL, spell.body_when_strong)
+                if strong
+                else 0
+            )
+            if body_healed:
+                heal_payload |= {"body_healed": body_healed, BODY_POOL: figure.body}
+                body_note = (
+                    f" and {body_healed} {BODY_POOL} ({figure.body}/{figure.max_body})"
+                )
             # The caster heals itself unless the event names another figure.
             whom = ""
             if figure is not combatant:
@@ -4381,79 +5038,272 @@ class TurnRunner:
                 whom = f" for {figure.name}"
             self.emit(
                 "status",
-                f"{combatant.name} heals {healed} {pool}{whom} ({pool_now}/{maximum})",
+                f"{combatant.name} heals {healed} {pool}{whom} "
+                f"({pool_now}/{getattr(figure, CASTER_POOLS[pool])}){body_note}",
                 actor=combatant.name,
                 payload=heal_payload,
             )
+            if was_down:
+                kept_down_by = reactions.what_keeps_down(figure)
+                if cause_is_known and not kept_down_by:
+                    self._wake(figure, combatant)
+                else:
+                    self._say_why_still_down(figure, combatant, kept_down_by)
             return True
-        target = self._living_target(combatant, target_id)
-        if target is None:
-            return True
-        if spell.targeted:
-            # casting-spells.md: magic requiring hitting a target needs an
-            # additional DEX roll — 3d6 ≤ DEX. A dodging target's +4-TN is
-            # re-mapped onto the caster's effective DEX for this check, and
-            # so is the injury-thresholds-death.md -1/-2 band (#296).
-            effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
-            if target.dodging:
-                effective_dex -= DODGE_DEX_CHECK_PENALTY
-            aim_record, _sequence = self.roll(
-                "3d6",
-                purpose="spell aim",
-                actor=combatant.name,
-                target_number=effective_dex,
-                versus="DEX",
-                roll_under=True,
-                judge=lambda aim: (
-                    "misses" if aim.total > effective_dex else "on target"
-                ),
-            )
-            if aim_record.total > effective_dex:
-                self.emit(
-                    "info",
-                    f"{combatant.name}'s {spell.name} misses {target.name}",
-                    actor=combatant.name,
-                )
-                return True
-        damage_record, damage_sequence = self.roll(
-            spell.damage or "1d6", purpose="spell damage", actor=combatant.name
-        )
-        raw = max(0, damage_record.total + effect_bonus)
-        net = raw if spell.ignores_armour else max(0, raw - target.stops)
-        self.apply_damage(
+        self._land_spell(
             combatant,
-            target,
-            net,
-            raw=raw,
-            reaches_body=spell.damage_pool == BODY_POOL,
-            chain=[cast_sequence, damage_sequence],
-            body_only=spell.damage_pool == BODY_POOL,
+            spell,
+            effect_bonus,
+            cast_sequence,
+            target_id=target_id,
+            target_hex=target_hex,
         )
         return True
 
-    def _healed_figure(
-        self, caster: CombatantState, spell: Spell, target_id: int | None
-    ) -> CombatantState:
-        """The figure a healing spell heals.
+    def _land_spell(
+        self,
+        caster: CombatantState,
+        spell: Spell,
+        effect_bonus: int,
+        cast_sequence: int,
+        *,
+        target_id: int | None,
+        target_hex: hexes.Hex | None,
+    ) -> None:
+        """Aim a damaging spell that went off and deal its damage.
 
-        A catalog spell heals its caster. A working heals the figure its
-        casting names when that is one of the caster's living teammates,
-        conscious or not (:meth:`.state.BattleState.teammates_of`), and the
-        caster otherwise: when it names the caster, an enemy, a figure that
-        is dead, or none (house reading ``healing_working_names_its_figure``).
-        It never falls back to the nearest enemy, as an attack's target
-        does.
+        It is aimed, where it is targeted, at the figure the casting names
+        (:meth:`_living_target`) or at the hex, and strikes that figure, or
+        whoever is in that hex, or nobody (house reading
+        ``spell_aimed_at_a_hex``). One with an area
+        (:attr:`.spells.Spell.burst`) bursts there instead, and a miss
+        carries it wide, where it bursts the same way
+        (:meth:`_burst_strikes`); any other that misses strikes nobody.
+
+        Everyone struck is settled before the damage is rolled, once for all
+        of them, so a figure one share fells, the caster included, saves
+        nobody after it (house reading ``ball_strikes_at_once``).
 
         Args:
             caster: The caster.
-            spell: The healing spell.
+            spell: The spell.
+            effect_bonus: What the casting adds to the damage rolled.
+            cast_sequence: The casting roll's event sequence number.
+            target_id: The figure the casting names, or ``None``.
+            target_hex: The hex the casting is aimed at in place of a
+                figure, or ``None``.
+        """
+        if target_hex is None:
+            named = self._living_target(caster, target_id)
+            if named is None:
+                return
+            missed = named.name
+            center = burst.center_on(caster, named)
+        else:
+            # Whoever is there now, which is when it lands, or nobody.
+            named = next(iter(self.state.figures_in([target_hex])), None)
+            at_the_hex = hexes.aimed_hex_text(
+                caster.position, target_hex, preposition="at"
+            )
+            missed = f"its mark, aimed {at_the_hex}"
+            center = target_hex
+        missed_by = (
+            self._aim_misses_by(caster, named, target_hex) if spell.targeted else 0
+        )
+        if missed_by > 0:
+            self.emit(
+                "info",
+                f"{caster.name}'s {spell.name} misses {missed}",
+                actor=caster.name,
+                payload=aim_told(missed_by),
+            )
+        if spell.burst is not None:
+            struck = self._burst_strikes(caster, spell, spell.burst, center, missed_by)
+        elif missed_by > 0:
+            return
+        elif named is None:
+            landed = hexes.aimed_hex_text(caster.position, center, preposition="in")
+            self.emit(
+                "info",
+                f"{caster.name}'s {spell.name} lands {landed} and strikes nobody",
+                actor=caster.name,
+                payload={"spell": spell.key, "struck": [], **aim_told(missed_by)},
+            )
+            return
+        else:
+            struck = (burst.StruckFigure(named, 1),)
+        if not struck:
+            return
+        damage_record, damage_sequence = self.roll(
+            spell.damage or "1d6", purpose="spell damage", actor=caster.name
+        )
+        rolled = max(0, damage_record.total + effect_bonus)
+        for strike in struck:
+            share = rolled // strike.divisor
+            stops = combat_math.stops_against_spell(spell, strike.figure)
+            self.apply_damage(
+                caster,
+                strike.figure,
+                max(0, share - stops),
+                raw=share,
+                reaches_body=spell.damage_pool == BODY_POOL,
+                chain=[cast_sequence, damage_sequence],
+                body_only=spell.damage_pool == BODY_POOL,
+                share_of=None if strike.divisor == 1 else (rolled, strike.divisor),
+            )
+
+    def _burst_strikes(
+        self,
+        caster: CombatantState,
+        spell: Spell,
+        rules: BurstRules,
+        aimed_at: hexes.Hex,
+        missed_by: int,
+    ) -> tuple[burst.StruckFigure, ...]:
+        """Burst a spell where it lands, say so, and return whom it strikes.
+
+        Aimed true it bursts in ``aimed_at``. An aim that missed rolls the
+        direction it goes wide in, 1 the first hex direction (east) and so
+        round, and goes as far as its miss takes it
+        (:meth:`.spells.BurstRules.scatter_distance`), off the board or not
+        (house reading ``ball_scatter_directions``).
+
+        Args:
+            caster: The caster.
+            spell: The spell, for its events.
+            rules: Its area.
+            aimed_at: The hex it was aimed at.
+            missed_by: What the aim missed by; 0 or under for a hit.
+        """
+        center = aimed_at
+        scattered = 0
+        wide_note = ""
+        if missed_by > 0:
+            scattered = rules.scatter_distance(missed_by)
+            direction_record, _sequence = self.roll(
+                rules.scatter_dice,
+                purpose="spell scatter",
+                actor=caster.name,
+                judge=lambda roll: hexes.DIRECTION_NAMES[roll.total - 1],
+            )
+            center = burst.scattered_center(
+                aimed_at, direction_record.total - 1, scattered
+            )
+            wide_note = (
+                f", {hexes.hexes_text(scattered)} "
+                f"{hexes.DIRECTION_NAMES[direction_record.total - 1]} of its mark"
+            )
+            if not hexes.in_arena(center, self.state.arena_radius):
+                wide_note += " and off the board"
+            wide_note += ","
+        landed = burst.burst_at(self.state, rules, center)
+        where = hexes.aimed_hex_text(caster.position, center, preposition="in")
+        struck_ids = [strike.figure.combatant_id for strike in landed.struck]
+        self.emit(
+            "status",
+            f"{caster.name}'s {spell.name} bursts {where}{wide_note} and "
+            f"strikes {self._names_of(struck_ids) if struck_ids else 'nobody'}",
+            actor=caster.name,
+            payload={
+                "spell": spell.key,
+                "burst": True,
+                "center": list(center),
+                "hexes": [list(cell) for cell in landed.cells],
+                "struck": struck_ids,
+                "scattered": scattered,
+                # A miss was told by the line before this one.
+                **({} if scattered else aim_told(missed_by)),
+            },
+        )
+        return landed.struck
+
+    def _aim_misses_by(
+        self,
+        caster: CombatantState,
+        target: CombatantState | None,
+        target_hex: hexes.Hex | None,
+    ) -> int:
+        """A targeted spell's aim roll, at a figure or at a hex, and how far
+        it missed by: its total less the DEX it was rolled against, 0 or
+        under for a hit.
+
+        casting-spells.md: magic requiring hitting a target needs an
+        additional DEX roll, 3d6 ≤ DEX. A dodging target's +4-TN is
+        re-mapped onto the caster's effective DEX for this check, and so is
+        the injury-thresholds-death.md -1/-2 band (#296). A Shield on the
+        target comes off it too (tarmar-studio #372).
+
+        Args:
+            caster: The caster.
+            target: The figure the spell would strike: the one named, or the
+                one in the hex named, whose dodge and Shield count the same
+                (house
+                reading ``spell_aimed_at_a_hex``); ``None`` for an empty
+                hex. A figure that has fallen since it dodged dodges
+                nothing.
+            target_hex: The hex the cast named in place of a figure, for the
+                roll's payload, or ``None``.
+        """
+        # A figure the cast names is always active here (_living_target).
+        effective_dex = (
+            caster.adjusted_dexterity
+            - self._action_roll_penalty(caster)
+            - combat_math.dodge_against_spell(target)
+            - combat_math.spell_aim_penalty(target)
+        )
+        aim_record, _sequence = self.roll(
+            AIM_DICE,
+            purpose="spell aim",
+            actor=caster.name,
+            target_number=effective_dex,
+            versus="DEX",
+            roll_under=True,
+            judge=lambda aim: "misses" if aim.total > effective_dex else "on target",
+            extra_payload=(
+                None if target_hex is None else {"target_hex": list(target_hex)}
+            ),
+        )
+        return aim_record.total - effective_dex
+
+    def _spell_recipient(
+        self, caster: CombatantState, spell: Spell, target_id: int | None
+    ) -> CombatantState:
+        """The figure a healing spell heals or a continuing one goes up on:
+        the one its casting names, when the spell reaches that figure, and
+        the caster otherwise.
+
+        A catalog spell reaches a friend beside the caster
+        (:func:`.policy.spell_recipients`), and a cast of it that named any
+        other figure was refused before its roll (:meth:`_recipient_refused`).
+        A working reaches any of the caster's living teammates, conscious or
+        not and however far away (:meth:`.state.BattleState.teammates_of`),
+        and heals the caster when its craft named an enemy, a figure that is
+        dead, or none (house reading ``healing_working_names_its_figure``).
+        Neither falls back to the nearest enemy, as an attack's target does.
+
+        Args:
+            caster: The caster.
+            spell: The spell.
             target_id: The figure the casting names, or ``None``.
         """
-        if is_working_key(spell.key):
-            for teammate in self.state.teammates_of(caster):
-                if teammate.combatant_id == target_id:
-                    return teammate
+        reached = (
+            self.state.teammates_of(caster)
+            if is_working_key(spell.key)
+            else policy.spell_recipients(self.state, caster, spell)
+        )
+        for figure in reached:
+            if figure.combatant_id == target_id:
+                return figure
         return caster
+
+    @staticmethod
+    def _restore(figure: CombatantState, pool: str, amount: int) -> int:
+        """Put up to ``amount`` back in a figure's pool, never past its full
+        value, and return what went back."""
+        current = getattr(figure, pool)
+        restored = max(0, min(amount, getattr(figure, CASTER_POOLS[pool]) - current))
+        setattr(figure, pool, current + restored)
+        return restored
 
     def _narrated_effect(
         self, caster: CombatantState, spell: Spell
@@ -4652,12 +5502,13 @@ class TurnRunner:
         )
         held = band is None
         runaway = band is not None and band.is_runaway
+        outcome = ROLL_HELD if band is None else band.label
         control_sequence = self.emit_roll(
             control.record,
             actor=combatant.name,
             versus=push.control_attribute,
             roll_under=True,
-            outcome="held" if band is None else band.label,
+            outcome=outcome,
         )
         takes_effect = band is None or band.spell_takes_effect
         bonus_applies = band is None or band.push_bonus_applies
@@ -4685,6 +5536,7 @@ class TurnRunner:
                 "takes_effect": takes_effect,
                 "push_bonus": push_bonus,
                 "runaway": runaway,
+                **told_by(control.record, outcome),
             },
         )
         if runaway:
@@ -4698,6 +5550,7 @@ class TurnRunner:
         borrowing: BorrowingRules,
         *,
         cost: int,
+        target_id: int | None = None,
     ) -> None:
         """Roll a borrowing cast's debt roll and narrate its outcome
         (tarmar-engine #28).
@@ -4742,12 +5595,13 @@ class TurnRunner:
             automatic_band=borrowing.automatic_band(),
         )
         held = band is None
+        outcome = ROLL_HELD if held else ROLL_FAILED
         debt_sequence = self.emit_roll(
             debt.record,
             actor=combatant.name,
             versus=borrowing.versus,
             roll_under=True,
-            outcome="held" if held else "failed",
+            outcome=outcome,
         )
         verdict = "holds" if held else "fails"
         self.emit(
@@ -4764,6 +5618,7 @@ class TurnRunner:
                 "debt": combatant.debt,
                 "held": held,
                 "automatic": debt.automatic,
+                **told_by(debt.record, outcome),
             },
         )
         if band is None:
@@ -4795,7 +5650,7 @@ class TurnRunner:
                 chain=[debt_sequence],
             )
         if band.is_runaway:
-            self._begin_runaway(combatant, spell, cost)
+            self._begin_runaway(combatant, spell, cost, target_id=target_id)
 
     # ----------------------------------------------------------------- runaway
     def _runaway_rules(self, combatant: CombatantState) -> RunawayRules:
@@ -4819,6 +5674,8 @@ class TurnRunner:
         spell: Spell,
         original_cost: int,
         caught_from: int | None = None,
+        *,
+        target_id: int | None = None,
     ) -> None:
         """Start a Runaway on a combatant, with injected Runaway rules.
 
@@ -4833,6 +5690,9 @@ class TurnRunner:
             original_cost: The mana its casting cost, pushed mana included.
             caught_from: The combatant a failed helper's anchor caught it
                 from, or ``None``.
+            target_id: The figure its casting named, or ``None``. Kept for a
+                spell a friend was to be under, whom an anchor leaves it on
+                (house reading ``anchored_spell_stays_on_the_friend``).
         """
         magic = self.profile.magic
         if magic is None or magic.runaway is None:
@@ -4852,6 +5712,13 @@ class TurnRunner:
             original_cost=original_cost,
             turns_running=0,
             caught_from=caught_from,
+            target_id=(
+                target_id
+                if spell.continuing
+                and spell.friend_beside
+                and target_id != combatant.combatant_id
+                else None
+            ),
         )
         payload: dict[str, str | int | bool] = {
             "runaway_begins": True,
@@ -4925,6 +5792,8 @@ class TurnRunner:
         )
         if falls:
             self._fall_unconscious(caster, [])
+        if caster.mana <= 0:
+            caster.emptied_by_runaway = True
         death_line = rules.death_line(caster)
         if not drained_pool or death_line is None:
             return
@@ -4959,7 +5828,10 @@ class TurnRunner:
         renew or let lapse, and any other spell, its effect already had,
         simply stops (house reading ``anchored_spell_becomes_the_anchorers``).
         Either way the turns it ran are recorded for its growth
-        (:meth:`_anchored_growth`).
+        (:meth:`_anchored_growth`). One cast on a friend stays on that friend,
+        the anchorer's to renew, and with the friend dead or gone it stops and
+        nothing is recorded (house reading
+        ``anchored_spell_stays_on_the_friend``).
         Failed: the Runaway runs on, and a failed helper is caught by one of
         its own when the rules say so.
 
@@ -5000,15 +5872,16 @@ class TurnRunner:
             rule.dice, purpose="anchor", target=target, automatic_totals=frozenset()
         )
         held = anchor.margin <= 0
+        outcome = ROLL_HELD if held else ROLL_FAILED
         anchor_sequence = self.emit_roll(
             anchor.record,
             actor=anchorer.name,
             versus=rule.attribute,
             roll_under=True,
-            outcome="held" if held else "failed",
+            outcome=outcome,
         )
         caught = not held and helping and rules.helper_failure_catches_helper
-        payload: dict[str, str | int | bool | None] = {
+        payload: dict[str, object] = {
             "spell": spell.key,
             "anchor_target": owner.combatant_id,
             "helper": anchorer.combatant_id if helping else None,
@@ -5018,22 +5891,39 @@ class TurnRunner:
             "paid": cost,
             "mana_left": anchorer.mana,
             "caught": caught,
+            **told_by(anchor.record, outcome),
         }
         whose = f"{owner.name}'s {spell.name}" if helping else spell.name
         paid_note = f" ({cost} mana paid, {anchorer.mana} left)" if helping else ""
         if held:
             owner.runaway = None
-            if spell.key in owner.active_spells:
-                self._end_active_spell(owner, spell.key)
-            if spell.continuing and spell.key not in anchorer.active_spells:
-                anchorer.active_spells.append(spell.key)
-            anchorer.anchored_turns_running[spell.key] = running.turns_running
+            # Whom a continuing spell was on and whom it is on now: one on a
+            # friend stays where it is, if they live.
+            was_on: CombatantState | None = owner
+            now_on: CombatantState | None = anchorer
+            stays = ""
+            if running.target_id is not None:
+                # "target" is the anchor roll's number here.
+                payload["friend"] = running.target_id
+                was_on = now_on = next(
+                    (
+                        figure
+                        for figure in self.state.combatants
+                        if figure.alive and figure.combatant_id == running.target_id
+                    ),
+                    None,
+                )
+                stays = "" if now_on is None else f" on {now_on.name}"
+            for key, figure in self.state.spells_kept_by(owner):
+                if key == spell.key and figure is was_on:
+                    self._end_active_spell(owner, key, figure)
+            control = "it stops"
+            if now_on is not None:
+                anchorer.anchored_turns_running[spell.key] = running.turns_running
+                if spell.continuing:
+                    self._put_spell(anchorer, spell.key, now_on)
+                    control = f"it is {anchorer.name}'s to renew or let lapse{stays}"
             payload["runaway_turns_running"] = running.turns_running
-            control = (
-                f"it is {anchorer.name}'s to renew or let lapse"
-                if spell.continuing
-                else "it stops"
-            )
             self.emit(
                 "status",
                 f"{anchorer.name} anchors {whose} after {running.turns_running} "
@@ -5052,7 +5942,11 @@ class TurnRunner:
         )
         if caught:
             self._begin_runaway(
-                anchorer, spell, running.original_cost, caught_from=owner.combatant_id
+                anchorer,
+                spell,
+                running.original_cost,
+                caught_from=owner.combatant_id,
+                target_id=running.target_id,
             )
 
     # ------------------------------------------------------------ counterspell
@@ -5072,13 +5966,15 @@ class TurnRunner:
     @staticmethod
     def _escalates(caster: CombatantState) -> bool:
         """Does the caster's chosen action press its countered spell again:
-        a cast of the contest's spell at the contest's target?"""
+        a cast of the contest's spell at the contest's target, the same
+        figure or the same hex?"""
         contest = caster.contest
         return (
             contest is not None
             and actions.base_option(caster.chosen_letter) in actions.CAST_OPTIONS
             and caster.chosen_spell == contest.spell_key
-            and caster.chosen_target == contest.target_id
+            and policy.same_recipient(caster, caster.chosen_target, contest.target_id)
+            and TurnRunner._aimed_hex(caster) == contest.target_hex
         )
 
     def _end_contest(self, caster: CombatantState, reason: str) -> None:
@@ -5194,6 +6090,7 @@ class TurnRunner:
         cost: int,
         *,
         target_id: int | None,
+        target_hex: hexes.Hex | None = None,
         true_cast: bool = False,
         stands: bool = True,
     ) -> ContestState | None:
@@ -5228,6 +6125,8 @@ class TurnRunner:
             spell: The spell cast.
             cost: The casting's whole mana, pushed mana included.
             target_id: The figure the casting names, which a contest keeps.
+            target_hex: The hex it is aimed at in place of a figure, which a
+                contest keeps too.
             true_cast: Is this a True cast? The caster's familiarity turns
                 on it (house reading ``true_cast_familiarity``).
             stands: Does a countered casting leave its contest standing on
@@ -5245,7 +6144,8 @@ class TurnRunner:
         for defender in self.state.active_combatants():
             choice = defender.chosen_counter
             if (
-                choice is not None
+                defender.may_act
+                and choice is not None
                 and choice[0] == caster.combatant_id
                 and defender.combatant_id not in self._counters_taken
             ):
@@ -5256,7 +6156,8 @@ class TurnRunner:
                 self.state.active_combatants(),
                 key=lambda combatant: combatant.combatant_id,
             )
-            if (counter := defender.counter) is not None
+            if defender.may_act
+            and (counter := defender.counter) is not None
             and counter.caster_id == caster.combatant_id
         ]
         if not opposing:
@@ -5310,11 +6211,12 @@ class TurnRunner:
         ]
         highest = max(record.total for _, _, record in defender_records)
         through = rules.caster_gets_through(caster_record.total, highest)
+        outcome = "gets through" if through else "countered"
         caster_sequence = self.emit_roll(
             caster_record,
             actor=caster.name,
             versus=attribute,
-            outcome="gets through" if through else "countered",
+            outcome=outcome,
         )
         defender_totals: list[dict[str, int | str | None]] = []
         for defender, counter, record in defender_records:
@@ -5357,6 +6259,7 @@ class TurnRunner:
                 "caster_roll": caster_sequence,
                 "defender_totals": defender_totals,
                 "countered": not through,
+                **told_by(caster_record, outcome),
             },
         )
         if through:
@@ -5368,6 +6271,7 @@ class TurnRunner:
             target_id=target_id,
             defender_ids=defender_ids,
             turns=turns,
+            target_hex=target_hex,
         )
         if stands:
             caster.contest = contest
@@ -5405,6 +6309,7 @@ class TurnRunner:
         reaches_body: bool,
         chain: list[int],
         body_only: bool = False,
+        share_of: tuple[int, int] | None = None,
     ) -> None:
         """Apply post-armour damage and record the roll chain that caused it.
 
@@ -5418,18 +6323,36 @@ class TurnRunner:
         (:meth:`_interruption_roll`; house reading
         ``craft_hit_is_damage_that_lands``). A blow the armour stops
         entirely lands nothing and forces none.
+
+        ``share_of`` is the damage rolled and what it was divided by, for a
+        figure that takes a share of a burst: ``raw`` is then that share, and
+        the line shows the division ("half of 9 is 4") so that it agrees with
+        the roll beside it.
         """
+        share_keys: dict[str, int] = {}
+        share_text = ""
+        if share_of is not None:
+            rolled, divisor = share_of
+            share_keys = {"rolled": rolled, "divisor": divisor}
+            share_text = f"{_share_name(divisor)} of {rolled} is {raw}"
         if net <= 0:
+            if share_text and raw == 0:
+                stopped_text = f"{defender.name} takes no damage ({share_text})"
+            else:
+                stopped_text = (
+                    f"{defender.name}'s armour stops the blow "
+                    f"({share_text or f'{raw} rolled'}, all of it stopped)"
+                )
             self.emit(
                 "damage",
-                f"{defender.name}'s armour stops the blow "
-                f"({raw} rolled, all of it stopped)",
+                stopped_text,
                 actor=attacker.name,
                 payload={
                     "target": defender.combatant_id,
                     "net": 0,
                     "raw": raw,
                     "stopped": raw,
+                    **share_keys,
                 },
             )
             return
@@ -5453,7 +6376,8 @@ class TurnRunner:
         self.emit(
             "damage",
             f"{defender.name} takes {net} damage "
-            f"({raw} rolled less {stopped} stopped by armour; {pools})",
+            f"({f'{share_text},' if share_text else f'{raw} rolled'} less "
+            f"{stopped} stopped by armour; {pools})",
             actor=attacker.name,
             payload={
                 "target": defender.combatant_id,
@@ -5463,6 +6387,7 @@ class TurnRunner:
                 FATIGUE_POOL: defender.fatigue,
                 BODY_POOL: defender.body,
                 "chain": list(chain),
+                **share_keys,
             },
         )
         self.check_unconsciousness(defender, chain)
@@ -5484,12 +6409,16 @@ class TurnRunner:
         """The engine's one fall into unconsciousness: the figure drops,
         the event is logged, a craft standing on it is lost
         (:meth:`_lose_working`, :attr:`~.magic.CastingEnding.UNCONSCIOUS`),
+        the spells it keeps up on friends end (:meth:`_end_cut_off_spells`),
+        any contest over a countered spell of its ends (:meth:`_end_contest`),
         and its grapples end.
 
         The craft is lost after the figure is down, so a craft that borrowed
         makes no debt roll, and what the lost working drains names no rolls
         of its own: the figure's fatal chain stands as the fall left it.
         """
+        # One from before this fall is over: the figure was up again since.
+        combatant.emptied_by_runaway = False
         combatant.conscious = False
         combatant.prone = True
         if chain:
@@ -5502,8 +6431,60 @@ class TurnRunner:
         )
         if combatant.crafting is not None:
             self._lose_working(combatant, CastingEnding.UNCONSCIOUS)
+        self._end_cut_off_spells()
+        self._end_contest(combatant, "unconscious")
         # A figure that has stopped fighting neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
+
+    def _wake(self, figure: CombatantState, healer: CombatantState) -> None:
+        """The engine's one waking: a healing spell has put right all that
+        kept the figure unconscious (Spencer's ruling of 2026-12-15,
+        tarmar-studio #372; house rulings ``healing_wakes`` and
+        ``woken_figure_acts_next_turn``).
+
+        It lies where it fell, facing as it faced, and what the fall ended
+        stays ended: a hold, a craft, a contest over a countered spell and the
+        spells it kept up on friends ended then (a contest still standing on
+        one the engine did not fell ends here), and its Dodge or Defend and any
+        hand-to-hand, which the next turn's start would have cleared, end
+        here. The rolls that felled it are no longer the ones a later death
+        would cite.
+        """
+        self._end_contest(figure, "unconscious")
+        figure.conscious = True
+        figure.prone = True
+        figure.woke_this_turn = True
+        figure.emptied_by_runaway = False
+        figure.defending = figure.dodging = False
+        figure.fatal_chain = []
+        self._leave_hand_to_hand(figure)
+        self.emit(
+            "status",
+            f"{figure.name} wakes, lying where it fell, and can act from the next turn",
+            actor=figure.name,
+            payload={"woken": True, "healer": healer.combatant_id},
+        )
+
+    def _say_why_still_down(
+        self,
+        figure: CombatantState,
+        healer: CombatantState,
+        kept_down_by: tuple[KeptDownBy, ...],
+    ) -> None:
+        """Log what keeps a figure unconscious that a healing spell has just
+        healed (tarmar-studio #372): all that the rules still find, or, where
+        they find nothing, that it is the Game Master's to wake."""
+        causes = kept_down_by or (KeptDownBy.GAME_MASTER,)
+        reasons = " and ".join(KEPT_DOWN_WORDS[cause] for cause in causes)
+        self.emit(
+            "status",
+            f"{figure.name} stays unconscious: {reasons}",
+            actor=figure.name,
+            payload={
+                "kept_down_by": [cause.value for cause in causes],
+                "healer": healer.combatant_id,
+            },
+        )
 
 
 def run_turn(

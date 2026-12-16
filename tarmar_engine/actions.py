@@ -35,6 +35,12 @@ minted letter.
 DISENGAGE_OPTION = "n"
 HTH_DISENGAGE_OPTION = "v"
 
+# STEP INSIDE (Spencer's direction of 2026-12-15, tarmar-studio #369): "Get
+# inside a longer weapon than yours; its holder strikes first", y on the
+# Engaged Figures table. It needs none of "Entering Hand-to-Hand"'s
+# conditions and makes no attack.
+STEP_INSIDE_OPTION = "y"
+
 # Letter -> option name, exactly as action-options.md prints them.
 DISENGAGED_OPTIONS: dict[str, str] = {
     "a": "MOVE",
@@ -60,6 +66,7 @@ ENGAGED_OPTIONS: dict[str, str] = {
     "r": "CAST SPELL",
     "s": "DISBELIEVE",
     "w": "SHEATHE WEAPON",
+    STEP_INSIDE_OPTION: "STEP INSIDE",
 }
 
 HTH_OPTIONS: dict[str, str] = {
@@ -108,6 +115,7 @@ IMPLEMENTED: frozenset[str] = frozenset(
         HTH_DISENGAGE_OPTION,
         "w",
         "x",
+        STEP_INSIDE_OPTION,
     }
 )
 
@@ -134,10 +142,12 @@ MOVE_VARIANTS: dict[str, str] = {
 # placed hex.
 CHARGE_OPTIONS: frozenset[str] = frozenset({"b", CHARGE_HTH_OPTION})
 # The options whose chooser closes into hand-to-hand with the enemy it aims
-# at: ATTEMPT HTH, an HTH ATTACK and a CHARGE ATTACK into hand-to-hand. An
-# enemy that chose one at a figure agrees to hand-to-hand with it ("they
-# close in too", ``combat_math.hth_entry_reason``).
-CLOSING_INTO_HTH_OPTIONS: frozenset[str] = frozenset({"o", "t", CHARGE_HTH_OPTION})
+# at: ATTEMPT HTH, an HTH ATTACK, a CHARGE ATTACK into hand-to-hand and STEP
+# INSIDE. An enemy that chose one at a figure agrees to hand-to-hand with it
+# ("they close in too", ``combat_math.hth_entry_reason``).
+CLOSING_INTO_HTH_OPTIONS: frozenset[str] = frozenset(
+    {"o", "t", CHARGE_HTH_OPTION, STEP_INSIDE_OPTION}
+)
 
 # turn-sequence.md: "any combatant may hold their Initial Movement and move
 # in Final Movement instead" (tarmar-studio #819). A yielded option is the
@@ -272,6 +282,20 @@ REFUSED_WHILE_HOLDING = "holding"
 SHOT_OPTIONS: frozenset[str] = frozenset({"f", "l"})
 REFUSED_SHOT_IN_HAND_TO_HAND = "shot_in_hand_to_hand"
 
+# The options that swing the weapon in hand: ATTACK (j) and CHARGE ATTACK (b).
+# With a long weapon one chosen before an enemy came into hand-to-hand with
+# the figure is refused when it acts, its turn lost: inside its reach a long
+# weapon strikes no one (Spencer's direction of 2026-12-15, tarmar-studio
+# #369). The refusal's ``stale_choice_refused`` is
+# :data:`REFUSED_LONG_WEAPON_IN_HAND_TO_HAND`.
+SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
+REFUSED_LONG_WEAPON_IN_HAND_TO_HAND = "long_weapon_in_hand_to_hand"
+# The ``stale_choice_refused`` of one of them whose weapon was fumbled away
+# or broken after it was chosen and before the figure acted, by its free
+# attack at an enemy stepping inside: bare hands make no ATTACK, so the blow
+# is lost (a reading of tarmar-studio #369).
+REFUSED_WEAPON_LOST = "weapon_lost"
+
 
 def legal_actions(
     *,
@@ -297,6 +321,7 @@ def legal_actions(
     can_charge_hth: bool = False,
     swings_in_close: bool = False,
     can_sheathe: bool = False,
+    can_step_inside: bool = False,
 ) -> list[str]:
     """The implemented option keys legal for an actor's situation.
 
@@ -347,9 +372,9 @@ def legal_actions(
     SPELL — Hands free (a weapon in hand drops, free) or no-gesture spell"
     when it has a spell (Spencer's ruling of 2026-12-08, tarmar-engine
     #116). With
-    ``swings_in_close``, a hand weapon in hand that is no dagger (a bow or
-    crossbow makes no melee attack), j ATTACK comes
-    last: the weapon kept in close swings at its partner at range zero, −4
+    ``swings_in_close``, a medium weapon in hand (a bow or crossbow makes no
+    melee attack, and a long weapon none in close, tarmar-studio #369), j
+    ATTACK comes last: the weapon kept in close swings at its partner at range zero, −4
     to hit (Spencer's rulings of 2026-12-08, tarmar-engine #116). No j at a
     third enemy beside it (coordinator's ruling under the standing rule;
     Spencer may overrule).
@@ -358,6 +383,10 @@ def legal_actions(
     tarmar-engine #116): SHEATHE WEAPON comes last, w to an engaged figure
     that is standing and x in hand-to-hand. A disengaged figure is not
     offered it, nor a held one (its menu is the hold's, #122).
+
+    ``can_step_inside`` (tarmar-studio #369): y STEP INSIDE, for a standing
+    figure engaged and beside an enemy whose weapon is longer than its own
+    (``weapons.is_longer``). It comes last of all.
 
     New keys are appended after the historic ones, so a menu scored as
     before ties the way it did before.
@@ -399,6 +428,8 @@ def legal_actions(
             letters.append("q")
         if can_sheathe:
             letters.append("w")
+        if can_step_inside:
+            letters.append(STEP_INSIDE_OPTION)
         return letters
     letters = ["c"]
     if can_run:

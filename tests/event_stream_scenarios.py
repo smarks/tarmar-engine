@@ -321,7 +321,144 @@ on seeds 1 and 2). No event of another kind, no decision, no event count
 and no final state changed, and with the STR term held at 0 the same
 events change in the same battles and nothing else does.
 
-The battles are the replay guards' own (``replay_scenarios``), run two ways:
+Re-recorded for tarmar-studio #368, the Ball's burst and scatter. Eleven of
+the 23 battles changed, every one of them drawn from its menus by mages who
+know Fire Ball, and each is as it was, every menu included, up to the moment
+a Fire Ball lands:
+
+* one that hit, where the line saying where it bursts and whom it strikes
+  comes between the aim and the damage roll: duel-mages on seeds 2 and 4 and
+  standoff-mages on seed 2, where the caster stood beside its target and took
+  half; teams-mages on seeds 3 and 4, where it caught a second figure; and
+  skirmish-mages on seed 2 and standoff-mages on seed 1, where it struck its
+  target alone, as before;
+* one that missed, where the roll for its direction comes after the line
+  saying so: skirmish-mages on seeds 1 and 4, standoff-mages on seed 4 and
+  teams-mages on seed 6.
+
+From there the dice and the draws fall differently and the battle is another
+one, ending in a different state. The other twelve, the four the AI plays
+among them, replay event for event. The one anchor roll the battles made, in
+teams-mages on seed 6, went with its draws, so teams-mages on seed 14, which
+makes one, joins the fixture; no Ball lands in it, and the engine before the
+change logs the same battle. With the STR term held at 0 the same eleven
+battles change from the same event.
+
+Re-recorded again for #368's price for a Ball, which counts everyone its
+burst would strike, where it is aimed and where a miss may carry it. The 20
+battles of mages changed, in 343 decisions, and nothing but a menu did:
+
+* CAST SPELL Fire Ball and its borrowing copies, 342 decisions: the target's
+  own forecast as before, then the burst's working after it and the score
+  that comes to. Of the 567 such candidates the score went up in 444 (a miss
+  still does some damage, or a second enemy is in the burst), down in 89
+  (the caster or a friend is in it) and nowhere in 34;
+* standoff-mages on seed 1, one decision of the Caster's in hand-to-hand: the
+  working of its DISENGAGE reads what the Blade's own menu would play once the
+  Caster is free and two hexes off, now a Fire Ball at it where it was
+  Fatigue. It is struck 1.174 a turn where it read 1.179, and the score is
+  the 0.000 it was.
+
+No choice, other event or final state changed: these figures draw from their
+menus, and the draws do not read the scores. With the STR term held at 0 the
+same 343 decisions change.
+
+Re-recorded for tarmar-studio #372, Heal on the caster or a friend beside
+them. 22 of the 24 battles changed. Every Heal on a menu now names the figure
+it would go to, the caster by their own id where the candidate named nobody:
+
+* in the 14 battles with no teams that cast anything, 239 decisions changed,
+  and in their Heal candidates' ``target_id`` alone. Three of them (standoff
+  on seed 2, duel-mages on seed 1, standoff-mages on seed 3) end with a figure
+  whose last choice was a Heal, so the state they end in names it too. Two
+  more hold a Heal whose casting roll was strong, which restored 1 Body as
+  well: skirmish-mages on seed 4, where the next line about that figure
+  carries the Body it now has, and standoff-mages on seed 4;
+* the 8 battles of teams offer a Heal on each friend beside the caster, so
+  the seeded draw lands elsewhere from the first decision and each is another
+  battle, ending in a different state.
+
+The anchor roll of teams-mages on seed 14 went with its draws, so
+standoff-mages on seed 14, which makes one, joins the fixture. With the STR
+term held at 0 the same 22 battles change, in the same 239 decisions outside
+the teams.
+
+Re-recorded for #372 again, Shield on the same figures and against aimed
+spells. All 25 battles changed:
+
+* in the 17 with no teams, 271 decisions changed. In 269 only their Shield
+  candidates' ``target_id`` did, the caster's own id where it was nobody
+  (duel-mages on seed 3 ends with a figure whose last choice was one). The
+  other two, one in duel-mages on seed 4 and one in standoff-mages on seed 4,
+  weigh spells at an enemy under a Shield, whose aim is now worked on a DEX 1
+  lower, and the aim roll that follows each is made against it: the same dice
+  and the same outcome;
+* the 8 battles of teams offer a Shield on each friend beside the caster, so
+  the seeded draw lands elsewhere from the first decision and each is another
+  battle, ending in a different state.
+
+teams-mages on seed 38, in which one friend keeps a Shield up on another until
+that other dies, joins the fixture. With the STR term held at 0 the same 25
+battles change, in the same 271 decisions outside the teams.
+
+Re-recorded for tarmar-studio #363's sign of how a roll came out, which the
+line after the roll now carries in its payload as ``purpose`` and ``outcome``.
+23 of the 26 battles changed, in 225 such lines between them and in nothing
+but the two keys: 111 after a Control Roll, 39 after a counter, 35 after a
+debt roll, 32 after a spell's aim, 4 after an anchor roll and 4 after a
+survival save. No message, roll or order changed, and no final state. Skirmish
+on seeds 1 and 2 and standoff on seed 2 roll nothing so told, and replay as
+they were. With the STR term held at 0 it is 223 lines in the same 23 battles.
+
+Re-recorded for v0.9.33's fuller words for a DODGE, "+4 TN vs missiles and
+thrown weapons, -4 DEX to aim a spell at it" where they said "+4 TN vs
+missiles", on the menu and in the log's "Bowman dodges" line. 25 of the 26
+battles changed, all but duel-mages on seed 4, which offers no DODGE: 364
+decisions whose menu does, and 30 lines of a figure that dodged, in 17 battles.
+With the old words put back every event and final state is equal to the
+recording before. With the STR term held at 0 it is 366 decisions and the same
+30 lines. The rules for a held figure and for Weapon Parry that the release
+also has change nothing recorded here: run with them and without, every event
+and final state is equal.
+
+Re-recorded for #372's Heal that wakes a friend. Nobody wakes in the 26 battles
+above: every friend in them who is down and whom a Heal is offered on is kept
+down by more than lost Fatigue. So no event but a decision changed, no choice and no
+score, and no final state but for the mark that a Runaway emptied a figure's
+mana:
+
+* 28 decisions in 6 battles of teams word a Heal on such a friend anew: "and
+  more than lost Fatigue keeps them unconscious" where they said that healing
+  wakes no one;
+* 21 battles end with the mark on one figure or more.
+
+Two battles join the fixture: teams-mages on seed 166, run for twelve turns,
+where a Heal drawn from the menu wakes a friend in turn 8 who stands and fights
+on; and the same board played by the computer's own choices on seed 185, where
+it wakes one in turn 6. With the STR term held at 0 the same battles change, in
+the same 28 decisions.
+
+Re-recorded for tarmar-studio #369, weapon lengths and STEP INSIDE. Every
+figure above fights with a broadsword, a spear, a bow or bare hands, so nobody
+has a long weapon, and one battle of the 28 changed: in teams-mages-lifted on
+seed 2 a figure whose sword a fumble took is offered STEP INSIDE at a
+swordsman, and the seeded draw then lands elsewhere and it is another battle.
+With the STR term held at 0 the same battle changes from the same menu.
+
+Two battles join the fixture, a dagger against a pike, both played by the
+computer: on seed 5 the dagger is let in, stopped and let in, and on seed 14
+stopped, let in and later let in again. The pike's chosen attack is lost with
+the enemy inside in both.
+
+Re-recorded for the words that say where a Ball bursts, "bursts 1 hex east of
+where they stand" or "bursts 3 hexes from where they stand (2 north-east, 1
+east)" where they said "bursts in the hex 1 hex east". 25 such lines changed, in
+14 battles. With the old words put back every event and final state
+is equal to the recording before, and the same is so with the STR term held at
+0.
+
+The battles are the replay guards' own (``replay_scenarios``), but for the
+dagger and the pike, run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
   choice;
@@ -351,9 +488,15 @@ from pathlib import Path
 from tarmar_engine import engine, policy
 from tarmar_engine.magic import CHANNEL, COUNTER_BOUNDS, PUSH_CAP, MagicRules
 from tarmar_engine.profile import TarmarProfile
-from tarmar_engine.state import BattleState, CombatantState
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    WeaponLength,
+    WeaponState,
+)
 
 from . import replay_scenarios
+from .replay_scenarios import _figure
 from .test_borrowing import example_borrowing_rules
 from .test_channel import example_channel_rules
 from .test_counterspell import example_counterspell_rules
@@ -484,6 +627,36 @@ class RecordedBattle:
         return f"{self.name}-seed{self.seed}"
 
 
+def dagger_against_pike() -> BattleState:
+    """Two fighters a charge apart, one with the shortest weapon and one with
+    a long one, armoured so that a free attack does not always tell."""
+    dagger = WeaponState(
+        item_id="dagger",
+        name="Dagger",
+        weapon_class="Piercing",
+        damage="1d6-1",
+        hth_usable=True,
+        length=WeaponLength.SHORT,
+    )
+    pike = WeaponState(
+        item_id="pike",
+        name="Pike",
+        weapon_class="Heavy Thrusting",
+        damage="2d6+1",
+        str_req=12,
+        two_handed=True,
+        length=WeaponLength.LONG,
+    )
+    fighters = [
+        _figure(1, name="Dirk", q=-2, r=0, facing=0, dexterity=13, weapon=dagger),
+        _figure(2, name="Piker", q=2, r=0, facing=3, dexterity=11, weapon=pike),
+    ]
+    for fighter in fighters:
+        fighter.stops = 3
+        fighter.fatigue = fighter.max_fatigue = 14
+    return BattleState(arena_radius=6, combatants=fighters)
+
+
 def _battles() -> list[RecordedBattle]:
     scenarios = replay_scenarios.SCENARIOS
     # The two replay battles with a caster in them; the others cast nothing.
@@ -511,11 +684,34 @@ def _battles() -> list[RecordedBattle]:
     ]
     # tarmar-engine #116 grew the menus a seeded draw lands on, and the one
     # anchor roll the battles above made (skirmish-mages on seed 2) went with
-    # it: this battle makes one, so the guard still covers anchoring.
+    # it: seed 6 made one, until the Ball's burst (tarmar-studio #368) moved
+    # its dice too, and seed 14 until Heal on a friend (tarmar-studio #372)
+    # lengthened the menus of teams. Standoff on seed 14 makes one, so the
+    # guard still covers anchoring, and has no teams to lengthen its menus.
     anchored = [
-        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 6, 8)
+        RecordedBattle(f"{name}-mages", armed(scenarios[name]), magic, True, seed, 8)
+        for name, seed in (("teams", 6), ("teams", 14), ("standoff", 14))
     ]
-    return plain + mages + lifted + anchored
+    # One friend keeps a Shield up on another for three turns, until that
+    # other dies (tarmar-studio #372).
+    shielded = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 38, 8)
+    ]
+    # A Heal wakes a friend (tarmar-studio #372): one drawn from the menu in
+    # turn 8, who then fights on, and one whom the computer, choosing for
+    # every figure, sets out to wake in turn 6.
+    woken = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 166, 12),
+        RecordedBattle(
+            "teams-mages-played", armed(scenarios["teams"]), magic, False, 185, 10
+        ),
+    ]
+    # STEP INSIDE, stopped by the free attack and not (tarmar-studio #369).
+    stepped = [
+        RecordedBattle("reach", dagger_against_pike, None, False, seed, 8)
+        for seed in (5, 14)
+    ]
+    return plain + mages + lifted + anchored + shielded + woken + stepped
 
 
 #: Every battle of the fixture.

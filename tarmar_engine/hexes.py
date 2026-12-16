@@ -203,9 +203,22 @@ class HexBearing:
             return f"{hexes_text(self.distance)} {self.compass}"
         if self.aside is None:
             return f"{hexes_text(self.distance)} {self.direction}"
+        return f"{hexes_text(self.distance)} {self._legs_text}"
+
+    def text_from(self, place: str) -> str:
+        """The bearing with the ``place`` it is counted from: ``"3 hexes
+        north-east of where they stand"``, or for a hex off the six lines
+        ``"3 hexes from where they stand (2 north-east, 1 east)"``."""
+        if self.aside is None or self.compass is not None:
+            return f"{self.text} of {place}"
+        return f"{hexes_text(self.distance)} from {place} {self._legs_text}"
+
+    @property
+    def _legs_text(self) -> str:
+        """The two legs to a hex off the six lines, in brackets."""
         return (
-            f"{hexes_text(self.distance)} ({self.direction_hexes} "
-            f"{self.direction}, {self.aside_hexes} {self.aside})"
+            f"({self.direction_hexes} {self.direction}, "
+            f"{self.aside_hexes} {self.aside})"
         )
 
     def payload(self) -> dict[str, object]:
@@ -442,6 +455,47 @@ def thrown_range_penalty(distance_hexes: int) -> int:
 def in_arena(position: Hex, radius: int) -> bool:
     """Is the hex inside the open circular arena of the given radius?"""
     return distance((0, 0), position) <= radius
+
+
+def as_hex(named: object) -> Hex:
+    """A hex a caller names, as the tuple every comparison in the engine
+    needs: the one place a hex that came as a list, as JSON brings it, is
+    made one (tarmar-studio #365).
+
+    Raises:
+        ValueError: ``named`` is not a pair of whole numbers, in words that
+            follow "cannot aim at [it]: ".
+    """
+    if (
+        isinstance(named, (list, tuple))
+        and len(named) == 2
+        # A bool is an int to Python, and no coordinate.
+        and all(type(coordinate) is int for coordinate in named)
+    ):
+        return (named[0], named[1])
+    raise ValueError("a hex is named by two whole numbers")
+
+
+def aimed_hex_text(origin: Hex, cell: Hex, *, preposition: str) -> str:
+    """Where a hex something is aimed at lies, for a figure standing in
+    ``origin``: "3 hexes north-east of where they stand", or, after the
+    ``preposition`` its sentence needs there, "at their own hex"
+    (tarmar-engine #97: by its bearing, never by its coordinates)."""
+    if cell == origin:
+        return f"{preposition} their own hex"
+    return bearing(origin, cell).text_from("where they stand")
+
+
+def arena_hexes(radius: int) -> tuple[Hex, ...]:
+    """Every hex of the open circular arena of the given radius: the centre,
+    then each :func:`ring` out to the rim."""
+    return tuple(cell for span in range(radius + 1) for cell in ring(span))
+
+
+def hexes_around(center: Hex, radius: int) -> tuple[Hex, ...]:
+    """Every hex within ``radius`` steps of ``center``: itself, then each
+    :func:`ring` out, whether or not a board holds them."""
+    return tuple((center[0] + q, center[1] + r) for q, r in arena_hexes(radius))
 
 
 def step_towards(

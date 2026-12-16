@@ -285,8 +285,9 @@ hands free or no-gesture spell": no weapon in hand, or Spell Mastery 2). No
 on the issue's open question; Spencer may overrule). Since v0.9.31 (#116) a
 figure holding a weapon that is no dagger drops it to strike (t) and is
 offered `j` at its partner, at range zero, −4 to hit; until then it had no
-`j` at all and punched beside the weapon. Since then too every cast is
-offered, a weapon in hand dropped, free, for one that needs the hands (the
+`j` at all and punched beside the weapon. Since v0.9.33 what a weapon does
+there is its length's to say ("Weapon reach and STEP INSIDE"). Since v0.9.31
+too every cast is offered, a weapon in hand dropped, free, for one that needs the hands (the
 table now reads "Hands free (a weapon in hand drops, free) or no-gesture
 spell"), and `x` SHEATHE WEAPON slings a weapon in hand. The struck figure strikes back at
 +4 with no entry condition. `v` outside a
@@ -304,7 +305,7 @@ the hexes, `refusal` says why a hex is not one.
 
 | Kind | Options | Hex | When |
 |---|---|---|---|
-| shift | `j`, `k`, `m`, `o`, `r` | adjacent, footprint clear, still engaged with every enemy it was engaged with | Initial Movement |
+| shift | `j`, `k`, `m`, `o`, `r`, `w`, `y` | adjacent, footprint clear, still engaged with every enemy it was engaged with, and since v0.9.33 beside a target it needs there ("A Shift ends beside its target") | Initial Movement |
 | step | `n`, `v` (and Struggle Free) | adjacent, footprint clear | Actions |
 | gait | `a`, `sprint`, `c`, `d`, `a_yield`, `sprint_yield`, `c_yield` | reached within the gait along a clear path, stopping where it would be engaged | its movement phase |
 
@@ -542,7 +543,8 @@ changes.
   ends, with a `status` event carrying `contest_ended`, `spell`, `reason`
   and `turns`, when the caster chooses anything else (`another_action`, in
   phase 3), when the pressed cast meets no counter (`unopposed`; it then
-  casts as an ordinary cast), or when the caster gets through (`through`).
+  casts as an ordinary cast), when the caster gets through (`through`), or
+  when the caster falls unconscious (`unconscious`, since v0.9.33).
 - **Lapsed.** A counter no cast meets lapses at the end of the Actions
   phase, its mana spent: a `status` event carrying `counter_lapsed`,
   `caster` and `mana`.
@@ -1749,7 +1751,8 @@ For a consuming game:
   no dagger is dropped first, with the same line and payload, and the
   figure strikes back bare-handed at the HTH +4; a drawn dagger strikes as
   before. `weapons.holds_weapon_unusable_in_close` says whether a figure
-  holds such a weapon. House reading `hand_to_hand_needs_free_hands`.
+  holds such a weapon. House reading `hand_to_hand_needs_free_hands`. Since
+  v0.9.33 "no dagger" here and in the next point reads "not short".
 - **A weapon kept in close swings at range zero, −4 (#116).** In
   hand-to-hand a figure holding a hand weapon that is no dagger (not a bow
   or crossbow) is offered ATTACK (j) at its partner, last on the HTH menu,
@@ -1778,7 +1781,8 @@ For a consuming game:
   board's reading, and `None`, the default, reads the attacker's
   `hth_with`, `combat_math.in_close`); `combat_math.swings_at_range_zero(
   attacker, *, close)` no longer takes the defender, and
-  `combat_math.strikes_with_a_dagger_in_close(attacker, *, close)` is new.
+  `combat_math.strikes_with_a_dagger_in_close(attacker, *, close)` is new
+  (`strikes_short_in_close` since v0.9.33).
   House reading
   `weapon_kept_in_close_swings_at_range_zero`. A missile weapon gets no
   range-zero rule: the HTH menu offers no shot, and a shot chosen before the
@@ -2152,6 +2156,476 @@ side by side instead of sharing a hex, and a squeeze ignores every defence
 the held figure has against being hit. It is a spec-only release: no code,
 score, die, catalog entry or event changes. Two drift tests and the comments
 that quoted the old wording quote the new.
+
+## What changed since v0.9.32 (v0.9.33)
+
+Each has its own section below.
+
+- **Magic.** A damaging spell may be aimed at any hex. A Ball bursts over seven
+  hexes and scatters on a miss. Heal and Shield go on a friend beside the
+  caster, a Heal can wake one, and a Shield makes a spell harder to aim at it.
+- **Fighting.** Every melee weapon is long, medium or short, which decides what
+  it does in hand-to-hand, and a figure may STEP INSIDE a longer one. A Shift
+  made with an option that needs its target beside the figure ends there. Weapon
+  Parry adds to a Defend. A shield gives nothing beside a weapon that takes both
+  hands, nor to a held figure, whose Dodge no longer helps against a spell. In
+  the turn a hold ends, neither of its two figures forces a retreat or is forced
+  into one.
+- **The log.** The line that tells how a roll came out carries it as data, in a
+  Tarmar battle and a Classic one.
+- **Saved battles.** Those saved by v0.9.32 load and play on, and those saved by
+  this release load in v0.9.31 and v0.9.32.
+- **The rules pages.** Nine under `tarmar_engine/spec/` changed with the rules,
+  for a game that shows them.
+
+What a game has to do, beyond moving the pin:
+
+| Do | Section |
+|---|---|
+| Send `WeaponState.length` and `two_handed` on every weapon | Weapon reach; A shield and a weapon that takes both hands |
+| Send `shield_bonus`, `shield_stops` and `shield_dex_penalty` of the shield carried ready, whatever is in hand | A shield and a weapon that takes both hands |
+| Send `weapon_parry_level` | Held figures, the turn a hold ends, and Weapon Parry |
+| Read `CombatantState.adjusted_dexterity` where it shows or rolls against DEX | A shield and a weapon that takes both hands |
+| Read a cast's `target_id` as whom the spell goes on, which may be a friend or the caster, and expect a row of Heal and of Shield for each of them | Heal and Shield on a friend |
+| Have words for the option `y`, and for the new payloads it words itself | Weapon reach, and each section's account of its events |
+| Pass the candidate's `target_id` when it asks for an option's hexes | A Shift ends beside its target |
+| Keep a figure's entry in `figure_additions` with it, if it saves one figure by itself | Rolling back to v0.9.32 |
+
+A field not sent keeps its default, under which a weapon is medium and
+one-handed, and a figure has no Weapon Parry. One public name went:
+`combat_math.strikes_with_a_dagger_in_close` is `strikes_short_in_close`.
+
+## Spells aimed at a hex (v0.9.33)
+
+A player may aim a damaging, targeted spell (every element's Missile, Ball
+and Bolt) at any hex on the board in place of a figure (Spencer's ruling of
+2026-12-15, tarmar-studio #365).
+
+- **Choosing.** `Candidate.target_hex` is an axial `(q, r)` or `None`, and is
+  in `to_payload()` as `"target_hex": [q, r]` only when one is named, so a
+  candidate without one logs as before. A candidate aimed at a hex has no
+  `target_id`; one with both raises `ValueError`. The menu lists casts at
+  figures, as it did, and the AI names no hex. A caller takes a cast off the
+  menu, plain, pushed, borrowing or True, and aims it with
+  `policy.aimed_at_hex(state, actor, candidate, target_hex)`, the one way to
+  make such a cast: it clears the figure, its forecast and its score, words
+  the rationale for the hex, sets `escalate` from the contest's own hex, and
+  raises `ValueError` for a hex the cast may not name. A hex is any pair of
+  whole numbers, a list from JSON included, and is made a tuple; a
+  `Candidate` given anything else raises `ValueError`.
+- **Which hexes.** `policy.legal_aim_hexes(state, actor, spell_key)` is every
+  hex such a cast may name, and `()` for a spell that takes none.
+  `policy.aim_refusal` gives the reason for any other. The engine refuses it
+  in an `info` event (`target_hex_refused`, `bearing`, `reason`, `spell`)
+  before anything is rolled or spent, and casts at nobody else instead. An
+  option that casts nothing and names a hex is refused in the same event, and
+  its action is lost.
+- **The step back.** The engine's own walk-slow step before a cast never
+  takes the caster into the hex they aimed at, nor into a Ball's burst: they
+  step elsewhere or stand. The turn to face that enemy swings no part of a
+  large body into them either: the caster keeps its facing.
+- **Landing.** The aim roll is the same, and its payload gains `target_hex`.
+  A dodging figure in the hex takes its dodge off the roll as if it had been
+  named, so aiming at the hex never gets round a dodge. A hit strikes the
+  living figure in that hex, whoever it is; with nobody there an `info` event
+  says so (`struck: []`). A caster it knocks out, aiming at their own hex,
+  makes no debt roll; a True cast's drain is still taken.
+- **Contests.** `ContestState.target_hex` keeps the aim of a countered cast.
+  Casting the spell at the same hex again presses it; any other choice ends
+  the contest. The menu names no hex, so it flags no cast `escalate` for
+  such a contest; `aimed_at_hex` does.
+- **True Magic.** A True cast of a catalog spell may be aimed at a hex. A
+  working may not: the craft action is refused in the same event, gathers
+  nothing, and a craft that stands goes on standing.
+- **Snapshot.** `CombatantState.chosen_target_hex` and a contest's
+  `target_hex` are written only when set, and beside the figures, as every
+  field new in this release is ("Rolling back to v0.9.32"). A snapshot saved
+  before this loads with `None`.
+
+The readings are in `tarmar_engine.house_rulings`
+(`spell_aimed_at_any_hex`, `spell_aimed_at_a_hex`,
+`workings_are_aimed_at_figures`, `step_back_shuns_the_aim`,
+`felled_by_their_own_spell`).
+
+## The Ball's burst and scatter (v0.9.33)
+
+Every element's Ball strikes an area (Spencer's ruling of 2026-12-15,
+tarmar-studio #368): full damage in the hex it lands in and half in the six
+around it, to everyone there, the caster and friends included. One that misses
+goes wide and bursts there the same way.
+
+- **The area is data.** `Spell.burst` is a `BurstRules` (`edge_divisor`,
+  `edge_radius`, `scatter_dice`, `miss_bands`) on every Ball and `None` on any
+  other spell, a working included. `tarmar_engine.burst` reads it against the
+  board (`burst_at`, `center_on`, `scattered_center`), for the engine and for a
+  caller drawing what a cast would cover.
+- **The center.** The hex the cast names, or the hex the named figure stands in
+  as it lands (of several, the one nearest the caster). An aim that missed by 1
+  to 3 goes one hex wide, by 4 to 6 two, by 7 or more three, in the direction
+  of a 1d6: 1 is east, then counter-clockwise (`hexes.DIRECTION_NAMES`). It may
+  land off the board; only hexes on the board are struck.
+- **Events.** After the aim roll (and the `info` line of a miss): a `roll` of
+  purpose `"spell scatter"`, for a miss only; a `status` with `{"spell",
+  "burst": true, "center", "hexes", "struck", "scattered"}`, the center first
+  in `hexes` and `struck` in the order struck; one `"spell damage"` roll, if it
+  struck anyone; and a `damage` event for each figure struck.
+- **A share.** A halved share's line says so, "takes 2 damage (half of 9 is 4,
+  less 2 stopped by armour; ...)", and its payload adds `rolled` (9) and
+  `divisor` (2); `raw` is the share (4), so `raw - stopped == net` holds as it
+  always has. A full share's line and payload are unchanged.
+- **The AI's price.** It aims a Ball at its nearest enemy, as before, and
+  scores it by everyone it would strike where it is aimed and where a miss may
+  carry it: its own side against it, conscious or not, and an enemy already
+  down for nothing. The rationale prints both parts. The candidate's `forecast`
+  is still its target's alone.
+- **At once.** Whom it strikes is settled as it lands, so a caster their own
+  Ball fells still strikes everyone in it.
+
+The readings are in `tarmar_engine.house_rulings` (`ball_burst` and the other
+`ball_` entries, `workings_do_not_burst`).
+
+## Heal and Shield on a friend (v0.9.33)
+
+Heal and Shield work on the caster or a friend beside the caster (Spencer's
+rulings of 2026-12-15, tarmar-studio #372). Heal restores 1d6 Fatigue as
+before, and 1 Body too on a strong casting roll. Shield adds 1 to the Target
+Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
+
+- **Which spells.** `Spell.friend_beside` marks them. `Spell.body_when_strong`
+  is the Body a strong roll restores, `Spell.aim_penalty` what a Shield takes
+  off an aim roll.
+- **Choosing.** The menu lists one cast for each figure the spell may be put
+  on, the caster first, `target_id` naming it: the caster's own id, or a
+  friend's. It lists them whether or not `every_target` is set. A cast with no
+  `target_id` is the caster's own, as in a save or a replay made before this.
+  `policy.spell_recipients(state, caster, spell)` is that list, and
+  `policy.recipient_refusal(state, caster, figure)` says why a figure is not on
+  it.
+- **A friend** is a living teammate, conscious or not, in a hex next to the
+  caster when the spell is cast. One who has died or walked off by then is
+  refused in an `info` event (`spell`, `target_refused`, `reason`) before
+  anything is rolled or spent, and the spell goes on nobody instead.
+- **Moving.** The engine's step back before the cast, and the turn that ends
+  it, keep the caster beside the friend they named. The caster does not turn to
+  face them.
+- **The event.** The `healed` status is as it was, with the friend's id under
+  `target`. When a strong roll gave Body back it adds `body_healed` and `body`:
+  "Ada heals 9 fatigue for Brin (29/40) and 1 body (21/27)".
+- **A strong roll** is one whose success tier, in the injected magic rules,
+  gives an effect bonus. With no magic rules there is none.
+- **A friend's Shield** is kept on the friend, in
+  `CombatantState.friend_spells`, a list of `FriendSpell` (`spell_key`,
+  `caster_id`); `active_spells` is still a figure's own spells on itself.
+  `combat_math.spells_on(figure)` is every continuing spell up on a figure,
+  each counted once however many keep it up, and every Target Number, aim roll
+  and forecast reads it. `BattleState.spells_kept_by(caster)` is every one a
+  caster keeps up, with the figure it is on.
+- **Against spells.** The 1 comes off any aim roll made at a shielded figure:
+  a cast that names them or the hex they stand in, and a Ball's. It is off
+  for a figure that is down too, where a dodge is lost. It changes nothing
+  else a spell does.
+- **Renewing.** The caster pays for each in phase 2, their own first. The
+  events are as they were, and for a friend's the line names the friend and the
+  payload adds `target`: "Ada renews Shield on Brin (1 mana, 8 left)". The
+  cast's own event does too: "Shield shimmers around Brin". A friend who walks
+  away, or falls, keeps it.
+- **Ending.** It ends as any continuing spell does: unpaid, in a grapple
+  without the mastery, or when its caster begins a craft. It also ends at once
+  when the caster falls or dies or the friend dies, in a `status` event
+  (`spell`, `target`, `ended`). Phase 2 ends one whose caster or friend a Game
+  Master has struck down or removed between turns, or moved to another side,
+  before the caster pays for it: "Shield on Brin ends: Brin and Ada are no
+  longer friends".
+- **Runaways.** `RunawayState.target_id` is the friend a Shield that ran away
+  was cast on. Anchored, it stays on that friend, the anchorer's to renew, and
+  the anchor's payload adds `friend`, since its `target` is the roll's number;
+  with the friend dead or gone it stops.
+- **Contests.** A countered Heal or Shield is pressed by casting it on the same
+  figure.
+- **Waking.** A healing spell, Heal or a working, wakes an unconscious figure
+  when it leaves nothing that keeps it down: Fatigue and Body both above 0, and
+  no mana emptied by a Runaway (`CombatantState.emptied_by_runaway`). A figure
+  a Game Master put down with both above 0 is not woken, nor are the dead. After
+  the `healed` status comes another, payload `woken` and `healer` (the caster's
+  id): "Brin wakes, lying where it fell, and can act from the next turn".
+  One that stays down gets a `status` that says why, payload `kept_down_by` (a
+  list of `fatigue`, `body`, `mana` and `game_master`, all that hold) and
+  `healer`: "Brin stays unconscious: its Body is still 0 or below".
+  `CombatantState.woke_this_turn` holds the woken to that: it takes no action,
+  counter or forced retreat until then, though it is `active` at once, for who
+  is still in the fight and for whom an enemy may strike. What the fall ended
+  stays ended. Its own continuing spells end in the phase 2 after a fall, so
+  one woken by then may renew them.
+- **The AI** prices a friend as it prices itself, and waking one above that, by
+  the chance that the roll does it. It leaves to a player a friend whom more
+  than lost Fatigue keeps down, and a Shield on any who is down. It puts no
+  second Shield on a figure.
+- **Workings** that heal are as they were: any living teammate, at any
+  distance, and no Body.
+- **Snapshot.** `friend_spells` and a Runaway's `target_id` are written only
+  when set, beside the figures ("Rolling back to v0.9.32").
+
+The readings are in `tarmar_engine.house_rulings` (`heal_on_a_friend`,
+`healing_wakes`, `healing_wakes_when_nothing_else_keeps_it_down`,
+`woken_figure_acts_next_turn`, `heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
+`shield_on_a_friend`, `shield_against_spells`, `two_shields_count_once`,
+`friend_spell_ends_with_either`, `anchored_spell_stays_on_the_friend`,
+`ai_weighs_a_friend_as_itself`).
+
+## Classic log lines carry their outcome (v0.9.33)
+
+A Classic log line that tells of a to-hit, cast, save or escape roll carries
+how it came out (tarmar-studio #371), so an app can mark it without reading the
+sentence:
+
+```python
+outcome = getattr(line, "outcome", None)  # any other line is a plain str
+```
+
+- **A line is still its sentence.** `classic.log_line.LogLine` is a `str`: it
+  compares, prints, joins and goes to JSON as it always did, and no sentence
+  changed. Copying and pickling keep the outcome. Text built from a line (a
+  slice, an f-string, `line + "..."`, `str(line)`) has none.
+- **The words.** A weapon's to-hit roll, a fumble's and a shield rush's:
+  `"hits"` or `"misses"`. A cast: `"success"` or `"failure"`; but a missile
+  spell that strikes someone other than its target `"hits"`, and one that dies
+  against a figure in its path is a `"failure"`. A shot or a thrown weapon that
+  strikes whoever it meets on its way, or after a miss, `"hits"` too: the flight
+  rolled at them, though the line calls the hit unavoidable. A save against
+  being tripped, a defence that throws a grapple off and an attempt to break
+  out of one: `"success"` or `"failure"`, for the figure that rolled.
+- **No outcome.** A line that tells of no roll: moves, passes and turns; what a
+  spell or a blow then did; a blow with nothing in reach, the free hit a
+  defender gets in a grapple, a cast lost before it was rolled, a foe too heavy
+  to rush, a figure joining a brawl. Nor does a grapple that takes hold, whose
+  line is about the attacker, who rolled nothing.
+- **Snapshots.** `state_to_json` writes `log` as before and adds
+  `log_outcomes`, one entry to a line, `null` for none. A snapshot without it,
+  or with a count that does not match its log, loads with plain lines, and so
+  does a line whose entry is none of the four words. Nothing else is compared:
+  a log edited to the same number of lines keeps the outcomes where they were.
+
+## Tarmar log lines carry their outcome (v0.9.33)
+
+A Tarmar `roll` event has always carried what the roll was for and how it came
+out, as `purpose` and `outcome`. The line after it that says so in words now
+carries both too, so an app can mark that line with the dice hidden
+(tarmar-studio #363). Only payloads changed: no sentence, roll or order.
+
+- **In the roll's own words:** a retreat save, a survival save made, an escape
+  from a hold or from hand-to-hand, drawing a dagger in close, keeping a craft
+  through a hit, a Control Roll, a debt roll, an anchor roll, and a counter,
+  whose line tells the caster's roll.
+- **In an attack's words:** a spell's aim, `"attack"` with `"hit"` or `"miss"`,
+  on the line of a miss, of a spell that lands in an empty hex, and of a Ball
+  that bursts on its mark. One that strikes its target has no line but the
+  damage it does, which is not marked.
+- **Once to a roll.** A later line about what it led to does not repeat it: the
+  cost of a failed debt, a craft lost, where a Ball that missed then burst.
+- **Already there, and left alone:** a blow's and a grapple's line keep
+  `outcome` beside `attack_roll`, and a cast's keeps `success`. None of them
+  carries a `purpose`. A failed survival save is told by the `death` event.
+
+## Held figures, the turn a hold ends, and Weapon Parry (v0.9.33)
+
+Spencer's rulings of 2026-12-15 (tarmar-studio #372, tarmar-engine #127).
+The house rulings record has an entry for each.
+
+- **A held figure's Dodge and a spell (#127).** A figure that dodged and was
+  then taken hold of got its -4 on the aim roll of a spell cast at it, where
+  a missile at the same figure already found no Dodge. Now neither does.
+  `combat_math.dodge_counts(figure)` is the one reading of whether a Dodge
+  counts; the d20 attack, the aim roll and the forecasts of both ask it, and
+  `combat_math.is_held(figure)` says whether a figure is held.
+- **A held figure's shield (#372, D10).** It already added nothing to the
+  Target Number; now it stops no damage either. What the figure wears still
+  does, and the figure holding it keeps its own shield.
+  `combat_math.stops_counted(figure)` is the one reading of what comes off a
+  blow, a squeeze, a missile or a spell, the engine's and the forecast's.
+  The engine is sent one figure for armour and shield together, so
+  `CombatantState` gains `shield_stops`, the shield's part of it:
+
+  | Field | What the game sends |
+  |---|---|
+  | `stops` | as before: the Stops of everything worn **and** of the shield carried ready |
+  | `shield_stops` | the Stops of the shield carried ready, exactly as counted in `stops`; 0 with none, and for a beast |
+
+  It defaults to 0, and is in a snapshot only when set, so a battle saved
+  before it plays on as it did, the held figure keeping the stops. A value
+  below 0 or above `stops` raises `ValueError`.
+- **No forced retreat in the turn a hold ends (#372, D13).** Neither figure
+  of a grapple that ended this turn forces a retreat or is forced into one,
+  whichever way it ended; both may the next turn. Where a retreat would
+  otherwise have been forced an `info` event says so: "Brana cannot force
+  Corin back a hex: both of them were in a grapple that ended this turn", its
+  payload `retreat_barred_by_a_hold` (the ids of those who were)
+  and `victim`. The retreat chooser is not asked and no save is rolled.
+  `CombatantState.hold_ended_this_turn` carries it through a turn played a
+  phase at a time; it is in a snapshot only when set, and the next turn's
+  start clears it. A `ForcedRetreatRules` of a game's own gets no such wait
+  unless it defines `fresh_from_a_hold`.
+- **What a Dodge says.** The log's line and the menu's DODGE now name all it
+  gives: "Corin dodges (+4 TN vs missiles and thrown weapons, -4 DEX to aim a
+  spell at it, this turn)". They said "+4 TN vs missiles". The rule is as it
+  was, and so is the payload. `combat_math.DODGE_TEXT` holds the words.
+- **Weapon Parry (#372, D14).** A figure that Defends with a melee weapon in
+  hand adds 1 to its Target Number for each level of Weapon Parry, to a most
+  of 3, on top of Defend's 4. Bare hands and a missile weapon in hand add
+  nothing, nor does a beast, a held figure or a Dodge. The game sends the
+  level:
+
+  | Field | What the game sends |
+  |---|---|
+  | `weapon_parry_level` | the figure's level in the Weapon Parry skill, not capped, whatever weapon it holds; 0 without the skill, and for a beast |
+
+  It defaults to 0 and is in a snapshot only when set. The log reads "Corin
+  defends (+6 TN vs melee this turn: +4 Defend, +2 Weapon Parry)", with
+  `weapon_parry: 2` in the payload, and the menu's DEFEND "+6 TN vs melee (+4
+  Defend, +2 Weapon Parry); 0.300 base x ...". The AI reckons its blows at a
+  figure that has defended against the whole bonus, and scores its own DEFEND
+  the same with the skill as without. Without the skill each line and payload
+  is as it was. `combat_math.defend_bonus(figure)` is
+  the one reading of what a Defend adds, the d20 attack's, the log's and the
+  forecast's.
+
+## A shield and a weapon that takes both hands (v0.9.33)
+
+Beside a weapon that takes both hands a shield gives nothing
+(armor-and-shields.md; Spencer's direction of 2026-12-15, tarmar-engine #128,
+tarmar-studio #373). A figure that changed to one during a fight kept its
+shield. Now the Target Number bonus, the stops and the DEX penalty count
+together or not at all, by the weapon in hand at that moment.
+
+| Field | What the game sends |
+|---|---|
+| `WeaponState.two_handed` | does the weapon take both hands? On every weapon: in hand, spare or on the ground |
+| `shield_bonus`, `shield_stops` | those of the shield carried ready, **whatever is in hand** |
+| `shield_dex_penalty` | that shield's DEX penalty, 0 or less, exactly as counted in `dexterity`; 0 with none |
+
+`stops` and `dexterity` include the shield's, always. The new fields default to
+`False` and 0, so a battle saved before them plays on as it did. A
+`shield_dex_penalty` above 0 raises `ValueError`.
+
+- **Reading DEX.** `CombatantState.adjusted_dexterity` is the figure's DEX now;
+  `dexterity_with(weapon)` is its DEX with another weapon in hand. A caller
+  that shows or rolls against a figure's DEX reads these and not `dexterity`.
+  `shield_counts` says whether the shield counts, `combat_math.shield_protects`
+  whether it protects too: a held figure's does not, though its DEX penalty
+  stays.
+- **The log.** After the line that tells of the change, a `status` with payload
+  `shield_counts`: "Brin's shield (+2 TN, 1 stop, -1 DEX) is out of use: the
+  Great Hammer takes both hands", or "... is back in use". It follows every way
+  a weapon is taken up or leaves the hand: READY, CHANGE, PICK UP, SHEATHE, a
+  dagger drawn, a throw, a fumble, a break, and a weapon dropped to close, cast
+  or craft. The menu's READY, CHANGE, PICK UP and SHEATHE say it beforehand.
+- **The AI** adds to the score of READY, CHANGE and PICK UP WEAPON what the
+  change keeps off, or takes off what it lets through
+  (`ai_counts_the_shield_a_weapon_costs`). Which weapon it takes up is still
+  the one it is best with.
+
+The other readings are `shield_beside_a_two_handed_weapon` and
+`shield_back_in_use_is_free` in `tarmar_engine.house_rulings`. Classic has no
+such field.
+
+## Weapon reach and STEP INSIDE (v0.9.33)
+
+Every melee weapon is long, medium or short, and the length decides what it can
+do inside an enemy's reach, which is hand-to-hand (Spencer's direction of
+2026-12-15, tarmar-studio #369). At weapon's length nothing changes.
+
+| Field | What the game sends |
+|---|---|
+| `WeaponState.length` | `"long"`, `"medium"` or `"short"`, weapons.md's Length column, on every weapon: in hand, spare or on the ground |
+
+It defaults to medium, so a battle saved before it plays on as it did. A dagger
+(`hth_usable`) is short whatever it sends. Bare hands are short; a bow in hand
+and a beast have no length. Any other value raises `ValueError`.
+
+| Inside | Strikes | Weapon Parry |
+|---|---|---|
+| long | nobody | none |
+| medium | at -4 to hit, as before | as before |
+| short (dagger, cestus), or bare hands | at +4, as before | as before |
+
+- **A long weapon inside.** The menu has no ATTACK for it. One chosen before the
+  enemy came in is lost: an `info` with payload `{"letter": ...,
+  "stale_choice_refused": "long_weapon_in_hand_to_hand"}`. That holds whoever
+  it was aimed at, an enemy stepping away with DISENGAGE included.
+- **A cestus** is never dropped to close and needs no drawing. A dagger drawn or
+  a spell that needs the hands still drops it.
+- **STEP INSIDE (`y`, `actions.STEP_INSIDE_OPTION`)** is on an engaged figure's
+  menu for each enemy beside it with a longer weapon. It may Shift first. The
+  enemy makes one free attack, an ordinary blow; if that does damage the figure
+  is stopped at weapon's length, and otherwise the pair are in hand-to-hand.
+  `movement.why_no_free_strike(state, enemy, stepper, anchor=None)` says why an
+  enemy would make none, for the stepper where it stands or at another hex, or
+  `None` where it would.
+- **Where it may Shift.** Only to a hex beside that enemy, as for an ATTACK or
+  an ATTEMPT HTH ("A Shift ends beside its target").
+- **The log.**
+
+  | Payload key | On |
+  |---|---|
+  | `free_strike`, `target` | the line before the free attack |
+  | `stepped_inside`, `target` | the step's outcome, true or false |
+  | `no_free_strike` | the same line, with the reason when there was no free attack |
+  | `step_inside_refused` | a step lost because the board changed: `no_target`, `out_of_reach`, `already_inside` or `not_longer` |
+  | `stale_choice_refused: "weapon_lost"` | an ATTACK or CHARGE ATTACK lost with the weapon the figure's own free attack fumbled away or broke |
+
+- **The AI** scores STEP INSIDE by the fight it opens, and expects a figure with
+  the shorter weapon to step back inside one that breaks away.
+- **Renamed.** `combat_math.strikes_with_a_dagger_in_close` is
+  `strikes_short_in_close`. `weapons.has_short_weapon(figure)` says whether a
+  short weapon is in hand, and is what a game's menu should ask where it asked
+  for a dagger.
+
+The readings are in `tarmar_engine.house_rulings`, from
+`weapon_length_decides_in_close` to `ai_steps_inside`. Classic has no such
+field or option.
+
+## A Shift ends beside its target (v0.9.33)
+
+An ATTACK or ATTEMPT HTH could be given a Shift to a hex not beside its target,
+when the target faced away or was down and so engaged nobody. The figure then
+reached no one and its turn was lost (tarmar-engine #132).
+
+- `movement.legal_destinations`, `move_refusal` and `refusal` take `target_id`.
+  With one, ATTACK, ATTEMPT HTH and STEP INSIDE
+  (`movement.BESIDE_TARGET_OPTIONS`) have only the hexes beside that enemy, and
+  CAST SPELL on a friend only those beside the friend. Pass the candidate's
+  `target_id` whatever the option: every other option has the same hexes with
+  one as without.
+- Any other hex is refused as `"leaves_target"`, "that hex is not beside Brin",
+  and the option is done from where the figure stands. With no hex left there is
+  no Shift to offer.
+- A caller that passes no `target_id` gets the hexes it did, but the engine
+  checks the hex against the target when the option is chosen and again when it
+  moves.
+
+## Rolling back to v0.9.32 (v0.9.33)
+
+A battle saved by this release loads in v0.9.31 and v0.9.32 and plays on there
+by their rules, so an app can go back to either (tarmar-studio #365).
+
+- **How.** Those releases refuse a figure, a weapon or a state it holds that
+  has a field they do not know, and pass over a key they do not know at the top
+  of the snapshot. So `BattleState.to_dict` writes a field new since v0.9.32,
+  when set, under `"figure_additions"`, by combatant id, or for a weapon on the
+  ground under `"ground_weapon_additions"`, by its place in the list.
+  `from_dict` puts each back.
+- **A later field** needs nothing more: one that
+  `snapshot_baseline.FIELDS_BEFORE_ADDITIONS`, the record of what v0.9.32 has,
+  does not name is saved apart. One on the battle itself stays at the top,
+  which those releases pass over, and is written when set.
+- **What a rollback loses** is what is under those keys. A battle that comes
+  back up after it loads without them: no hex aimed at, no friend shielded, no
+  shield's share of the stops, no level of Weapon Parry, no weapon that takes
+  both hands, so a shield counts beside any, and no length, so every weapon but
+  a dagger swings in hand-to-hand at -4. v0.9.32 has no STEP INSIDE.
+- **For an app that saves one figure.** `asdict` writes every field in place,
+  which those releases refuse. `to_dict()["combatants"][0]` loads in them, but
+  leaves out what is in `to_dict().get("figure_additions")`: keep that too, and
+  give it back to `from_dict` under the same key.
 
 ## What it sits on
 

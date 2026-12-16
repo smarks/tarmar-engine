@@ -22,7 +22,9 @@ Everything a resumed turn needs:
 * the turn number, the combat type, the per-character initiative selection
   state (``initiative_order`` / ``active_index`` / ``passed``), and the
   one-shot victory flag;
-* the narrative ``log`` and the dropped-weapons list;
+* the narrative ``log``, its lines' roll outcomes beside it under
+  ``log_outcomes`` (one to a line, so ``log`` is the sentences it always was),
+  and the dropped-weapons list;
 * queued-but-unresolved attacks AND casts, so a snapshot taken mid-combat
   resumes exactly;
 * per figure: identity, attributes, gear (catalog entries by name, anything
@@ -87,6 +89,7 @@ from .figure import (
     Race,
     SideLabel,
 )
+from .log_line import outcomes_of, with_outcomes
 from .options import Option
 from .ruleset import Ruleset
 from .spells import SPELLS
@@ -591,7 +594,8 @@ def state_to_json(state: GameState) -> dict:
         "pending_casts": [
             pending_cast_to_json(pending) for pending in state._pending_casts
         ],
-        "log": list(state.log),
+        "log": [str(line) for line in state.log],
+        "log_outcomes": outcomes_of(state.log),
     }
 
 
@@ -666,7 +670,7 @@ def state_from_json(data: dict) -> GameState:
     state.initiative_order = list(data.get("initiative_order", []))
     state.active_index = data.get("active_index", 0)
     state.passed = list(data.get("passed", []))
-    state.log = list(data.get("log", []))
+    state.log = with_outcomes(data.get("log", []), data.get("log_outcomes"))
     if data.get("victory_announced"):
         state._victory_announced = True
     state.dropped = [

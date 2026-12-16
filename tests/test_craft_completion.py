@@ -718,13 +718,18 @@ class HealingTest(TestCase):
                     [event["message"] for event in events],
                 )
 
-    def test_a_teammate_who_is_down_is_healed_and_not_woken(self):
+    def test_a_teammate_who_is_down_is_healed_and_woken(self):
+        """As Heal wakes them, and from any distance (house reading
+        ``healing_wakes_when_nothing_else_keeps_it_down``)."""
         state = healing(3, conscious=False, fatigue=-4)
         events, _turn_runner = complete(state, [CAST_SUCCEEDS, [6]])
         teammate = state.by_id(3)
         self.assertEqual(teammate.fatigue, 2)
-        self.assertFalse(teammate.conscious)
+        self.assertTrue(teammate.conscious)
         self.assertEqual(status_payloads(events, "healed")[0]["target"], 3)
+        self.assertEqual(
+            status_payloads(events, "woken"), [{"woken": True, "healer": 1}]
+        )
 
     def test_the_healing_stops_at_the_healed_figures_own_maximum(self):
         # The teammate's Fatigue is 28 of 30; the caster's maximum is 40.
@@ -758,17 +763,17 @@ class HealingTest(TestCase):
             [event["message"] for event in events],
         )
 
-    def test_a_catalog_healing_spell_heals_its_caster_whoever_it_names(self):
+    def test_a_catalog_healing_spell_reaches_no_teammate_who_is_not_beside(self):
         state = with_teammate(crafter(fatigue=30), fatigue=10)
         caster = state.by_id(1)
         caster.chosen_spell = "heal"
         caster.chosen_target = 3
-        turn_runner, events = runner_on(state, [CAST_SUCCEEDS, [4]], COMPLETION_PROFILE)
+        turn_runner, events = runner_on(state, (), COMPLETION_PROFILE)
         turn_runner.cast_spell(caster)
-        self.assertEqual(
-            status_payloads(events, "healed"), [{"healed": 4, FATIGUE_POOL: 34}]
-        )
-        self.assertEqual((caster.fatigue, state.by_id(3).fatigue), (34, 10))
+        self.assertEqual(status_payloads(events, "healed"), [])
+        (refused,) = events_of_type(events, "info")
+        self.assertEqual(refused["payload"]["target_refused"], 3)
+        self.assertEqual((caster.fatigue, state.by_id(3).fatigue), (30, 10))
 
 
 def omen(target: int | None = 2, tier: int = 1) -> BattleState:

@@ -192,6 +192,8 @@ class HitForcesTheRollTest(TestCase):
                 "held": True,
                 "band": None,
                 "runaway": False,
+                "purpose": "concentration",
+                "outcome": "held",
             },
         )
         self.assertIn("keeps their craft of Scorch (tier 2)", events[2]["message"])
