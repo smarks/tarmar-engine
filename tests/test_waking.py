@@ -10,7 +10,14 @@ from unittest import TestCase
 from tarmar_engine import policy
 from tarmar_engine.dice import sum_ways
 from tarmar_engine.engagement import TarmarEngagement
-from tarmar_engine.state import BattleState, CombatantState, FriendSpell, RunawayState
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    ContestState,
+    FriendSpell,
+    RunawayState,
+    WeaponState,
+)
 
 from .test_cast_pieces import runner_on
 from .test_counterspell import COUNTER_PROFILE, choose_counter
@@ -382,6 +389,46 @@ class WhatItsFallEndedTest(TestCase):
                 self.assertTrue(friend.active)
                 self.assertEqual((friend.hth_with, enemy.hth_with), ([], []))
                 self.assertEqual(state.hand_to_hand_record_faults(), [])
+
+    def contested(self) -> BattleState:
+        """The friend's Fire Missile at the enemy stands countered."""
+        state = party()
+        friend = state.by_id(FRIEND)
+        friend.spells, friend.mana, friend.max_mana = ["fire_missile"], 10, 10
+        friend.weapon = WeaponState()
+        friend.contest = ContestState("fire_missile", ENEMY, [ENEMY], 2)
+        return state
+
+    def test_nor_the_contest_over_a_countered_spell(self):
+        state = self.contested()
+        friend = state.by_id(FRIEND)
+        friend.fatigue = -2
+        turn_runner, events = runner_on(state, profile=COUNTER_PROFILE)
+        turn_runner.check_unconsciousness(friend, [])
+        self.assertIsNone(friend.contest)
+        (ended,) = (e for e in events if "contest_ended" in e["payload"])
+        self.assertEqual(
+            ended["message"],
+            "Fighter 3 has fallen unconscious: the contest over Fire Missile ends "
+            "after 2 counter(s)",
+        )
+        self.assertEqual(ended["payload"]["reason"], "unconscious")
+        heal(state, [PLAIN, FOUR])
+        friend.woke_this_turn = friend.prone = False
+        chosen = policy.choose_option(state, friend, COUNTER_PROFILE.magic).chosen
+        self.assertEqual((chosen.spell_key, chosen.escalate), ("fire_missile", False))
+
+    def test_nor_one_left_on_a_figure_the_engine_did_not_fell(self):
+        """A Game Master's word, or a battle saved by v0.9.32."""
+        state = self.contested()
+        friend = state.by_id(FRIEND)
+        friend.conscious, friend.fatigue = False, -2
+        events = cast(state, FRIEND, [PLAIN, FOUR])
+        self.assertIsNone(friend.contest)
+        self.assertEqual(
+            [p["reason"] for p in status_payloads(events, "contest_ended")],
+            ["unconscious"],
+        )
 
     def test_nor_its_dodge_nor_its_defend(self):
         state = party()

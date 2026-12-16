@@ -116,8 +116,9 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "has in hand. It takes no action that turn, nor a counter or a forced "
         "retreat, whether or not it had acted before it fell, and has its "
         "place in the order from the next turn's initiative. What the fall "
-        "ended stays ended: its hold, its craft and the spells it kept up on "
-        "friends, and its Dodge or Defend and any hand-to-hand too. Its own "
+        "ended stays ended: its hold, its craft, a contest over a countered "
+        "spell and the spells it kept up on friends, and its Dodge or Defend "
+        "and any hand-to-hand too. Its own "
         "continuing spells end in the phase 2 after a fall, as the page says, "
         "so one that has woken by then may renew them.",
         "the next turn",
@@ -1520,10 +1521,12 @@ HOUSE_RULINGS += (
         "A countered spell's contest stands on its caster across turns. It "
         "ends when the caster chooses anything but casting that spell at that "
         "target again, when such a cast meets no counter (the cast then goes "
-        "on as an ordinary one), or when the caster gets past the counter. The "
-        "defender cannot start one: a counter needs a cast to oppose.",
+        "on as an ordinary one), when the caster gets past the counter, or "
+        "when the caster falls unconscious: one a Heal wakes casts the spell "
+        "afresh. The defender cannot start one: a counter needs a cast to oppose.",
         "another_action",
-        "tarmar_engine/engine.py phase_initial_movement, _escalates, _end_contest",
+        "tarmar_engine/engine.py phase_initial_movement, _escalates, "
+        "_fall_unconscious, _end_contest",
         RULING,
         "#825 (tarmar-engine #31)",
     ),

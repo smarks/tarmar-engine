@@ -542,7 +542,8 @@ changes.
   ends, with a `status` event carrying `contest_ended`, `spell`, `reason`
   and `turns`, when the caster chooses anything else (`another_action`, in
   phase 3), when the pressed cast meets no counter (`unopposed`; it then
-  casts as an ordinary cast), or when the caster gets through (`through`).
+  casts as an ordinary cast), when the caster gets through (`through`), or
+  when the caster falls unconscious (`unconscious`, since v0.9.33).
 - **Lapsed.** A counter no cast meets lapses at the end of the Actions
   phase, its mana spent: a `status` event carrying `counter_lapsed`,
   `caster` and `mana`.

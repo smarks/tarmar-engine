@@ -194,6 +194,7 @@ CONTEST_END_REASONS: dict[str, str] = {
     "another_action": "chooses another action",
     "unopposed": "presses it again and no counter meets it",
     "through": "gets past the counter",
+    "unconscious": "has fallen unconscious",
 }
 
 # Gait by movement option and the Fatigue each gait costs, kept under these
@@ -6201,6 +6202,7 @@ class TurnRunner:
         the event is logged, a craft standing on it is lost
         (:meth:`_lose_working`, :attr:`~.magic.CastingEnding.UNCONSCIOUS`),
         the spells it keeps up on friends end (:meth:`_end_cut_off_spells`),
+        any contest over a countered spell of its ends (:meth:`_end_contest`),
         and its grapples end.
 
         The craft is lost after the figure is down, so a craft that borrowed
@@ -6222,6 +6224,7 @@ class TurnRunner:
         if combatant.crafting is not None:
             self._lose_working(combatant, CastingEnding.UNCONSCIOUS)
         self._end_cut_off_spells()
+        self._end_contest(combatant, "unconscious")
         # A figure that has stopped fighting neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
 
@@ -6232,11 +6235,14 @@ class TurnRunner:
         ``woken_figure_acts_next_turn``).
 
         It lies where it fell, facing as it faced, and what the fall ended
-        stays ended: a hold, a craft and the spells it kept up on friends
-        ended then, and its Dodge or Defend and any hand-to-hand, which the
-        next turn's start would have cleared, end here. The rolls that felled
-        it are no longer the ones a later death would cite.
+        stays ended: a hold, a craft, a contest over a countered spell and the
+        spells it kept up on friends ended then (a contest still standing on
+        one the engine did not fell ends here), and its Dodge or Defend and any
+        hand-to-hand, which the next turn's start would have cleared, end
+        here. The rolls that felled it are no longer the ones a later death
+        would cite.
         """
+        self._end_contest(figure, "unconscious")
         figure.conscious = True
         figure.prone = True
         figure.woke_this_turn = True
