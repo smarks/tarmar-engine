@@ -866,7 +866,7 @@ class CraftScoreTest(TestCase):
             first.rationale,
             "Craft turn 1 of 2, gathering 0 of its 1 mana: 3d6 ≤ WIS+Knotwork "
             "16 — P(cast) 0.981 x P(aim) 0.741 (3d6 ≤ DEX 12) — P(land) 0.727 "
-            "x 3.500 expected damage on Fighter 2 (1d4+1 less 0 armour stops) "
+            "x 3.500 expected damage on Fighter 2 (1d4+1, armour no help) "
             "= 2.544; drains 3 body when it goes off, leaving 24; 2.544 / 2 "
             "craft turn(s) left = 1.272",
         )
@@ -1066,7 +1066,7 @@ class ContinuationTest(TestCase):
             carried.rationale,
             "Craft turn 3 of 4, gathering 0 of its 2 mana: 3d6 ≤ WIS+Knotwork "
             "16 — P(cast) 0.981 x P(aim) 0.741 (3d6 ≤ DEX 12) — P(land) 0.727 "
-            "x 7.000 expected damage on Fighter 2 (2d4+2 less 0 armour stops) "
+            "x 7.000 expected damage on Fighter 2 (2d4+2, armour no help) "
             "= 5.089; drains 6 body when it goes off, leaving 21; 5.089 / 2 "
             "craft turn(s) left = 2.545",
         )

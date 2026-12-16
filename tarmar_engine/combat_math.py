@@ -666,11 +666,17 @@ def expected_damage(expression: str, stops_applied: int, repetitions: int = 1) -
     return float(_exact_expected_damage(expression, stops_applied, repetitions))
 
 
+#: What the log and the AI's forecasts say of a spell that ignores armour, where
+#: any other blow's line says how much the armour stops.
+ARMOUR_NO_HELP = "armour no help"
+
+
 def stops_against_spell(spell: Spell, target: CombatantState) -> int:
     """What a figure's armour takes off the damage a spell deals it: the
     stops that count for it now (:func:`stops_counted`), or nothing from a
-    spell that skips armour. The engine's damage, a Ball's to everyone in it
-    included, and the AI's forecasts all read it here."""
+    spell that skips armour, as a Ball does for everyone in it (house reading
+    ``spell_damage_armour``). The engine's damage and the AI's forecasts all
+    read it here."""
     return 0 if spell.ignores_armour else stops_counted(target)
 
 
@@ -685,9 +691,9 @@ def dodge_against_spell(target: CombatantState | None) -> int:
 
 def expected_share(expression: str, stops_applied: int, divisor: int) -> Fraction:
     """:func:`expected_damage` of a figure's share of a spell's burst: the
-    damage divided by ``divisor``, rounding down, and the figure's armour
-    stops taken off what is left. Exact, so shares add up the same in any
-    order (tarmar-engine #65)."""
+    damage divided by ``divisor``, rounding down, and any armour stops that
+    count against the spell (:func:`stops_against_spell`) taken off what is
+    left. Exact, so shares add up the same in any order (tarmar-engine #65)."""
     return _exact_expected_damage(expression, stops_applied, divisor=divisor)
 
 

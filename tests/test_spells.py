@@ -69,6 +69,8 @@ SPELLS_BEFORE_THE_LADDERS = (
             scatter_dice="1d6",
             miss_bands=(MissBand(1, 1), MissBand(4, 2), MissBand(7, 3)),
         ),
+        # No armour helps against it (tarmar-studio #403).
+        ignores_armour=True,
     ),
     Spell(
         key="lightning_bolt",

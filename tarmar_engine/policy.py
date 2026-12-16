@@ -351,7 +351,7 @@ class Forecast:
             == 0
         )
 
-    def working(self, aimed_at: str = "") -> str:
+    def working(self, aimed_at: str = "", *, armour_helps: bool = True) -> str:
         """The forecast as the rationale prints it, ending in its score.
 
         A d20 attack: "d20 +3 vs TN 15 — P(hit) 0.450 (9 of 20 faces) x
@@ -360,12 +360,18 @@ class Forecast:
         stops) = 1.312", ``aimed_at`` naming whom (" on Foe"). An attack
         whose every hit is a natural 20 says so after its expected damage
         (:func:`natural_twenty_note`): "x 1.706 expected damage, only on a
-        natural 20 (1d6 less 6 armour stops)".
+        natural 20 (1d6 less 6 armour stops)". ``armour_helps`` is ``False``
+        for a spell that ignores armour: "(2d6, armour no help)".
         """
+        armour = (
+            f" less {self.armour_stops} armour stops"
+            if armour_helps
+            else f", {combat_math.ARMOUR_NO_HELP}"
+        )
         damage = (
             f"x {score_text(self.expected_damage)} expected damage{aimed_at}"
             f"{natural_twenty_note((self,))} "
-            f"({self.damage_expression} less {self.armour_stops} armour stops) "
+            f"({self.damage_expression}{armour}) "
             f"= {score_text(self.score)}"
         )
         if (
@@ -1594,7 +1600,7 @@ def _aimed_casting(
 ) -> tuple[Forecast, str]:
     """A damaging spell's forecast at one enemy, and the rationale that
     prints it: the casting roll, the aim roll where the spell is targeted,
-    and the expected damage after the enemy's armour.
+    and the expected damage, less any armour that counts against the spell.
 
     ``deductions`` are what the caster's own rolls take off
     (:func:`_action_roll_deductions`): the casting roll's are already in
@@ -1619,7 +1625,9 @@ def _aimed_casting(
         armour_stops=stops,
         expected_damage=round_score(combat_math.expected_damage(spell.damage, stops)),
     )
-    working = forecast.working(f" on {enemy.name}")
+    working = forecast.working(
+        f" on {enemy.name}", armour_helps=not spell.ignores_armour
+    )
     return forecast, f"{casting.note}{aim_note} — {working}"
 
 

@@ -4,9 +4,11 @@ Spencer, 2026-12-15: a Ball that hits does its full damage in the hex it is
 aimed at and half in the six around it, to everyone there, the caster and
 friends included; one that misses lands off target and bursts there the same
 way, one hex wide for an aim missed by 1 to 3, two by 4 to 6, three by 7 or
-more, in the direction of a 1d6. These tests play each out: whom a burst
-strikes and for how much, where a miss carries it, the board's edge, large
-figures, casters who burn themselves, and what the log says.
+more, in the direction of a 1d6. Spencer, 2026-12-16 (tarmar-studio #403): no
+armour helps against it, nor a shield, in the hex it lands in or beside it.
+These tests play each out: whom a burst strikes and for how much, where a miss
+carries it, the board's edge, large figures, casters who burn themselves, and
+what the log says.
 """
 
 import re
@@ -15,7 +17,7 @@ from fractions import Fraction
 from typing import Any
 from unittest import TestCase, mock
 
-from tarmar_engine import burst, engine, hexes, policy
+from tarmar_engine import burst, combat_math, engine, hexes, policy
 from tarmar_engine.dice import sum_ways
 from tarmar_engine.policy import Candidate
 from tarmar_engine.profile import TARMAR
@@ -124,7 +126,7 @@ def the_burst(events: list[dict]) -> dict:
 
 
 def taken(events: list[dict]) -> dict[int, int]:
-    """The damage each struck figure took after armour, in the order taken."""
+    """The damage each struck figure took, in the order taken."""
     return {
         event["payload"]["target"]: event["payload"]["net"]
         for event in events_of_type(events, "damage")
@@ -296,40 +298,191 @@ def held_board(*, held: bool) -> BattleState:
 
 
 class HeldFigureInABurstTest(TestCase):
-    """tarmar-engine #127 and tarmar-studio #372, D10, where they meet the
-    burst: a held figure keeps neither its dodge nor its shield's stops, and
-    nobody else in the burst loses either."""
+    """tarmar-engine #127 where it meets the burst: a held figure's dodge is
+    no help against the aim, and a free one's is. Held or not, their armour
+    and shield stop nothing (tarmar-studio #403)."""
 
-    def test_the_held_target_neither_dodges_nor_stops_with_its_shield(self):
+    def test_the_held_target_does_not_dodge(self):
         events = throw(held_board(held=True), [ON_TARGET, NINE], at=2)
         (aim,) = rolls_of(events, "spell aim")
         self.assertEqual(aim["payload"]["target_number"], 12)
         self.assertEqual(the_burst(events)["scattered"], 0)
-        # 9 less its armour's 1; 4 less the 3 of those no one holds.
-        self.assertEqual(taken(events), {2: 8, 3: 1, 4: 1})
+        self.assertEqual(taken(events), {2: 9, 3: 4, 4: 4})
 
-    def test_let_go_it_does_both(self):
+    def test_let_go_it_dodges(self):
         state = held_board(held=False)
         events = throw(state, [[1, 1, 1], NINE], at=2)
         (aim,) = rolls_of(events, "spell aim")
         self.assertEqual(aim["payload"]["target_number"], 12 - DODGE_DEX_CHECK_PENALTY)
-        self.assertEqual(taken(events), {2: 6, 3: 1, 4: 1})
+        self.assertEqual(taken(events), {2: 9, 3: 4, 4: 4})
 
-    def test_a_halved_share_meets_the_armour_alone_too(self):
-        for held, hurt in ((True, 3), (False, 1)):
+    def test_a_halved_share_is_the_same_held_or_not(self):
+        for held in (True, False):
             with self.subTest(held=held):
                 state = held_board(held=held)
                 events = throw(state, [ON_TARGET, NINE], cell=(0, 1))
-                self.assertEqual(taken(events), {2: hurt, 3: 1, 4: 1})
+                self.assertEqual(taken(events), {2: 4, 3: 4, 4: 4})
 
     def test_the_forecast_reads_what_the_engine_rolls(self):
-        for held, stops, dodge in ((True, 1, False), (False, 3, True)):
+        for held, dodge in ((True, False), (False, True)):
             with self.subTest(held=held):
                 ball = ball_on_the_menu(held_board(held=held))
                 self.assertEqual(ball.target_id, 2)
                 assert ball.forecast is not None
-                self.assertEqual(ball.forecast.armour_stops, stops)
+                self.assertEqual(ball.forecast.armour_stops, 0)
                 self.assertEqual("for the target's dodge" in ball.rationale, dodge)
+
+
+#: Plate and a Large shield: 5 stops worn and 2 carried.
+PLATE_AND_SHIELD: dict[str, Any] = {
+    "armour_tier": "Heavy",
+    "stops": 7,
+    "shield_bonus": 2,
+    "shield_stops": 2,
+}
+
+
+class ArmourIsNoHelpTest(TestCase):
+    """House reading ``spell_damage_armour`` (tarmar-studio #403)."""
+
+    def test_only_a_spell_thrown_at_a_figure_meets_their_armour(self):
+        figure = make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD)
+        for key, spell in SPELLS.items():
+            if spell.damage is None or spell.heals:
+                continue
+            with self.subTest(spell=key):
+                thrown = key.endswith(("_missile", "_bolt"))
+                self.assertEqual(
+                    combat_math.stops_against_spell(spell, figure), 7 if thrown else 0
+                )
+
+    def test_every_elements_ball_goes_through_plate_and_a_shield(self):
+        for element in ELEMENTS:
+            with self.subTest(element=element):
+                key = f"{element}_ball"
+                state = ball_state(
+                    make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD),
+                    make_combatant(3, q=1, r=0, **PLATE_AND_SHIELD),
+                    spells=[key],
+                )
+                events = throw(state, [ON_TARGET, NINE], at=2, spell=key)
+                self.assertEqual(taken(events), {2: 9, 3: 4})
+
+    def test_a_missile_and_a_bolt_still_lose_the_stops(self):
+        for key, faces, dealt in (
+            ("fire_missile", [6], 0),
+            ("fire_bolt", [5, 4, 3], 5),
+        ):
+            with self.subTest(spell=key):
+                state = ball_state(make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD))
+                events = throw(state, [ON_TARGET, faces], at=2, spell=key)
+                (damage,) = events_of_type(events, "damage")
+                self.assertEqual(damage["payload"]["net"], dealt)
+                self.assertEqual(damage["payload"]["stopped"], sum(faces) - dealt)
+
+    def test_the_line_says_whether_armour_helped(self):
+        """Figure 2's line, in plate and a shield; Fatigue and Wound make no
+        aim roll."""
+        for key, dice, line in (
+            (
+                "fatigue",
+                [[4]],
+                "takes 5 damage (5 rolled, armour no help; fatigue 35/40)",
+            ),
+            (
+                "wound",
+                [[4]],
+                "takes 4 damage (4 rolled, armour no help; fatigue 40/40, body 23/27)",
+            ),
+            (
+                "fire_ball",
+                [ON_TARGET, NINE],
+                "takes 9 damage (9 rolled, armour no help; fatigue 31/40)",
+            ),
+            (
+                "fire_bolt",
+                [ON_TARGET, [5, 4, 3]],
+                "takes 5 damage (12 rolled less 7 stopped by armour; fatigue 35/40)",
+            ),
+            (
+                "fire_missile",
+                [ON_TARGET, [6]],
+                "'s armour stops the blow (6 rolled, all of it stopped)",
+            ),
+        ):
+            with self.subTest(spell=key):
+                state = ball_state(
+                    make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD), spells=[key]
+                )
+                (damage,) = events_of_type(
+                    throw(state, dice, at=2, spell=key), "damage"
+                )
+                said = damage["message"].removeprefix("Fighter 2").lstrip()
+                self.assertEqual(said, line)
+
+    def test_no_armour_is_credited_with_a_roll_of_nothing(self):
+        weak = replace(get_spell("fatigue"), damage="1d6-1")
+        state = ball_state(
+            make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD), spells=["fatigue"]
+        )
+        with mock.patch.dict(SPELLS, fatigue=weak):
+            events = throw(state, [[1]], at=2, spell="fatigue")
+        (damage,) = events_of_type(events, "damage")
+        self.assertEqual(damage["message"], "Fighter 2 takes no damage (0 rolled)")
+
+    def test_a_ball_at_a_hex_and_one_gone_wide_are_the_same(self):
+        for aim, cell, faces in (
+            (ON_TARGET, (0, 0), [NINE]),
+            # A 15 against DEX 12 goes one hex wide, east: from (-1, 0) to (0, 0).
+            ([5, 5, 5], (-1, 0), [[1], NINE]),
+        ):
+            with self.subTest(cell=cell):
+                state = ball_state(
+                    make_combatant(2, q=0, r=0, **PLATE_AND_SHIELD),
+                    make_combatant(3, q=1, r=0, **PLATE_AND_SHIELD),
+                )
+                events = throw(state, [aim, *faces], cell=cell)
+                self.assertEqual(taken(events), {2: 9, 3: 4})
+
+    def test_the_forecasts_match(self):
+        board = ball_state(
+            make_combatant(2, q=0, r=0, team="blue", **PLATE_AND_SHIELD),
+            make_combatant(3, q=1, r=0, team="red", **PLATE_AND_SHIELD),
+            team="red",
+        )
+        ball = ball_on_the_menu(board)
+        assert ball.forecast is not None
+        self.assertEqual(ball.forecast.armour_stops, 0)
+        self.assertEqual(ball.forecast.expected_damage, 7)
+        self.assertIn("(2d6, armour no help)", ball.rationale)
+        # The friend beside the target is charged a whole half, armour or not.
+        self.assertIn("(Fighter 2 7.000, less Fighter 3 3.250)", ball.rationale)
+        for key, expected in (
+            ("fire_missile", 0),
+            ("fire_bolt", combat_math.expected_damage("3d6", 7)),
+        ):
+            with self.subTest(spell=key):
+                thrown = ball_on_the_menu(board, key)
+                assert thrown.forecast is not None
+                self.assertEqual(thrown.forecast.armour_stops, 7)
+                self.assertIn(" less 7 armour stops)", thrown.rationale)
+                self.assertAlmostEqual(
+                    thrown.forecast.expected_damage, expected, places=3
+                )
+
+    def test_armour_changes_no_balls_score(self):
+        def score(**kit: Any) -> float:
+            return ball_on_the_menu(
+                ball_state(
+                    make_combatant(2, q=-3, r=0, team="blue", **kit),
+                    make_combatant(3, q=-2, r=0, team="blue", **kit),
+                    make_combatant(4, q=-3, r=1, team="red", **kit),
+                    team="red",
+                    **kit,
+                )
+            ).score
+
+        self.assertEqual(score(stops=7, shield_stops=2), score())
 
 
 class HitTest(TestCase):
@@ -393,7 +546,6 @@ class HitTest(TestCase):
         state = ball_state(
             make_combatant(2, q=0, r=0, stops=2),
             make_combatant(3, q=1, r=0, stops=2),
-            make_combatant(4, q=0, r=1, stops=6),
         )
         events = throw(state, [ON_TARGET, NINE], at=2)
         lines = {
@@ -402,14 +554,12 @@ class HitTest(TestCase):
         }
         self.assertEqual(
             lines[2]["message"],
-            "Fighter 2 takes 7 damage (9 rolled less 2 stopped by armour; "
-            "fatigue 33/40)",
+            "Fighter 2 takes 9 damage (9 rolled, armour no help; fatigue 31/40)",
         )
         self.assertFalse({"rolled", "divisor"} & set(lines[2]["payload"]))
         self.assertEqual(
             lines[3]["message"],
-            "Fighter 3 takes 2 damage (half of 9 is 4, less 2 stopped by armour; "
-            "fatigue 38/40)",
+            "Fighter 3 takes 4 damage (half of 9 is 4, armour no help; fatigue 36/40)",
         )
         halved = lines[3]["payload"]
         self.assertEqual(
@@ -417,7 +567,29 @@ class HitTest(TestCase):
                 key: halved[key]
                 for key in ("rolled", "divisor", "raw", "stopped", "net")
             },
-            {"rolled": 9, "divisor": 2, "raw": 4, "stopped": 2, "net": 2},
+            {"rolled": 9, "divisor": 2, "raw": 4, "stopped": 0, "net": 4},
+        )
+
+    def test_a_burst_that_armour_does_stop_takes_it_off_each_share(self):
+        """No spell in the catalog is one; the armour rule is a field of the
+        spell and the area another, and either may be had without the other."""
+        state = ball_state(
+            make_combatant(2, q=0, r=0, stops=2),
+            make_combatant(3, q=1, r=0, stops=2),
+            make_combatant(4, q=0, r=1, stops=6),
+        )
+        stopped_ball = replace(get_spell("fire_ball"), ignores_armour=False)
+        with mock.patch.dict(SPELLS, fire_ball=stopped_ball):
+            events = throw(state, [ON_TARGET, NINE], at=2)
+        self.assertEqual(taken(events), {2: 7, 3: 2, 4: 0})
+        lines = {
+            event["payload"]["target"]: event
+            for event in events_of_type(events, "damage")
+        }
+        self.assertEqual(
+            lines[3]["message"],
+            "Fighter 3 takes 2 damage (half of 9 is 4, less 2 stopped by armour; "
+            "fatigue 38/40)",
         )
         self.assertEqual(
             lines[4]["message"],
@@ -714,9 +886,14 @@ class EveryoneAtOnceTest(TestCase):
         self.assertEqual(the_burst(events)["struck"], [2])
         self.assertEqual(state.by_id(3).fatigue, 40)
 
-    def test_a_share_that_lands_breaks_a_craft_and_one_stopped_does_not(self):
-        for stops, rolls in ((0, 1), (4, 0)):
-            with self.subTest(stops=stops):
+    def test_a_share_that_lands_breaks_a_craft_and_a_share_of_nothing_does_not(self):
+        # Four stops do not save the craft; half of a 1 is no damage.
+        for stops, dice, share, rolls in (
+            (0, NINE, 4, 1),
+            (4, NINE, 4, 1),
+            (0, [1, 0], 0, 0),
+        ):
+            with self.subTest(stops=stops, dice=dice):
                 # Figure 1 crafts, at the edge of a Ball figure 2 throws.
                 state = ball_state(
                     make_combatant(
@@ -742,10 +919,10 @@ class EveryoneAtOnceTest(TestCase):
                 thrower.chosen_spell = "fire_ball"
                 thrower.chosen_target_hex = (-3, 0)
                 turn_runner, events = runner(
-                    state, [CAST, ON_TARGET, NINE], CRAFT_PROFILE
+                    state, [CAST, ON_TARGET, dice], CRAFT_PROFILE
                 )
                 turn_runner.cast_spell(thrower)
-                self.assertEqual(taken(events), {1: 4 - stops})
+                self.assertEqual(taken(events), {1: share})
                 after = events[events.index(events_of_type(events, "damage")[0]) + 1 :]
                 self.assertEqual(len(events_of_type(after, "roll")), rolls)
 
@@ -1195,5 +1372,5 @@ class OneReckoningToAMenuTest(TestCase):
         worths = policy._BurstWorths(state, state.by_id(1))
         ball = get_spell("fire_ball")
         heavier = replace(ball, key="heavier", damage="3d6")
-        self.assertEqual(worths.of(ball, BALL_RULES, (0, 0))[0], 5)
-        self.assertGreater(worths.of(heavier, BALL_RULES, (0, 0))[0], 8)
+        self.assertEqual(worths.of(ball, BALL_RULES, (0, 0))[0], 7)
+        self.assertEqual(worths.of(heavier, BALL_RULES, (0, 0))[0], Fraction(21, 2))

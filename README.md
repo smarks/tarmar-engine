@@ -2659,6 +2659,38 @@ forecast names. "Movement order: Ada, Bram" keeps its commas, being a sequence.
 
 Only words changed, as in v0.9.34.
 
+## Armour is no help against a Ball (v0.9.36)
+
+Whether armour helps against a spell goes by how the spell reaches a figure
+(Spencer's ruling of 2026-12-16, tarmar-studio #403). A Ball is all round them
+at once, so neither armour nor a shield takes anything off it, whatever its
+element, in the hex it lands in or beside it. Beside it is still half, rounded
+down.
+
+| How it reaches them | Spells | Armour and shield stops |
+| --- | --- | --- |
+| Thrown at them | Missile, Bolt | come off, as before |
+| All round them at once | Ball | no help (new) |
+| On the body or mind directly | Fatigue, Wound | no help, as before |
+
+- **The field.** `Spell.ignores_armour` is now `True` on every element's Ball.
+  `combat_math.stops_against_spell` reads it, as it did for Fatigue and Wound,
+  for the damage dealt and for the AI's forecasts alike.
+- **What an app sees.** A Ball's `damage` events have `stopped` 0 and `net`
+  equal to `raw`. Its forecast has `armour_stops` 0. The AI rates a Ball at
+  armoured enemies higher than it did, and at armoured friends, and itself,
+  worse.
+- **The log's line.** A spell that skips armour now says so: "takes 9 damage (9
+  rolled, armour no help; ...)" where it said "less 0 stopped by armour". That
+  is a Ball, Fatigue, Wound and any True Magic working with `ignores_armour`.
+  Its forecast on the menu and in the log says the same, "(2d6, armour no help)"
+  for "(2d6 less 0 armour stops)". The payloads are the same, and so is the line
+  of every other blow, one at a figure in no armour included.
+- **In the v0.9.33 section above,** the example "half of 9 is 4, less 2 stopped
+  by armour" was a Ball's line then. The payload keys are the same.
+
+The reading is `spell_damage_armour` in `tarmar_engine.house_rulings`.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

@@ -266,9 +266,9 @@ class HouseRulingsRecordTest(TestCase):
         }
         self.assertEqual(taken[2]["net"], 9)
         self.assertEqual(taken[edge.combatant_id]["raw"], shares["half_of_9"])
-        self.assertEqual(
-            taken[edge.combatant_id]["net"], shares["half_of_9_less_2_stops"]
-        )
+        # Its 2 stops take nothing off (``spell_damage_armour``).
+        self.assertEqual(edge.stops, 2)
+        self.assertEqual(taken[edge.combatant_id]["net"], shares["half_of_9"])
         weights = ruling("ball_priced_by_everyone_struck").value
         fallen = make_combatant(4, q=0, r=-2, conscious=False)
         friend = make_combatant(5, q=2, r=-2, team="red", conscious=False)
@@ -284,8 +284,8 @@ class HouseRulingsRecordTest(TestCase):
             worth, _counted = policy._BurstWorths(state, caster).of(
                 spells.SPELLS["fire_ball"], rules, around
             )
-            # 2d6 averages 7; the figure at the edge wears 2 stops.
-            self.assertEqual(worth, weight * (5 if figure is edge else 7))
+            # 2d6 averages 7, whatever armour a figure wears.
+            self.assertEqual(worth, weight * 7)
         self.assertIs(ruling("workings_do_not_burst").value, False)
         working = example_true_magic_rules().working("scorch", 2)
         self.assertIsNotNone(working.damage)
@@ -295,6 +295,26 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)
         self.assertEqual(engine.WALK_SLOW_MAX, ruling("walk_slow_step").value)
         self.assertEqual(engine.PREFERRED_STANDOFF, ruling("preferred_standoff").value)
+
+    def test_armour_goes_by_how_a_spell_reaches_a_figure(self):
+        from tarmar_engine import combat_math
+
+        from .test_state import make_combatant
+
+        reading = ruling("spell_damage_armour").value
+        figure = make_combatant(2, q=0, r=0, stops=5, shield_stops=1)
+        stops_by_kind: dict[str, set[int]] = {}
+        for spell in spells.SPELLS.values():
+            if spell.damage is not None and not spell.heals:
+                kind = spell.key.rpartition("_")[2]
+                stops_by_kind.setdefault(kind, set()).add(
+                    combat_math.stops_against_spell(spell, figure)
+                )
+        self.assertEqual(
+            stops_by_kind,
+            {kind: {5} for kind in reading["armour_stops"]}
+            | {kind: {0} for kind in reading["ignores"]},
+        )
 
     def test_plate_cracking_rounds_down(self):
         # 5 stops halved: 2 still apply, so a 7 gets 5 through.

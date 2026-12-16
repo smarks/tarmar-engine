@@ -35,11 +35,13 @@ D20_WORKING = re.compile(
     r"\((?P<damage_expression>[^()]+?) less (?P<armour_stops>\d+) armour stops\) "
     r"= (?P<score>[\d.]+)"
 )
-#: A damaging cast's working as the rationale prints it.
+#: A damaging cast's working as the rationale prints it: with the stops, or for
+#: a spell that ignores armour the words that say so.
 CAST_WORKING = re.compile(
     r"P\(land\) (?P<hit_chance>[\d.]+) "
     r"x (?P<expected_damage>[\d.]+) expected damage on (?P<aimed_at>[^(]+?) "
-    r"\((?P<damage_expression>[^()]+?) less (?P<armour_stops>\d+) armour stops\) "
+    r"\((?P<damage_expression>[^(),]+?)"
+    r"(?: less (?P<armour_stops>\d+) armour stops|, armour no help)\) "
     r"= (?P<score>[\d.]+)"
 )
 
@@ -99,7 +101,7 @@ class ForecastAgreesWithProse(TestCase):
         self.assertEqual(float(printed["expected_damage"]), forecast.expected_damage)
         self.assertEqual(printed["aimed_at"], aimed_at)
         self.assertEqual(printed["damage_expression"], forecast.damage_expression)
-        self.assertEqual(int(printed["armour_stops"]), forecast.armour_stops)
+        self.assertEqual(int(printed["armour_stops"] or 0), forecast.armour_stops)
         self.assertEqual(float(printed["score"]), forecast.score)
         # A cast's chance comes from 3d6 roll-unders, not a d20.
         self.assertIsNone(forecast.target_number)
@@ -278,6 +280,11 @@ class CastForecastFieldsTest(ForecastAgreesWithProse):
         forecast = self.assert_cast_forecast_printed(cast, "Fighter 2")
         self.assertEqual(forecast.armour_stops, 0)
         self.assertEqual(forecast.damage_expression, "1d6+1")
+        self.assertIn("(1d6+1, armour no help)", cast.rationale)
+
+    def test_a_thrown_spell_at_a_bare_target_still_counts_its_stops(self):
+        cast = first(menu(wizard_state()), "h", "fire_missile")
+        self.assertIn("(1d6 less 0 armour stops)", cast.rationale)
 
     def test_a_borrowing_cast_carries_the_cast_it_borrows_for(self):
         state = borrower()

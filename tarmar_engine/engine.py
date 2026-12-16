@@ -5150,6 +5150,7 @@ class TurnRunner:
                 chain=[cast_sequence, damage_sequence],
                 body_only=spell.damage_pool == BODY_POOL,
                 share_of=None if strike.divisor == 1 else (rolled, strike.divisor),
+                armour_helps=not spell.ignores_armour,
             )
 
     def _burst_strikes(
@@ -6310,6 +6311,7 @@ class TurnRunner:
         chain: list[int],
         body_only: bool = False,
         share_of: tuple[int, int] | None = None,
+        armour_helps: bool = True,
     ) -> None:
         """Apply post-armour damage and record the roll chain that caused it.
 
@@ -6328,6 +6330,9 @@ class TurnRunner:
         figure that takes a share of a burst: ``raw`` is then that share, and
         the line shows the division ("half of 9 is 4") so that it agrees with
         the roll beside it.
+
+        ``armour_helps`` is ``False`` for a spell that ignores armour, whose
+        line says so in place of how much was stopped.
         """
         share_keys: dict[str, int] = {}
         share_text = ""
@@ -6335,13 +6340,14 @@ class TurnRunner:
             rolled, divisor = share_of
             share_keys = {"rolled": rolled, "divisor": divisor}
             share_text = f"{_share_name(divisor)} of {rolled} is {raw}"
+        dealt_text = share_text or f"{raw} rolled"
         if net <= 0:
-            if share_text and raw == 0:
-                stopped_text = f"{defender.name} takes no damage ({share_text})"
+            if not armour_helps or (share_text and raw == 0):
+                stopped_text = f"{defender.name} takes no damage ({dealt_text})"
             else:
                 stopped_text = (
                     f"{defender.name}'s armour stops the blow "
-                    f"({share_text or f'{raw} rolled'}, all of it stopped)"
+                    f"({dealt_text}, all of it stopped)"
                 )
             self.emit(
                 "damage",
@@ -6373,11 +6379,14 @@ class TurnRunner:
         # beside a damage roll of 7 previously left the missing 2 unexplained
         # (#301).
         stopped = raw - net
+        if not armour_helps:
+            armour_text = f", {combat_math.ARMOUR_NO_HELP}"
+        else:
+            comma = "," if share_text else ""
+            armour_text = f"{comma} less {stopped} stopped by armour"
         self.emit(
             "damage",
-            f"{defender.name} takes {net} damage "
-            f"({f'{share_text},' if share_text else f'{raw} rolled'} less "
-            f"{stopped} stopped by armour; {pools})",
+            f"{defender.name} takes {net} damage ({dealt_text}{armour_text}; {pools})",
             actor=attacker.name,
             payload={
                 "target": defender.combatant_id,

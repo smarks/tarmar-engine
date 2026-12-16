@@ -256,12 +256,18 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     ),
     HouseRuling(
         "spell_damage_armour",
-        "Damage from a spell that does not ignore armour is reduced by the "
-        "target's armour stops, as a weapon's is.",
-        True,
-        "tarmar_engine/engine.py _land_spell (_resolve_cast)",
-        RULING,
-        "#826",
+        "Whether armour helps against a spell goes by how the spell reaches a "
+        "figure. One thrown at them (Missile, Bolt) has their armour stops "
+        "taken off its damage, as a weapon's blow has. One that is all round "
+        "them at once (every element's Ball, in the hex it lands in or beside "
+        "it) or works on the body or mind directly (Fatigue, Wound) is not "
+        "stopped by armour, nor by a shield.",
+        {"armour_stops": ("missile", "bolt"), "ignores": ("ball", "fatigue", "wound")},
+        "tarmar_engine/spells.py Spell.ignores_armour; "
+        "tarmar_engine/combat_math.py stops_against_spell (engine.py "
+        "_land_spell, policy.py _aimed_casting, _BurstWorths)",
+        SPENCER + " (2026-12-16)",
+        "#403",
     ),
     HouseRuling(
         "ball_burst",
@@ -294,9 +300,9 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     HouseRuling(
         "ball_damage_shares",
         "A Ball's damage is rolled once for everyone it strikes, anything the "
-        "casting adds to it included. The half around it rounds down, and "
-        "each figure's armour stops its own share after the halving.",
-        {"rolls": 1, "half_of_9": 4, "half_of_9_less_2_stops": 2},
+        "casting adds to it included. The half around it rounds down. No "
+        "armour comes off either share (spell_damage_armour).",
+        {"rolls": 1, "half_of_9": 4},
         "tarmar_engine/engine.py _land_spell, apply_damage",
         RULING,
         "#368",
@@ -351,13 +357,13 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "The AI aims a Ball at its nearest enemy, as it aims any spell, and "
         "prices it by everyone it would strike: an enemy still up counts for "
         "it, and the caster and their friends, conscious or not, against it, "
-        "each at the damage the burst is expected to deal them after their "
-        "armour. An enemy already down counts for nothing. Where a miss would "
-        "burst counts the same way, each distance and direction by its chance, "
-        "with the board as it stands when the cast is chosen. So a caster "
-        "standing in their own burst is charged for it, though they will step "
-        "back out of it before it lands (step_back_shuns_the_aim), and the AI "
-        "may pass up a Ball that would not have touched it. One that would "
+        "each at the damage the burst is expected to deal them, whatever armour "
+        "they wear. An enemy already down counts for nothing. Where a miss "
+        "would burst counts the same way, each distance and direction by its "
+        "chance, with the board as it stands when the cast is chosen. So a "
+        "caster standing in their own burst is charged for it, though they will "
+        "step back out of it before it lands (step_back_shuns_the_aim), and the "
+        "AI may pass up a Ball that would not have touched it. One that would "
         "hurt its own side more scores under 0.",
         {"enemies": 1, "own_side": -1, "enemies_already_down": 0},
         "tarmar_engine/policy.py _BurstWorths, _burst_score (_casts_of)",
