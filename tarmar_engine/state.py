@@ -18,6 +18,7 @@ from dataclasses import (
     fields,
     is_dataclass,
 )
+from enum import StrEnum
 from typing import Any
 
 from tarmar_rules import dex_modifier
@@ -85,6 +86,16 @@ def bare_handed_damage(strength: int) -> str:
     return BARE_HANDED_DAMAGE_TABLE[-1][1]
 
 
+class WeaponLength(StrEnum):
+    """How far a melee weapon reaches (tarmar-studio #369): what its holder may
+    do with it once an enemy is inside its reach, which is hand-to-hand
+    (:func:`.weapons.length_in_hand`)."""
+
+    LONG = "long"
+    MEDIUM = "medium"
+    SHORT = "short"
+
+
 @dataclass
 class WeaponState:
     """A weapon as the engine sees it. ``item_id`` empty = unarmed.
@@ -126,6 +137,23 @@ class WeaponState:
     #: (armor-and-shields.md; :meth:`CombatantState.shield_counts_beside`,
     #: tarmar-engine #128). Written to a snapshot only when set.
     two_handed: bool = False
+    #: How far it reaches: a :class:`WeaponLength`. A dagger is short whatever
+    #: this says (:func:`.weapons.fits_in_close`), so a battle saved before
+    #: the field plays on as it was. Nothing for a bow or crossbow, which
+    #: makes no melee attack. Written to a snapshot only when set.
+    length: str = WeaponLength.MEDIUM
+
+    def __post_init__(self) -> None:
+        """Refuse a length that is none, which would play as a medium one.
+
+        Raises:
+            ValueError: when ``length`` is no :class:`WeaponLength`.
+        """
+        if self.length not in tuple(WeaponLength):
+            raise ValueError(
+                f"{self.name}: length must be one of "
+                f"{', '.join(WeaponLength)}, not {self.length!r}"
+            )
 
 
 @dataclass

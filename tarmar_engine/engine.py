@@ -1041,12 +1041,16 @@ class TurnRunner:
                 Defend gives? Weapon Parry's always is.
         """
         combatant.defending = True
-        bonus = f"{combat_math.defend_bonus(combatant):+d} TN vs melee this turn"
+        close = movement.in_hand_to_hand(self.state, combatant)
+        whole = combat_math.defend_bonus(combatant, close=close)
+        bonus = f"{whole:+d} TN vs melee this turn"
         payload: dict[str, object] = {"defending": True}
-        parts = combat_math.defend_parts_text(combatant)
+        parts = combat_math.defend_parts_text(combatant, close=close)
         if parts:
             bonus = f"{bonus}: {parts}"
-            payload[WEAPON_PARRY_KEY] = combat_math.weapon_parry_bonus(combatant)
+            payload[WEAPON_PARRY_KEY] = combat_math.weapon_parry_bonus(
+                combatant, close=close
+            )
         shown = f" ({bonus})" if parts or plain_bonus_shown else ""
         self.emit(
             "status",
@@ -1736,6 +1740,39 @@ class TurnRunner:
         )
         return True
 
+    def _long_weapon_refused_in_hand_to_hand(
+        self, combatant: CombatantState, letter: str
+    ) -> bool:
+        """Refuse, in the log, a swing of a long weapon chosen before an enemy
+        came into hand-to-hand with the figure, and say whether it was refused.
+
+        Spencer's direction of 2026-12-15 (tarmar-studio #369): inside its
+        reach a long weapon (:func:`.weapons.too_long_in_close`) strikes no
+        one, its partner or a figure beside it, so the ATTACK or CHARGE
+        ATTACK (:data:`.actions.SWING_OPTIONS`) is lost, and the turn with it.
+        The hand-to-hand menu does not offer it. One ``info`` event, its
+        payload the shape of :meth:`_shot_refused_in_hand_to_hand`'s with
+        :data:`.actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND`.
+        """
+        if (
+            letter not in actions.SWING_OPTIONS
+            or not weapons.too_long_in_close(combatant)
+            or not movement.in_hand_to_hand(self.state, combatant)
+        ):
+            return False
+        self.emit(
+            "info",
+            f"{combatant.name} is in hand-to-hand, where the "
+            f"{combatant.weapon.name} is too long to strike with, and loses the "
+            "attack chosen",
+            actor=combatant.name,
+            payload={
+                "letter": letter,
+                "stale_choice_refused": actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND,
+            },
+        )
+        return True
+
     def _action_roll_penalty(self, combatant: CombatantState) -> int:
         """The situational penalty a roll the figure makes as its action owes.
 
@@ -1782,6 +1819,8 @@ class TurnRunner:
         if self._refused_in_a_grapple(combatant, letter):
             return
         if self._shot_refused_in_hand_to_hand(combatant, letter):
+            return
+        if self._long_weapon_refused_in_hand_to_hand(combatant, letter):
             return
         if letter in ("g", "p"):
             combatant.prone = False
@@ -1942,12 +1981,12 @@ class TurnRunner:
     def _melee_bonus_in_close(
         self, attacker: CombatantState, defender: CombatantState
     ) -> int:
-        """The HTH +4 a melee attack with a dagger takes when it lands in
+        """The HTH +4 a melee attack with a short weapon takes when it lands in
         hand-to-hand (:meth:`_blow_lands_in_close`,
-        :func:`.combat_math.strikes_with_a_dagger_in_close`), else 0. A
-        weapon that is no dagger takes range zero's −4 instead, which
+        :func:`.combat_math.strikes_short_in_close`), else 0. A medium weapon
+        takes range zero's −4 instead, which
         :func:`.combat_math.attack_numbers` adds."""
-        if combat_math.strikes_with_a_dagger_in_close(
+        if combat_math.strikes_short_in_close(
             attacker, close=self._blow_lands_in_close(attacker, defender)
         ):
             return self.profile.grapple.to_hit_bonus
@@ -1958,10 +1997,11 @@ class TurnRunner:
 
         One its maker makes in hand-to-hand, at whoever it is aimed, whether
         chosen in close or chosen before an enemy's strike put the pair
-        there, is made at range zero, −4 to hit, with a weapon that is no
-        dagger (:func:`.combat_math.swings_at_range_zero`), and with a dagger
-        is a dagger strike at the HTH +4 (:meth:`_melee_bonus_in_close`;
-        Spencer's rulings of 2026-12-08, tarmar-engine #116).
+        there, is made at range zero, −4 to hit, with a medium weapon
+        (:func:`.combat_math.swings_at_range_zero`), and at the HTH +4 with a
+        short one (:meth:`_melee_bonus_in_close`; Spencer's rulings of
+        2026-12-08, tarmar-engine #116). A long weapon's never reaches here
+        (:meth:`_long_weapon_refused_in_hand_to_hand`).
         """
         target = self._living_target(combatant, combatant.chosen_target)
         if target is None:
@@ -2214,6 +2254,7 @@ class TurnRunner:
             ignore_attacker_skill=weapon_override is not None,
             ignore_defender_bonuses=ignore_defender_bonuses,
             close=movement.in_hand_to_hand(self.state, attacker),
+            defender_close=movement.in_hand_to_hand(self.state, defender),
         )
         bonus = numbers.bonus - self._action_roll_penalty(attacker)
         # The three dice are thrown first and logged after, so each one can
@@ -2818,6 +2859,7 @@ class TurnRunner:
             weapon_class="Flexible / Snare",
             extra_situational=self.profile.grapple.to_hit_bonus,
             ignore_attacker_skill=True,
+            defender_close=movement.in_hand_to_hand(self.state, defender),
         )
         bonus = numbers.bonus - self._action_roll_penalty(attacker)
         record, attack_sequence = self.roll(
@@ -3156,7 +3198,9 @@ class TurnRunner:
             grappler,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else weapons.bare_hands(combatant)
+                None
+                if weapons.has_short_weapon(combatant)
+                else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="strikes back at",
@@ -3211,7 +3255,9 @@ class TurnRunner:
             target,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else weapons.bare_hands(combatant)
+                None
+                if weapons.has_short_weapon(combatant)
+                else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="closes and strikes",

@@ -59,7 +59,7 @@ def aimed_battle() -> BattleState:
     caster.crafting = CraftState("working:scorch:1", 0, False, 1, 0, 2)
     caster.spare_weapons = [
         WeaponState(name="Club"),
-        WeaponState(name="Great Axe", two_handed=True),
+        WeaponState(name="Great Axe", two_handed=True, length="long"),
     ]
     return BattleState(
         combatants=[caster, make_combatant(2)],
@@ -139,7 +139,7 @@ class RollbackTest(TestCase):
                     "weapon_parry_level": 3,
                     "shield_stops": 2,
                     "shield_dex_penalty": -1,
-                    "spare_weapons": {"1": {"two_handed": True}},
+                    "spare_weapons": {"1": {"two_handed": True, "length": "long"}},
                     "friend_spells": [{"spell_key": "shield", "caster_id": 2}],
                     "chosen_target_hex": (3, -1),
                     "hold_ended_this_turn": True,

@@ -18,6 +18,7 @@ from .state import (
     BattleState,
     CombatantState,
     GroundWeapon,
+    WeaponLength,
     WeaponState,
     bare_handed_damage,
 )
@@ -232,20 +233,66 @@ def dagger_to_draw(combatant: CombatantState) -> WeaponState | None:
     return next((spare for spare in combatant.spare_weapons if spare.hth_usable), None)
 
 
+def fits_in_close(weapon: WeaponState) -> bool:
+    """Is it a short weapon, one to strike with in hand-to-hand at the +4:
+    bare hands, a dagger (``WeaponState.hth_usable``, whatever its length
+    says) or another the catalog calls short, the cestus on a fist
+    (tarmar-studio #369)?"""
+    return (
+        weapon.item_id == "" or weapon.hth_usable or weapon.length == WeaponLength.SHORT
+    )
+
+
+def has_short_weapon(combatant: CombatantState) -> bool:
+    """Has the figure a short weapon in hand, and not bare hands alone: one
+    it strikes in hand-to-hand with, by its own skill and damage? A beast has
+    none."""
+    return (
+        not combatant.is_beast
+        and combatant.weapon.item_id != ""
+        and fits_in_close(combatant.weapon)
+    )
+
+
+def length_in_hand(combatant: CombatantState) -> WeaponLength | None:
+    """How far what the figure fights with reaches: bare hands are short.
+
+    ``None`` for a beast, whose natural weapons have no length, and with a
+    bow or crossbow in hand, which makes no melee attack (tarmar-studio #369).
+    """
+    weapon = combatant.weapon
+    if combatant.is_beast or weapon.is_missile:
+        return None
+    return WeaponLength.SHORT if fits_in_close(weapon) else WeaponLength(weapon.length)
+
+
 def holds_weapon_unusable_in_close(combatant: CombatantState) -> bool:
-    """Has the figure a weapon in hand that is no dagger, one hand-to-hand
-    has no use for?
+    """Has the figure a weapon in hand that is not short, one hand-to-hand
+    has no use for (:func:`fits_in_close`)?
 
     Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand
     needs free hands or a dagger in hand. A figure holding another weapon
     drops it, free, the same turn, to make ATTEMPT HTH (o), an HTH ATTACK
     (t) or a CHARGE ATTACK into hand-to-hand (``actions.CHARGE_HTH_OPTION``);
-    kept in close, it swings at range zero, −4 to hit
-    (``combat_math.swings_at_range_zero``). A beast has no hands, and its
-    natural weapons are neither dropped nor swung at range zero.
+    kept in close, a medium one swings at range zero, −4 to hit
+    (``combat_math.swings_at_range_zero``), and a long one cannot strike at
+    all (:func:`too_long_in_close`). A beast has no hands, and its natural
+    weapons are neither dropped nor swung at range zero.
     """
-    weapon = combatant.weapon
-    return not combatant.is_beast and weapon.item_id != "" and not weapon.hth_usable
+    return not combatant.is_beast and not fits_in_close(combatant.weapon)
+
+
+def too_long_in_close(combatant: CombatantState) -> bool:
+    """Has the figure a long weapon in hand, which in hand-to-hand can neither
+    strike anyone nor parry (Spencer's direction of 2026-12-15, tarmar-studio
+    #369)?"""
+    return length_in_hand(combatant) == WeaponLength.LONG
+
+
+def swings_in_close(combatant: CombatantState) -> bool:
+    """Has the figure a weapon in hand that it may swing in hand-to-hand, at
+    range zero: a medium one, and no bow or crossbow?"""
+    return length_in_hand(combatant) == WeaponLength.MEDIUM
 
 
 def has_melee_weapon(combatant: CombatantState) -> bool:

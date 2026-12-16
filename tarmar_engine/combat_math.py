@@ -169,27 +169,25 @@ def swings_at_range_zero(attacker: CombatantState, *, close: bool) -> bool:
 
     Spencer's rulings of 2026-12-08 (tarmar-engine #116): hand-to-hand needs
     free hands or a dagger in hand, and any melee attack a figure in
-    hand-to-hand (``close``) makes with a weapon in hand that is no dagger
-    (:func:`.weapons.holds_weapon_unusable_in_close`) is at range zero, −4
+    hand-to-hand (``close``) makes with a medium weapon in hand
+    (:func:`.weapons.swings_in_close`; a long one makes none there,
+    tarmar-studio #369) is at range zero, −4
     to hit (:data:`.hexes.RANGE_ZERO_TO_HIT`), whoever it is aimed at: its
     partner, or a figure beside it struck with an ATTACK or CHARGE ATTACK it
     chose before the pair closed.
     """
-    return close and weapons.holds_weapon_unusable_in_close(attacker)
+    return close and weapons.swings_in_close(attacker)
 
 
-def strikes_with_a_dagger_in_close(attacker: CombatantState, *, close: bool) -> bool:
-    """Is ``attacker``'s melee attack a dagger strike in hand-to-hand, at the
-    HTH +4 (Spencer's rulings of 2026-12-08, tarmar-engine #116: the +4 is
-    for bare hands and a dagger)? Any melee attack a figure in hand-to-hand
-    (``close``) makes with a dagger in hand, whoever it is aimed at. An HTH
-    strike adds the +4 itself; this is for an ATTACK or CHARGE ATTACK."""
-    return (
-        close
-        and not attacker.is_beast
-        and bool(attacker.weapon.item_id)
-        and attacker.weapon.hth_usable
-    )
+def strikes_short_in_close(attacker: CombatantState, *, close: bool) -> bool:
+    """Is ``attacker``'s melee attack made in hand-to-hand with a short
+    weapon, at the HTH +4 (Spencer's rulings of 2026-12-08, tarmar-engine
+    #116, for bare hands and a dagger; tarmar-studio #369 for any short
+    weapon, :func:`.weapons.has_short_weapon`)? Any melee attack a figure in
+    hand-to-hand (``close``) makes with one in hand, whoever it is aimed at.
+    An HTH strike adds the +4 itself; this is for an ATTACK or CHARGE
+    ATTACK."""
+    return close and weapons.has_short_weapon(attacker)
 
 
 def engages(enemy: CombatantState) -> bool:
@@ -456,7 +454,7 @@ DODGE_TEXT = (
 )
 
 
-def weapon_parry_bonus(figure: CombatantState) -> int:
+def weapon_parry_bonus(figure: CombatantState, *, close: bool | None = None) -> int:
     """What Weapon Parry adds to the figure's DEFEND, were it defending.
 
     :data:`WEAPON_PARRY_TN_PER_LEVEL` a level, to
@@ -464,31 +462,41 @@ def weapon_parry_bonus(figure: CombatantState) -> int:
     (:func:`.weapons.has_melee_weapon`, what ATTACK is made with: a hand
     weapon that can be thrown is one, bare hands and a missile weapon are
     none). A beast parries with no weapon, and a held figure's Defend counts
-    for nothing. Read when the blow is struck, so a weapon lost since parries
-    nothing.
+    for nothing. Nor does a long weapon parry in hand-to-hand, where it
+    cannot strike (:func:`.weapons.too_long_in_close`, tarmar-studio #369).
+    Read when the blow is struck, so a weapon lost since parries nothing.
+
+    Args:
+        figure: The figure defending.
+        close: Is it in hand-to-hand? ``None`` reads its own record
+            (:func:`in_close`); the engine passes what the board says.
     """
     if figure.is_beast or is_held(figure) or not weapons.has_melee_weapon(figure):
+        return 0
+    if close is None:
+        close = in_close(figure)
+    if close and weapons.too_long_in_close(figure):
         return 0
     return min(
         WEAPON_PARRY_TN_PER_LEVEL * figure.weapon_parry_level, WEAPON_PARRY_TN_MOST
     )
 
 
-def defend_bonus(figure: CombatantState) -> int:
+def defend_bonus(figure: CombatantState, *, close: bool | None = None) -> int:
     """What DEFEND adds to the figure's Target Number against a blow that is
     no missile's, were it defending: the +4 and Weapon Parry's on top
     (:func:`weapon_parry_bonus`), or nothing while it is held
-    (:func:`is_held`)."""
+    (:func:`is_held`). ``close`` is as :func:`weapon_parry_bonus` has it."""
     if is_held(figure):
         return 0
-    return hexes.DEFEND_DODGE_TN_BONUS + weapon_parry_bonus(figure)
+    return hexes.DEFEND_DODGE_TN_BONUS + weapon_parry_bonus(figure, close=close)
 
 
-def defend_parts_text(figure: CombatantState) -> str:
+def defend_parts_text(figure: CombatantState, *, close: bool | None = None) -> str:
     """The two parts of :func:`defend_bonus` as the log and the forecast both
     print them: ``"+4 Defend, +2 Weapon Parry"``. Empty when the skill adds
     nothing, and the bonus is the plain +4 every DEFEND gives."""
-    parry = weapon_parry_bonus(figure)
+    parry = weapon_parry_bonus(figure, close=close)
     if not parry:
         return ""
     return f"{hexes.DEFEND_DODGE_TN_BONUS:+d} Defend, {parry:+d} Weapon Parry"
@@ -504,13 +512,14 @@ def attack_numbers(
     ignore_attacker_skill: bool = False,
     ignore_defender_bonuses: bool = False,
     close: bool | None = None,
+    defender_close: bool | None = None,
 ) -> AttackNumbers:
     """TN and to-hit bonus for attacker striking defender, situation included.
 
     Situational modifiers applied (dex-adjustments.md): the defender's arc
     (side +2 / rear +4; a prone defender counts every hex as rear), range for
     missile and thrown attacks, range zero for a melee attack made in
-    hand-to-hand with a weapon that is no dagger (:func:`swings_at_range_zero`,
+    hand-to-hand with a medium weapon (:func:`swings_at_range_zero`,
     −4, tarmar-engine #116; only a blow with the weapon in hand, so not one
     that ignores the attacker's skill), and active-spell penalties.
     ``close`` says whether the attacker is in hand-to-hand; ``None`` reads it
@@ -520,7 +529,9 @@ def attack_numbers(
     add their +4 to the Target Number against the attack types they cover
     (special-combat-situations.md): Defend vs melee, Dodge vs missiles/thrown.
     Weapon Parry adds to a Defend made with a melee weapon in hand
-    (:func:`defend_bonus`).
+    (:func:`defend_bonus`); ``defender_close`` says whether the defender is
+    in hand-to-hand, where a long one parries nothing, and ``None`` reads its
+    record too.
 
     Multi-hex figures: distance runs footprint edge to footprint edge, and a
     multi-hex defender's arc is read from its head hex — the rules publish no
@@ -601,7 +612,7 @@ def attack_numbers(
         if ranged and dodge_counts(defender):
             defend_dodge = hexes.DEFEND_DODGE_TN_BONUS
         if not ranged and defender.defending:
-            defend_dodge = defend_bonus(defender)
+            defend_dodge = defend_bonus(defender, close=defender_close)
 
     if ignore_defender_bonuses:
         shield_and_spell_bonus = 0

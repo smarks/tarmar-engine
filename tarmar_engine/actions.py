@@ -272,6 +272,15 @@ REFUSED_WHILE_HOLDING = "holding"
 SHOT_OPTIONS: frozenset[str] = frozenset({"f", "l"})
 REFUSED_SHOT_IN_HAND_TO_HAND = "shot_in_hand_to_hand"
 
+# The options that swing the weapon in hand: ATTACK (j) and CHARGE ATTACK (b).
+# With a long weapon one chosen before an enemy came into hand-to-hand with
+# the figure is refused when it acts, its turn lost: inside its reach a long
+# weapon strikes no one (Spencer's direction of 2026-12-15, tarmar-studio
+# #369). The refusal's ``stale_choice_refused`` is
+# :data:`REFUSED_LONG_WEAPON_IN_HAND_TO_HAND`.
+SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
+REFUSED_LONG_WEAPON_IN_HAND_TO_HAND = "long_weapon_in_hand_to_hand"
+
 
 def legal_actions(
     *,
@@ -347,9 +356,9 @@ def legal_actions(
     SPELL — Hands free (a weapon in hand drops, free) or no-gesture spell"
     when it has a spell (Spencer's ruling of 2026-12-08, tarmar-engine
     #116). With
-    ``swings_in_close``, a hand weapon in hand that is no dagger (a bow or
-    crossbow makes no melee attack), j ATTACK comes
-    last: the weapon kept in close swings at its partner at range zero, −4
+    ``swings_in_close``, a medium weapon in hand (a bow or crossbow makes no
+    melee attack, and a long weapon none in close, tarmar-studio #369), j
+    ATTACK comes last: the weapon kept in close swings at its partner at range zero, −4
     to hit (Spencer's rulings of 2026-12-08, tarmar-engine #116). No j at a
     third enemy beside it (coordinator's ruling under the standing rule;
     Spencer may overrule).

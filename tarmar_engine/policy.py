@@ -248,7 +248,7 @@ MELEE_BLOW_OPTIONS: frozenset[str] = frozenset(
 HTH_STRIKE_OPTIONS: frozenset[str] = frozenset({"t", actions.CHARGE_HTH_OPTION})
 #: The two of them made with a hand weapon's swing, priced alike: ATTACK,
 #: and CHARGE ATTACK, the same swing after a jog.
-SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
+SWING_OPTIONS: frozenset[str] = actions.SWING_OPTIONS
 #: The options that loose a shot, which DODGE's TN bonus is against:
 #: MISSILE ATTACK and ONE LAST SHOT (:data:`.actions.SHOT_OPTIONS`).
 SHOT_OPTIONS: frozenset[str] = actions.SHOT_OPTIONS
@@ -3012,8 +3012,9 @@ def _blow_in_close(
     (:func:`.movement.in_hand_to_hand`), its attack. Next turn's, as the
     blows of a fight still to come, unless ``next_turn`` is False.
 
-    A striker with a hand weapon in hand that is no dagger (not a bow or
-    crossbow, which make no melee attack) has two blows on its menu there
+    A striker with a medium weapon in hand (no bow or crossbow, which make no
+    melee attack, and no long one, which strikes no one in close,
+    tarmar-studio #369) has two blows on its menu there
     (Spencer's rulings of 2026-12-08, tarmar-engine #116): the strike, its
     weapon dropped first, and the weapon's swing at range zero,
     −4 to hit (ATTACK, j). Its blow is the one forecasting more, as the AI
@@ -3035,14 +3036,11 @@ def _swing_in_close(
     next_turn: bool = True,
 ) -> Forecast | None:
     """The swing at range zero, -4 to hit, that ``striker`` makes at
-    ``target`` in hand-to-hand with the hand weapon in its hand (ATTACK, j;
+    ``target`` in hand-to-hand with the medium weapon in its hand (ATTACK, j;
     Spencer's rulings of 2026-12-08, tarmar-engine #116), or None for a
-    striker with none to swing: bare hands, a dagger, a bow or crossbow, a
-    beast."""
-    if striker.is_beast or not (
-        weapons.holds_weapon_unusable_in_close(striker)
-        and weapons.has_melee_weapon(striker)
-    ):
+    striker with none to swing there (:func:`.weapons.swings_in_close`): bare
+    hands, a short weapon, a long one, a bow or crossbow, a beast."""
+    if not weapons.swings_in_close(striker):
         return None
     in_close = striker
     if target.combatant_id not in striker.hth_with:
@@ -3081,13 +3079,15 @@ class _Play:
     #: The expected damage the option deals the turn a foe that acts before
     #: the figure puts the pair back in hand-to-hand: a swing
     #: (:data:`SWING_OPTIONS`) at that foe is then made at range zero, −4 to
-    #: hit, or with a dagger is a dagger strike at the HTH +4, and a shot
-    #: (:data:`SHOT_OPTIONS`) is refused and deals nothing (Spencer's
-    #: rulings of 2026-12-08, tarmar-engine #116); any other option deals
-    #: :attr:`damage`.
+    #: hit, or with a short weapon at the HTH +4, and a shot
+    #: (:data:`SHOT_OPTIONS`) or a long weapon's swing is refused and deals
+    #: nothing (Spencer's rulings of 2026-12-08, tarmar-engine #116, and of
+    #: 2026-12-15, tarmar-studio #369); any other option deals :attr:`damage`.
     damage_in_close: float
-    #: Is the option a shot, refused with the pair put back in close?
-    refused_in_close: bool = field(default=False, kw_only=True)
+    #: What is refused with the pair put back in close, as a rationale says
+    #: it: "a shot", or "a swing of the Pike" with a long weapon. Empty where
+    #: the option is made there.
+    refused_in_close: str = field(default="", kw_only=True)
     #: The blows :attr:`damage` and :attr:`rate` are made of: the chosen
     #: option's forecast or, for a rearming option, the forecast of the
     #: weapon it takes up; and the forecast of :attr:`strike_offered`. What a
@@ -3114,9 +3114,9 @@ class _Play:
         return self.damage_in_close < self.damage and not self.refused_in_close
 
     @property
-    def strikes_with_a_dagger_in_close(self) -> bool:
-        """Is the option a dagger's swing, a dagger strike at the HTH +4
-        with the pair put back in close?"""
+    def strikes_short_in_close(self) -> bool:
+        """Is the option a short weapon's swing, made at the HTH +4 with the
+        pair put back in close?"""
         return self.damage_in_close > self.damage
 
     @property
@@ -3198,12 +3198,16 @@ def _menu_play(
         ),
         None,
     )
+    refused_in_close = ""
+    if damage > 0 and option in SHOT_OPTIONS:
+        refused_in_close = "a shot"
+    elif damage > 0 and option in SWING_OPTIONS and weapons.too_long_in_close(figure):
+        refused_in_close = f"a swing of the {figure.weapon.name}"
     damage_in_close = damage
-    if option in SWING_OPTIONS and blows:
-        damage_in_close = _made_in_close(blows[0], figure).score
-    refused_in_close = option in SHOT_OPTIONS and damage > 0
     if refused_in_close:
         damage_in_close = 0.0
+    elif option in SWING_OPTIONS and blows:
+        damage_in_close = _made_in_close(blows[0], figure).score
     return _Play(
         option=chosen.name,
         damage=damage,
@@ -3224,17 +3228,23 @@ def _menu_play(
 def _made_in_close(forecast: Forecast, figure: CombatantState) -> Forecast:
     """``forecast``, ``figure``'s melee attack made out of hand-to-hand, made
     in it instead: the same Target Number and damage, and the d20 bonus
-    :data:`.hexes.RANGE_ZERO_TO_HIT` less with a weapon that is no dagger,
-    or :data:`.hexes.HTH_TO_HIT_BONUS` more with a dagger (Spencer's rulings
+    :data:`.hexes.RANGE_ZERO_TO_HIT` less with a medium weapon, or
+    :data:`.hexes.HTH_TO_HIT_BONUS` more with a short one (Spencer's rulings
     of 2026-12-08, tarmar-engine #116; :func:`.combat_math.
-    swings_at_range_zero`, :func:`.combat_math.strikes_with_a_dagger_in_close`).
+    swings_at_range_zero`, :func:`.combat_math.strikes_short_in_close`).
+
+    Raises:
+        ValueError: for a forecast that is no d20 attack's, and for a long
+            weapon's, which makes no attack in close (tarmar-studio #369).
     """
+    if weapons.too_long_in_close(figure):
+        raise ValueError(f"the {figure.weapon.name} makes no attack in close")
     if forecast.target_number is None or forecast.bonus is None:
         raise ValueError("only a d20 attack's forecast is made in close")
     shift = 0
     if combat_math.swings_at_range_zero(figure, close=True):
         shift = hexes.RANGE_ZERO_TO_HIT
-    elif combat_math.strikes_with_a_dagger_in_close(figure, close=True):
+    elif combat_math.strikes_short_in_close(figure, close=True):
         shift = hexes.HTH_TO_HIT_BONUS
     return _d20_forecast_at(
         forecast.target_number,
@@ -3440,7 +3450,7 @@ def _has_a_better_weapon_to_free(
     # zero the weapon makes while the pair are still in close (#116).
     free = replace(actor, hth_with=[])
     for weapon in (in_hand, *within_grasp):
-        if not weapon.item_id or weapon.hth_usable:
+        if weapons.fits_in_close(weapon):
             continue
         if weapon is in_hand and weapon.is_missile:
             blow = shots_kept_up
@@ -4173,15 +4183,18 @@ class _BreakAwayForecast(_FightForecast):
                         f"at {combat_math.RANGE_ZERO_WORDS}, "
                         f"{hexes.RANGE_ZERO_TO_HIT:+d} to hit"
                     )
-                if any(play.strikes_with_a_dagger_in_close for play in plays):
+                if any(play.strikes_short_in_close for play in plays):
                     in_close.append(
-                        "a dagger's swing it has chosen as the pair close again "
+                        "a short weapon's swing it has chosen as the pair close again "
                         f"is a strike at {hexes.HTH_TO_HIT_BONUS:+d}"
                     )
-                if any(play.refused_in_close for play in plays):
-                    in_close.append(
-                        "a shot it has chosen as the pair close again is refused"
+                in_close += [
+                    f"{refused} it has chosen as the pair close again is refused"
+                    for refused in dict.fromkeys(
+                        play.refused_in_close for play in plays
                     )
+                    if refused
+                ]
                 if in_close:
                     own += f", and {self.partner} acts before it, so " + ", and ".join(
                         in_close
@@ -4818,15 +4831,15 @@ def _hth_strike_forecast(
     *,
     next_turn: bool = False,
 ) -> tuple[Forecast, str]:
-    """Forecast a standalone HTH strike (t): bare hands or a dagger, +4. A
-    figure holding another weapon drops it first, and strikes bare-handed.
+    """Forecast a standalone HTH strike (t): bare hands or a short weapon,
+    +4. A figure holding another weapon drops it first, and strikes bare-handed.
 
     As :func:`_attack_forecast`: the bonus less the actor's penalties, the
     rationale naming them, ``next_turn`` without the off-balance this turn
     spends; and the expected damage takes a natural 20's extra damage roll,
     which the engine rolls for a strike as for a swing (tarmar-engine #56).
     """
-    dagger = actor.weapon.hth_usable
+    short = weapons.has_short_weapon(actor)
     # As it strikes, the weapon dropped: its shield may count again (#128).
     striker = (
         _holding(actor, weapons.bare_hands(actor))
@@ -4839,25 +4852,25 @@ def _hth_strike_forecast(
             striker,
             defender,
             ranged=False,
-            weapon_class=None if dagger else "Striking",
+            weapon_class=None if short else "Striking",
             extra_situational=hexes.HTH_TO_HIT_BONUS,
-            ignore_attacker_skill=not dagger,
+            ignore_attacker_skill=not short,
         ),
         next_turn=next_turn,
     )
     damage_expression = (
         combat_math.blow_damage_expression(actor, actor.weapon)
-        if dagger
+        if short
         else combat_math.bare_handed_expression(actor)
     )
     stops = combat.applied_armour_stops(
         combat_math.stops_counted(defender),
-        actor.weapon.weapon_class if dagger else "Striking",
+        actor.weapon.weapon_class if short else "Striking",
         defender.armour_tier,
     )
     forecast = _d20_forecast(numbers, damage_expression, stops)
     reason = combat_math.hth_entry_reason(state, actor, defender)
-    held = f"the {actor.weapon.name}" if dagger else "bare hands"
+    held = f"the {actor.weapon.name}" if short else "bare hands"
     if weapons.holds_weapon_unusable_in_close(actor):
         # Hand-to-hand needs free hands or a dagger in hand: the weapon is
         # dropped first, free (Spencer's rulings of 2026-12-08,
@@ -4903,8 +4916,8 @@ class _AttackFacts:
     #: condition admits. A weapon in hand that is no dagger is dropped first
     #: (tarmar-engine #116).
     can_strike_hth: bool
-    #: In hand-to-hand with a hand weapon in hand that is no dagger (no bow
-    #: or crossbow, which make no melee attack), which it may swing at a
+    #: In hand-to-hand with a medium weapon in hand
+    #: (:func:`.weapons.swings_in_close`), which it may swing at a
     #: partner at range zero, −4 to hit: ATTACK (j) on the HTH table's menu
     #: (Spencer's rulings of 2026-12-08, tarmar-engine #116).
     swings_in_close: bool
@@ -4980,9 +4993,7 @@ def _attack_facts(state: BattleState, figure: CombatantState) -> _AttackFacts:
         has_missile=weapons.can_shoot(figure),
         has_last_shot=engaged and weapons.has_last_shot(figure),
         can_strike_hth=bool(hth_targets),
-        swings_in_close=in_hth
-        and weapons.holds_weapon_unusable_in_close(figure)
-        and weapons.has_melee_weapon(figure),
+        swings_in_close=in_hth and weapons.swings_in_close(figure),
         nearest=nearest,
         adjacent_enemies=[
             other
