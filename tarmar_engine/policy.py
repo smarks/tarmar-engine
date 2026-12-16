@@ -2828,6 +2828,12 @@ AI_DOES_NOT_SHEATHE_NOTE = "the AI does not, pricing no turn after this one"
 #: What a strike in close the AI declines for its weapon's sake adds to its
 #: rationale, after the weapon's name.
 AI_KEEPS_ITS_WEAPON_NOTE = "and out of hand-to-hand the AI keeps it"
+#: Why the AI scores STEP INSIDE 0 at an enemy it may strike in close already,
+#: after whose weapon it is: the strike gets it inside too.
+AI_STRIKES_ITS_WAY_IN_NOTE = (
+    "an HTH ATTACK does that too, with a blow of its own and no free attack, "
+    "so the AI does not step in"
+)
 
 
 def _hth_targets(state: BattleState, actor: CombatantState) -> list[CombatantState]:
@@ -7254,30 +7260,29 @@ def _score_options(
                 )
             )
         elif letter == actions.STEP_INSIDE_OPTION:
-            entries = [
-                (
-                    target,
-                    _forecast_step_inside(
+            steps = []
+            for target in longer_weapons:
+                if _is_among(target, hth_targets) and not keeps_its_weapon:
+                    score = PLAYER_ONLY_SCORE
+                    rationale = (
+                        f"Get inside {target.name}'s {target.weapon.name}: "
+                        f"{AI_STRIKES_ITS_WAY_IN_NOTE} = {score_text(score)}"
+                    )
+                else:
+                    entry = _forecast_step_inside(
                         state, actor, target, attacks.adjacent_enemies
-                    ),
+                    )
+                    score, rationale = entry.score, entry.rationale()
+                steps.append(
+                    Candidate(
+                        letter,
+                        name,
+                        score,
+                        rationale,
+                        target_id=target.combatant_id,
+                    )
                 )
-                for target in longer_weapons
-            ]
-            candidates.extend(
-                _best_first(
-                    [
-                        Candidate(
-                            letter,
-                            name,
-                            entry.score,
-                            entry.rationale(),
-                            target_id=target.combatant_id,
-                        )
-                        for target, entry in entries
-                    ],
-                    every_target,
-                )
-            )
+            candidates.extend(_best_first(steps, every_target))
         elif letter == "l" and enemy is not None:
             # The AI shoots the adjacent enemy with the lowest id; the
             # every-target menu each adjacent enemy.

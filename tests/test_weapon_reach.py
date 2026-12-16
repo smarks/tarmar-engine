@@ -1186,6 +1186,31 @@ class StepInsideForecastTest(TestCase):
         self.assertEqual(listed.score, max(c.score for c in every))
         self.assertEqual(listed.target_id, every[0].target_id)
 
+    def test_the_ai_strikes_its_way_in_where_it_may(self):
+        """An entry condition gets it inside with a blow and no free attack.
+        A broadsword it would have to drop for that still steps in."""
+        for weapon, declined in (
+            (DAGGER, True),
+            (BARE_HANDS, True),
+            (BROADSWORD, False),
+        ):
+            with self.subTest(weapon=weapon.name):
+                state = stepping(weapon, enemy={"movement_modifier": -1})
+                step = option(state, STEP)
+                self.assertEqual(step.score == 0, declined)
+                strike = option(state, "t")
+                self.assertEqual(strike.target_id, step.target_id)
+                self.assertEqual(strike.score > 0, declined)
+                if declined:
+                    decision = policy.choose_option(state, state.by_id(1))
+                    self.assertEqual(decision.chosen.letter, "t")
+                    self.assertEqual(
+                        step.rationale,
+                        "Get inside Fighter 2's Pike: an HTH ATTACK does that too, "
+                        "with a blow of its own and no free attack, so the AI does "
+                        "not step in = 0.000",
+                    )
+
     def test_the_ai_steps_inside_with_what_strikes_there(self):
         """A dagger goes in where the pike outreaches it, and a broadsword,
         −4 inside, stays at weapon's length. Neither goes in where its blow

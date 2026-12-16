@@ -861,22 +861,30 @@ class HthBreakAwayTest(TestCase):
         rolling, and the swordsman swings at range zero in close instead.
         (Before #116 the partner closed only on a turn it moved first, and
         the forecast gave the sword 1.583 free turns of swings, 0.454 a
-        turn.) A partner no faster has none, stays out, and is broken away
-        from."""
+        turn.) A partner no faster has none and steps back inside the sword
+        instead, past a free attack (tarmar-studio #369), so the swordsman
+        still swings where it is. One with a sword of its own has neither,
+        stays out, and is broken away from."""
         brawler = {
             "weapon": WeaponState(),
             "armour_tier": "Light",
             "stops": 2,
             "fatigue": 12,
         }
-        for modifier, resumes, chosen in ((1, True, "j"), (0, False, "v")):
-            with self.subTest(movement_modifier=modifier):
+        swordsman = {**brawler, "weapon": replace(BROADSWORD)}
+        for partner, modifier, resumes, steps_in, chosen in (
+            (brawler, 1, True, False, "j"),
+            (brawler, 0, True, True, "j"),
+            (swordsman, 0, False, False, "v"),
+        ):
+            with self.subTest(weapon=partner["weapon"], movement_modifier=modifier):
                 state = held_pair(
-                    {"dexterity": 10}, {**brawler, "movement_modifier": modifier}
+                    {"dexterity": 10}, {**partner, "movement_modifier": modifier}
                 )
                 decision = policy.choose_option(state, state.by_id(1))
                 forecast = break_away_forecast(state)
                 self.assertEqual(forecast.resumes, resumes)
+                self.assertEqual(forecast.partner_entry is not None, steps_in)
                 self.assertEqual(decision.chosen.letter, chosen)
         self.assertEqual(forecast.partner_resuming_blows, ())
         resuming = break_away_forecast(
