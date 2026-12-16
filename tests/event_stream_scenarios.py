@@ -467,6 +467,22 @@ Re-recorded for v0.9.35, whose lines join names with "and": "strikes Aldo and
 Brin" where they said "strikes Aldo, Brin". 16 lines changed, in 9 battles.
 Compared as for v0.9.34, nothing else differs.
 
+Re-recorded for v0.9.36, where no armour helps against a Ball (tarmar-studio
+#403). 15 of the 30 battles changed. In 8 only the numbers on the menus did: no
+choice, roll or final state. In the other 7 a forecast printed or a damage
+differs, and 5 of those end in a different state. The line of any spell that
+ignores armour also says "9 rolled, armour no help" where it said "9 rolled less
+0 stopped by armour", and its forecast, on the menu too, "2d6, armour no help"
+where it said "2d6 less 0 armour stops". With ``ignores_armour`` put back to
+False on the five Balls, and the old words put back on Fatigue, Wound and the
+workings, every event and final state is equal to the recording before, and the
+same is so with the STR term held at 0.
+
+In the two battles that had joined for a Heal that wakes a friend nobody wakes
+now, so two more join the fixture: teams-mages on seed 289, where one drawn from
+the menu wakes a friend in turn 9, and the same board played by the computer on
+seed 10, where it wakes one in turn 8. Each friend stands up and acts again.
+
 The battles are the replay guards' own (``replay_scenarios``), but for the
 dagger and the pike, run two ways:
 
@@ -707,14 +723,18 @@ def _battles() -> list[RecordedBattle]:
     shielded = [
         RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 38, 8)
     ]
-    # A Heal wakes a friend (tarmar-studio #372): one drawn from the menu in
-    # turn 8, who then fights on, and one whom the computer, choosing for
-    # every figure, sets out to wake in turn 6.
+    # A Heal wakes a friend (tarmar-studio #372), who then stands up: drawn
+    # from the menu on seed 289, in turn 9, and chosen by the computer, playing
+    # every figure, on seed 10, in turn 8. Seeds 166 and 185 had one each until
+    # armour stopped helping against a Ball (tarmar-studio #403).
     woken = [
-        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 166, 12),
-        RecordedBattle(
-            "teams-mages-played", armed(scenarios["teams"]), magic, False, 185, 10
-        ),
+        RecordedBattle(name, armed(scenarios["teams"]), magic, draw, seed, turns)
+        for name, draw, seed, turns in (
+            ("teams-mages", True, 166, 12),
+            ("teams-mages-played", False, 185, 10),
+            ("teams-mages", True, 289, 12),
+            ("teams-mages-played", False, 10, 10),
+        )
     ]
     # STEP INSIDE, stopped by the free attack and not (tarmar-studio #369).
     stepped = [

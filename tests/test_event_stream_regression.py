@@ -80,11 +80,15 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: (413a687861a1a8520cb0cb133aae0f7f6428c3fa2e4860659960ac8a278c9001); then
 #: v0.9.34's "they" for a figure
 #: (ebd4c1cf4a4ac0e9d0efcfbbdf321f20b78c22a3f00d99ef2f2e320a81ec805c); then
-#: v0.9.35's "and" between names. The last twenty-one were measured against
-#: the recording before them with the term held at 0. (The #90 recording itself
-#: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
+#: v0.9.35's "and" between names
+#: (bae82fa8272c78abec08e6e307bccc9a83f168a67a1b158a3a615447ddc9bf54); then
+#: tarmar-studio #403's Ball that no armour stops, with the words for that, and
+#: the two battles added for the friend a Heal wakes. The last twenty-two were
+#: measured against the recording before them with the term held at 0. (The #90
+#: recording itself hashed to
+#: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "bae82fa8272c78abec08e6e307bccc9a83f168a67a1b158a3a615447ddc9bf54"
+    "9526cab90d551d717b1538f28e62ea39de80e47e93a863615850c3c6717e2055"
 )
 
 

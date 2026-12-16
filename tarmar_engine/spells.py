@@ -157,7 +157,11 @@ class Spell:
     targeted: bool  # needs the additional DEX roll
     damage: str | None = None  # dice expression, or None
     damage_pool: str = FATIGUE_POOL  # which pool the damage hits
-    ignores_armour: bool = False  # mental/direct effects skip stops
+    # Does its damage skip armour stops, a shield's with them? It goes by how
+    # the spell reaches a figure (house reading ``spell_damage_armour``): one
+    # that is all round them at once (a Ball) or works on the body or mind
+    # directly (Fatigue, Wound) skips them, one thrown at them does not.
+    ignores_armour: bool = False
     heals: bool = False  # damage expression restores instead
     continuing: bool = False  # renewed each turn in Phase 2 or ends
     # While it is kept up, for the figure it was put on:
@@ -225,6 +229,7 @@ class _ElementalTier:
     targeted: bool
     damage: str
     burst: BurstRules | None = None
+    ignores_armour: bool = False
 
 
 # One table for every element's ladder (schools-of-magic.md's Elemental
@@ -248,6 +253,9 @@ _ELEMENTAL_TIERS: tuple[_ElementalTier, ...] = (
             scatter_dice="1d6",
             miss_bands=(MissBand(1, 1), MissBand(4, 2), MissBand(7, 3)),
         ),
+        # Spencer's ruling of 2026-12-16 (tarmar-studio #403): it is all
+        # round a figure at once, whatever its element.
+        ignores_armour=True,
     ),
     _ElementalTier(
         name_suffix="Bolt", level=3, attribute="INT", targeted=True, damage="3d6"
@@ -265,6 +273,7 @@ def _elemental_spell(element: str, tier: _ElementalTier) -> Spell:
         attribute=tier.attribute,
         targeted=tier.targeted,
         damage=tier.damage,
+        ignores_armour=tier.ignores_armour,
         element=element,
         burst=tier.burst,
     )
