@@ -1357,7 +1357,9 @@ class _MovementMixin:
         if figure.current_option != Option.DISENGAGE:
             raise IllegalAction(f"{figure.name} did not choose to disengage this turn")
         if figure.posture != Posture.STANDING:
-            raise IllegalAction(f"{figure.name} must stand up before it can disengage")
+            raise IllegalAction(
+                f"{figure.name} must stand up before they can disengage"
+            )
         if figure.attacked_this_turn:
             raise IllegalAction(f"{figure.name} has already acted this turn")
         if figure.position is None or dest is None:
@@ -1983,7 +1985,7 @@ class _ShieldRushMixin:
             ):
                 raise IllegalAction(
                     f"{figure.name}'s shift must stay adjacent to the foe(s) "
-                    f"engaging it -- use Disengage to break away"
+                    f"engaging them -- use Disengage to break away"
                 )
         if figure.size > 1:
             self._validate_multihex_turn(figure, path, facing)
@@ -2076,7 +2078,7 @@ class _ShieldRushMixin:
             )
         if not self.turn_in_place_fits(figure, facing):
             raise IllegalAction(
-                f"{figure.name} cannot turn: its rotated footprint would leave "
+                f"{figure.name} cannot turn: their rotated footprint would leave "
                 f"the arena or hit another figure"
             )
 
@@ -2241,7 +2243,7 @@ class _ShieldRushMixin:
             # A hex the path reaches, by its bearing from the start and its
             # column and row (tarmar-engine #97).
             return (
-                f"{self.arena.bearing(start, hex_position).text} of its start "
+                f"{self.arena.bearing(start, hex_position).text} of their start "
                 f"(column {hex_position.col}, row {hex_position.row})"
             )
 
@@ -2649,7 +2651,7 @@ class _CombatMixin:
         if not attacker.can_act():
             raise IllegalAction(f"{attacker.name} cannot attack")
         if attacker.flying:  # a flyer lands to attack (p.21)
-            raise IllegalAction(f"{attacker.name} must land before it can attack")
+            raise IllegalAction(f"{attacker.name} must land before they can attack")
         if attacker.attacked_this_turn or any(
             pending.attacker is attacker for pending in self._pending
         ):

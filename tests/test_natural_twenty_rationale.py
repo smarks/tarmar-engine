@@ -307,8 +307,8 @@ class FightForecastTest(TestCase):
         knife = option(knife_and_sword_in_close(), BREAK_AWAY).rationale
         self.assertIn(
             "Once free, Figure's own menu plays CHARGE ATTACK (HTH) (0.100, only "
-            "on a natural 20), which takes it back into hand-to-hand, or where "
-            "Partner moves before it, 0.583 of the time, DEFEND beside Partner: "
+            "on a natural 20), which takes them back into hand-to-hand, or where "
+            "Partner moves before them, 0.583 of the time, DEFEND beside Partner: "
             "1.000 free turns, 0.042 dealt and 0.730 taken in them",
             knife,
         )
@@ -323,12 +323,12 @@ class FightForecastTest(TestCase):
         """The archer's fists through 4 stops land only on a natural 20, and
         the strike's rate it is scaled by says so; through 3 they do not."""
         self.assertIn(
-            "so its strike's 0.161 a turn, only on a natural 20, counts for as "
+            "so their strike's 0.161 a turn, only on a natural 20, counts for as "
             "much more as breaking away deals: 0.161 x 1.095 = 0.176",
             option(archer_held_by_a_knife(4), BREAK_AWAY).rationale,
         )
         self.assertIn(
-            "so its strike's 0.287 a turn counts for as much more as breaking "
+            "so their strike's 0.287 a turn counts for as much more as breaking "
             "away deals: 0.287 x 1.404 = 0.403",
             option(archer_held_by_a_knife(3), BREAK_AWAY).rationale,
         )

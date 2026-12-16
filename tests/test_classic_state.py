@@ -598,7 +598,7 @@ def test_a_path_off_the_arena_is_refused_by_its_bearing() -> None:
     with pytest.raises(IllegalAction) as refused:
         state.move(mover, Option.MOVE, path=[off_board])
     assert str(refused.value) == (
-        "A's path leaves the arena 1 hex north-west of its start (column 0, row 4)"
+        "A's path leaves the arena 1 hex north-west of their start (column 0, row 4)"
     )
 
 
@@ -608,7 +608,7 @@ def test_a_path_that_jumps_is_refused_by_its_bearing() -> None:
     with pytest.raises(IllegalAction) as refused:
         state.move(mover, Option.MOVE, path=[Hex(5, 3)])
     assert str(refused.value) == (
-        "A's path step 1, 2 hexes north of its start (column 5, row 3), is not next"
+        "A's path step 1, 2 hexes north of their start (column 5, row 3), is not next"
         " to the hex before it"
     )
 
@@ -623,7 +623,7 @@ def test_a_path_through_a_figure_is_refused_by_its_bearing() -> None:
     with pytest.raises(IllegalAction) as refused:
         state.move(mover, Option.MOVE, path=[Hex(5, 4), Hex(5, 3)])
     assert str(refused.value) == (
-        "A's path is blocked 1 hex north of its start (column 5, row 4): that hex"
+        "A's path is blocked 1 hex north of their start (column 5, row 4): that hex"
         " is occupied"
     )
 
@@ -640,7 +640,7 @@ def test_a_path_past_an_enemy_front_is_refused_by_its_bearing() -> None:
             path=[Hex(5, 4), Hex(5, 3), LAYOUT.neighbor(Hex(5, 3), 5)],
         )
     assert str(refused.value) == (
-        "A must stop on entering the enemy front 2 hexes north of its start"
+        "A must stop on entering the enemy front 2 hexes north of their start"
         " (column 5, row 3)"
     )
 
@@ -656,7 +656,7 @@ def test_a_flyer_landing_on_a_figure_is_refused_by_its_bearing() -> None:
     with pytest.raises(IllegalAction) as refused:
         state.move(mover, Option.MOVE, path=[Hex(5, 4), Hex(5, 3)])
     assert str(refused.value) == (
-        "A cannot land 2 hexes north of its start (column 5, row 3): that hex is"
+        "A cannot land 2 hexes north of their start (column 5, row 3): that hex is"
         " occupied"
     )
 

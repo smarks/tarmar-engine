@@ -649,7 +649,7 @@ def test_magic_fist_six_pre_armor_hits_trips_on_a_failed_save() -> None:
     state.resolve_combat()
     assert foe.damage_taken == 6  # unarmoured: raw == taken < 8
     assert foe.posture == Posture.PRONE and foe.knocked_down_this_turn
-    assert any("off its feet" in line for line in state.log)
+    assert any("off their feet" in line for line in state.log)
 
 
 def test_magic_fist_trip_save_keeps_the_target_standing() -> None:
@@ -662,7 +662,7 @@ def test_magic_fist_trip_save_keeps_the_target_standing() -> None:
     state.resolve_combat()
     assert foe.damage_taken == 6
     assert foe.posture == Posture.STANDING and not foe.knocked_down_this_turn
-    assert any("keeps its feet" in line for line in state.log)
+    assert any("keeps their feet" in line for line in state.log)
 
 
 def test_magic_fist_trip_keys_on_pre_armor_damage() -> None:

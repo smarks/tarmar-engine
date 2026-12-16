@@ -322,7 +322,7 @@ def why_no_free_strike(
     if enemy.front_hexes.isdisjoint(body):
         return f"does not have {stepper.name} in front"
     if enemy.free_strike_made_this_turn:
-        return "has made its free attack this turn"
+        return "has made their free attack this turn"
     return None
 
 

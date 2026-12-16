@@ -1137,8 +1137,8 @@ def _run_would_fell(actor: CombatantState) -> str | None:
     if not TarmarReactions().unconscious(replace(actor, fatigue=actor.fatigue - cost)):
         return None
     return (
-        f"it has {actor.fatigue} Fatigue left and the run costs {cost}, which "
-        "would fell it, so moving gains nothing"
+        f"they have {actor.fatigue} Fatigue left and the run costs {cost}, which "
+        "would fell them, so moving gains nothing"
     )
 
 
@@ -1345,7 +1345,7 @@ def _disarmed_move(
             name,
             0.0,
             "No weapon in hand: no run gets nearer to a weapon lying on the "
-            "ground or to an enemy it may fight in close, so moving gains "
+            "ground or to an enemy they may fight in close, so moving gains "
             f"nothing = {score_text(0.0)}",
             yields_ties=True,
         )
@@ -1366,7 +1366,7 @@ def _disarmed_move(
         )
     elif dodge_closes_on == run.target_id:
         score = 0.0
-        band = "a DODGE jogs at it for no Fatigue, so moving gains nothing over it"
+        band = "a DODGE jogs at them for no Fatigue, so moving gains nothing over it"
     else:
         enemy = state.by_id(run.target_id)
         # The run was offered at an enemy its walk comes up beside, so the
@@ -1377,11 +1377,11 @@ def _disarmed_move(
             if beside is None
             else _hth_strike_forecast(state, beside, enemy, next_turn=True)[0].score
         )
-        band = f"no jog closes on it, so the full {score_text(MOVE_BASE_SCORE)}"
+        band = f"no jog closes on them, so the full {score_text(MOVE_BASE_SCORE)}"
         if strike <= 0:
             score = 0.0
             band = (
-                f"its strike in close does nothing through {enemy.name}'s "
+                f"their strike in close does nothing through {enemy.name}'s "
                 "armour, so moving gains nothing"
             )
     fells = _run_would_fell(actor)
@@ -2514,7 +2514,7 @@ def _crafts_of(
         else:
             score = PLAYER_ONLY_SCORE
             verdict = (
-                "the AI crafts no working whose drain would fell it = "
+                "the AI crafts no working whose drain would fell them = "
                 f"{score_text(score)}"
             )
         candidates.append(
@@ -2951,9 +2951,9 @@ MULTIPLE_WORDS: dict[float, str] = {1: "as much as", 2: "twice", 3: "three times
 
 def _share_text(divisor: float, whole: str) -> str:
     """The share :data:`BREAK_AWAY_WIN_MARGIN` names, one ``divisor``-th of
-    ``whole``, in words: "all the turns it stands" for 1, "half the turns
-    it stands" for 2, "a third of the turns it stands" for 3, or "12.5% of
-    the turns it stands" for a divisor :data:`SHARE_WORDS` does not name.
+    ``whole``, in words: "all the turns they stand" for 1, "half the
+    turns they stand" for 2, "a third of the turns they stand" for 3, or "12.5% of
+    the turns they stand" for a divisor :data:`SHARE_WORDS` does not name.
 
     Raises:
         ValueError: for a divisor of 0 or less, which names no share.
@@ -3397,7 +3397,7 @@ def _rearm_candidate(
         least, lost = REARM_LEAST_SCORE, 0.0
         if not needs_weapon:
             least, lost = PLAYER_ONLY_SCORE, _blow_given_up(actor, holder, enemy)
-            working += f" - {score_text(lost)} its own blows lose"
+            working += f" - {score_text(lost)} their own blows lose"
         score = round_score(score + now - then - lost)
         if score < least:
             working += f", but at least {score_text(least)}"
@@ -3808,7 +3808,7 @@ class _FightForecast:
         )
         if self.gets_further:
             counted = (
-                f"its strike's {score_text(self.strike_in_close)} a turn"
+                f"their strike's {score_text(self.strike_in_close)} a turn"
                 f"{_mid_sentence(self.strike_note)}"
                 if self.scored_rate > self.rate
                 else "the rate"
@@ -4194,8 +4194,8 @@ class _BreakAwayForecast(_FightForecast):
             partners = " and ".join(self.partners)
             if self.charges_back_in:
                 own += (
-                    f", which takes it back into hand-to-hand, or where {partners} "
-                    f"moves before it, {score_text(self.partner_moves_first_chance)} "
+                    f", which takes them back into hand-to-hand, or where {partners} "
+                    f"moves before them, {score_text(self.partner_moves_first_chance)} "
                     f"of the time, {self.later_play.option} beside {partners}"
                 )
             else:
@@ -4204,16 +4204,16 @@ class _BreakAwayForecast(_FightForecast):
                 else:
                     own += f", then {self.later_play.option}"
                 own += (
-                    f", until {partners} takes it back into hand-to-hand, which "
-                    f"moves before it {score_text(self.partner_moves_first_chance)} "
-                    "of the time"
+                    f", until {partners} takes them back into hand-to-hand, "
+                    f"which moves before them "
+                    f"{score_text(self.partner_moves_first_chance)} of the time"
                 )
                 if self.partner_entry is not None:
                     own += (
-                        f" and steps inside its {self.partner_entry.longer_weapon}, "
+                        f" and steps inside their {self.partner_entry.longer_weapon}, "
                         "drawing a free attack for "
                         f"{score_text(self.partner_entry.free_strike_damage)} that "
-                        "stops it "
+                        "stops them "
                         f"{score_text(self.partner_entry.stopped_chance)} of the time"
                     )
             if self.partner_strikes_first:
@@ -4221,25 +4221,26 @@ class _BreakAwayForecast(_FightForecast):
                 in_close = []
                 if any(play.swings_at_range_zero for play in plays):
                     in_close.append(
-                        "a swing it has chosen as the pair close again is made "
+                        "a swing they have chosen as the pair close again is made "
                         f"at {combat_math.RANGE_ZERO_WORDS}, "
                         f"{hexes.RANGE_ZERO_TO_HIT:+d} to hit"
                     )
                 if any(play.strikes_short_in_close for play in plays):
                     in_close.append(
-                        "a short weapon's swing it has chosen as the pair close again "
-                        f"is a strike at {hexes.HTH_TO_HIT_BONUS:+d}"
+                        "a short weapon's swing they have chosen as the pair close "
+                        f"again is a strike at {hexes.HTH_TO_HIT_BONUS:+d}"
                     )
                 in_close += [
-                    f"{refused} it has chosen as the pair close again is refused"
+                    f"{refused} they have chosen as the pair close again is refused"
                     for refused in dict.fromkeys(
                         play.refused_in_close for play in plays
                     )
                     if refused
                 ]
                 if in_close:
-                    own += f", and {self.partner} acts before it, so " + ", and ".join(
-                        in_close
+                    own += (
+                        f", and {self.partner} acts before them, so "
+                        + ", and ".join(in_close)
                     )
             free_turns = self.free_turns_before_resuming
             return (
@@ -4282,8 +4283,8 @@ class _BreakAwayForecast(_FightForecast):
         return (
             f"{text}. But the fight in close {lasts}, past "
             f"{BREAK_AWAY_STALL_TURNS}, and {self.figure} has a weapon worth "
-            f"{_multiple_text(BREAK_AWAY_BETTER_WEAPON_FACTOR, 'its strike')} or more "
-            "a turn, so breaking away is put just above its strike: "
+            f"{_multiple_text(BREAK_AWAY_BETTER_WEAPON_FACTOR, 'their strike')} or "
+            "more a turn, so breaking away is put just above their strike: "
             f"{score_text(self.strike_in_close)} + "
             f"{score_text(BREAK_AWAY_STALL_EDGE)} = {score_text(self.score)}"
         )
@@ -4306,7 +4307,7 @@ class _BreakAwayForecast(_FightForecast):
             text += (
                 f"; {self.partner} rolls to break away too, P(escape) "
                 f"{score_text(self.later_partner_escape_chance)}, and strikes no "
-                f"blow while it does, so the pair part in an expected "
+                f"blow while they do, so the pair part in an expected "
                 f"{score_text(self.turns_to_get_free)} turns. "
             )
         else:
@@ -4319,7 +4320,7 @@ class _BreakAwayForecast(_FightForecast):
         )
         if not self.lives_to_get_free:
             return (
-                f"{text}{own_fall}, before it is free = "
+                f"{text}{own_fall}, before they are free = "
                 f"{score_text(self.forecast_score)}"
             )
         partner_fall = _falls_text(
@@ -4340,9 +4341,9 @@ class _BreakAwayForecast(_FightForecast):
                 f"({score_text(self.strike_in_close)} for {blows}"
                 f"{self._in_close_pair_note()}), and does not "
                 f"fell {self.partner} within "
-                f"{_share_text(BREAK_AWAY_WIN_MARGIN, 'the turns it stands')}. "
+                f"{_share_text(BREAK_AWAY_WIN_MARGIN, 'the turns they stand')}. "
                 "So only the "
-                f"{_amount_text(self.counted_damage)} it deals in its first "
+                f"{_amount_text(self.counted_damage)} they deal in their first "
                 f"{score_text(self.counted_turns)} turns counts, against "
                 f"striking in close ({self._in_close_text()}): "
                 f"{_amount_text(self.counted_damage)} / "
@@ -5140,7 +5141,7 @@ class _StepInsideForecast(_FightForecast):
             )
         strike = (
             f"the free attack, {self.free_strike.working()}, does damage and stops "
-            f"it {score_text(self.stopped_chance)} of the time"
+            f"them {score_text(self.stopped_chance)} of the time"
         )
         if math.isinf(self.turns_to_get_in):
             return f"{strike}, so never inside"
@@ -6949,8 +6950,8 @@ def _score_options(
                 rationale = (
                     f"{enemy.name} is {combat_math.hexes_text(distance)} away and "
                     f"{combat_math.hex_span_text(jog)} jog along a clear path ends "
-                    f"{combat_math.hexes_text(charge_arrival)} from it, out of charge "
-                    f"reach, as is every other enemy = {score_text(score)}"
+                    f"{combat_math.hexes_text(charge_arrival)} from them, out of "
+                    f"charge reach, as is every other enemy = {score_text(score)}"
                 )
                 score, rationale = _beast_caution(actor, hurt, score, rationale)
                 candidates.append(_charge(letter, target, score, rationale))
@@ -7105,8 +7106,8 @@ def _score_options(
                 # what anyone's is (tarmar-engine #90).
                 score = round_score(score + WOUNDED_BEAST_DEFEND_BONUS)
                 rationale += (
-                    f", + {score_text(WOUNDED_BEAST_DEFEND_BONUS)} wounded beast "
-                    f"guarding itself = {score_text(score)}"
+                    f", + {score_text(WOUNDED_BEAST_DEFEND_BONUS)} for a wounded "
+                    f"beast's guard = {score_text(score)}"
                 )
             candidates.append(Candidate(letter, name, score, rationale))
         elif letter == actions.DISENGAGE_OPTION and disengage_step is None:
@@ -7120,7 +7121,7 @@ def _score_options(
                     PLAYER_ONLY_SCORE,
                     "Step away instead of attacking: no hex back or to either "
                     "flank is clear, so a player picks one of the "
-                    f"{len(disengage_hexes)} clear hexes beside it; the AI does "
+                    f"{len(disengage_hexes)} clear hexes beside them; the AI does "
                     f"not = {score_text(PLAYER_ONLY_SCORE)}",
                 )
             )
@@ -7349,7 +7350,7 @@ def _score_options(
                     score = 0.0
                     rationale = (
                         f"{rationale}; but the {spare.name} is there to take up, "
-                        "which it may not do in hand-to-hand = "
+                        "which they may not do in hand-to-hand = "
                         f"{score_text(score)}"
                     )
                 charges.append(

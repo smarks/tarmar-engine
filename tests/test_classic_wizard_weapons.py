@@ -235,7 +235,9 @@ def test_staffless_wizard_readies_bare_hands_then_casts() -> None:
     assert "Shortsword" in [w.name for w in wizard.weapons]  # re-slung, kept
     assert state.dropped == []  # nothing dropped
     assert cast_block_reason(wizard) is None
-    assert any("re-slings" in line for line in state.log)  # narrated clearly
+    assert any(
+        "re-slings their weapon" in line for line in state.log
+    )  # narrated clearly
 
     # Next turn: hands free — the cast queues and resolves.
     state.end_turn()

@@ -440,7 +440,7 @@ def shield_change_text(
     shield = f"shield ({', '.join(parts)})"
     if not counts:
         return f"{shield} is out of use: the {after.name} takes both hands"
-    freed = " once nobody holds it" if is_held(figure) else ""
+    freed = " once nobody holds them" if is_held(figure) else ""
     return f"{shield} is back in use{freed}"
 
 
@@ -450,7 +450,7 @@ def shield_change_text(
 #: (:func:`dodge_against_spell`).
 DODGE_TEXT = (
     f"{hexes.DEFEND_DODGE_TN_BONUS:+d} TN vs missiles and thrown weapons, "
-    f"{-DODGE_DEX_CHECK_PENALTY:+d} DEX to aim a spell at it"
+    f"{-DODGE_DEX_CHECK_PENALTY:+d} DEX to aim a spell at them"
 )
 
 

@@ -298,7 +298,7 @@ class TheLogSaysSoTest(TestCase):
         state.by_id(2).grappling = 1
         self.assertEqual(
             self.lines(state, engine.TurnRunner.draw_dagger, [[1, 1, 1]]),
-            [f"{BACK_IN_USE} once nobody holds it"],
+            [f"{BACK_IN_USE} once nobody holds them"],
         )
 
     def test_nothing_where_nothing_changes(self):

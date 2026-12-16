@@ -480,7 +480,7 @@ class WoundedBeastGuardTest(TestCase):
     def test_beside_a_swordsman_it_takes_the_guard_bonus(self):
         defend = option(self.wolf_and(foe()), DEFEND)
         self.assertGreaterEqual(defend.score, policy.WOUNDED_BEAST_DEFEND_BONUS)
-        self.assertIn("wounded beast guarding itself", defend.rationale)
+        self.assertIn("for a wounded beast's guard", defend.rationale)
 
     def test_beside_an_archer_that_cannot_strike_it_takes_none(self):
         state = self.wolf_and(foe(weapon=SMALL_BOW, last_shot_spent=True))

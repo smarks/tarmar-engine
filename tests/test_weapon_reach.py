@@ -640,7 +640,7 @@ class StepInsideTest(TestCase):
             ({"facing": 0}, "does not have Fighter 1 in front"),
             (
                 {"free_strike_made_this_turn": True},
-                "has made its free attack this turn",
+                "has made their free attack this turn",
             ),
             ({"conscious": False}, "is out of the fight"),
         ):
@@ -1342,7 +1342,7 @@ class ReachOnceFreeTest(TestCase):
             self.assertEqual(play.refused_in_close, "a swing of the Pike")
             self.assertFalse(play.swings_at_range_zero)
         self.assertIn(
-            "a swing of the Pike it has chosen as the pair close again is refused",
+            "a swing of the Pike they have chosen as the pair close again is refused",
             pike.rationale("Break away"),
         )
         sword = self.once_free(BROADSWORD)
@@ -1375,8 +1375,8 @@ class ReachOnceFreeTest(TestCase):
             ),
         )
         self.assertIn(
-            "steps inside its Pike, drawing a free attack for "
-            f"{entry.free_strike_damage:.3f} that stops it "
+            "steps inside their Pike, drawing a free attack for "
+            f"{entry.free_strike_damage:.3f} that stops them "
             f"{entry.stopped_chance:.3f} of the time",
             forecast.rationale("Break away"),
         )

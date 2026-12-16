@@ -274,7 +274,8 @@ def narrate_hth(attacker: Figure, target: Figure, kind: str) -> str | None:
         return _cap(f"{_name(attacker)} piles onto {_name(target)} in the brawl!")
     if kind == "shrug":
         return _told(
-            f"{_name(target)} shrugs off {_name(attacker)}'s grab and keeps its feet.",
+            f"{_name(target)} shrugs off {_name(attacker)}'s grab and keeps "
+            "their feet.",
             SUCCESS,
         )
     if kind == "free_hit":
@@ -357,7 +358,7 @@ def narrate_ready(figure: Figure, weapon) -> str:
     """A figure drawing a different carried weapon — or, with ``weapon`` None,
     re-slinging what it held to stand bare-handed (#425)."""
     if weapon is None:
-        return _cap(f"{_name(figure)} re-slings its weapon and readies bare hands.")
+        return _cap(f"{_name(figure)} re-slings their weapon and readies bare hands.")
     return _cap(f"{_name(figure)} readies {with_article(weapon.name)}.")
 
 
@@ -571,12 +572,12 @@ def narrate_trip(target: Figure, *, fell: bool, rolled: int, needed: int) -> Log
     outcome = roll_outcome(not fell)
     if fell:
         return _told(
-            f"the blow sweeps {_name(target)} off its feet — down it goes "
+            f"the blow sweeps {_name(target)} off their feet — down they go "
             f"(needed {needed} or less to keep footing, rolled {rolled})!",
             outcome,
         )
     return _told(
-        f"{_name(target)} staggers under the blow but keeps its feet "
+        f"{_name(target)} staggers under the blow but keeps their feet "
         f"(needed {needed} or less, rolled {rolled}).",
         outcome,
     )

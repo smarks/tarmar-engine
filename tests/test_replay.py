@@ -19,8 +19,8 @@ from .test_engine import SeededStubRoller
 
 #: The ground covered, added to every movement line after the fixtures were
 #: recorded (tarmar-engine #37), and named by its bearing since #97: ",
-#: ending 3 hexes north-east of its start", or ", ending where it started".
-NET_DISTANCE_SUFFIX = re.compile(r", ending (where it started|.+ of its start)$")
+#: ending 3 hexes north-east of their start", or ", ending where they started".
+NET_DISTANCE_SUFFIX = re.compile(r", ending (where they started|.+ of their start)$")
 #: A movement line's count of steps as the fixtures recorded it, "9 hex(es)",
 #: which tarmar-engine #97 words as every distance is ("9 hexes", "1 hex").
 RECORDED_STEP_COUNT = re.compile(r"\b(\d+) hex\(es\)")

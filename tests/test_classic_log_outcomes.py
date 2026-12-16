@@ -370,8 +370,8 @@ def test_a_spell_that_was_made_to_hit_rolled_nothing() -> None:
 @pytest.mark.parametrize(
     ("save", "words", "expected"),
     [
-        ([4, 4, 3], "off its feet", FAILURE),
-        ([2, 2, 2], "keeps its feet", SUCCESS),
+        ([4, 4, 3], "off their feet", FAILURE),
+        ([2, 2, 2], "keeps their feet", SUCCESS),
     ],
 )
 def test_a_trip_save_is_the_targets(save, words, expected) -> None:
