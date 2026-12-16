@@ -3291,8 +3291,15 @@ def _incoming_damage(state: BattleState, actor: CombatantState) -> float:
     """The damage a turn the enemies' own menus would deal ``actor`` where
     everyone stands: of each the blow (:func:`_melee_blow_at`) or the shots
     (:func:`_shots_at`) that forecast more, as DEFEND, DISENGAGE and DODGE
-    count them. ``actor`` may be a copy of the figure on the board, with
-    another weapon in hand."""
+    count them.
+
+    ``actor`` may be a copy of the figure on the board, with another weapon in
+    hand. Only the copy holds it: the enemies choose on ``state``, where the
+    figure still holds what it did, so for one with bare hands the damage can
+    come out higher than it would with the weapon in its hand there. That is
+    meant. :func:`_rearm_candidate` compares this with the same figure's as it
+    stands, and with the board left alone the difference is what the shield
+    does, not what the enemies would do about the weapon."""
     damage = 0.0
     for enemy in state.enemies_of(actor):
         blow = _melee_blow_at(state, enemy, actor)
