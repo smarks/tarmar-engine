@@ -259,6 +259,25 @@ class InsideTheMenuTest(TestCase):
         (blow,) = (e for e in acts(held, "t") if "to_hit_bonus" in e["payload"])
         self.assertEqual(blow["payload"]["weapon"], "Cestus")
 
+    def test_a_dagger_drawn_is_weighed_against_the_cestus(self):
+        state = armed_duel(CESTUS, inside=True, spare_weapons=[replace(DAGGER)])
+        strike = option(state, "t")
+        draw = option(state, "u").rationale
+        self.assertIn(f"where the Cestus strikes for {strike.score:.3f}", draw)
+        self.assertIn("Striking with the Cestus deals", draw)
+        self.assertNotIn("bare", draw)
+
+    def test_a_long_swing_that_deals_nothing_is_forecast_all_the_same(self):
+        """No blow of the whip's gets through 16 stops at STR 9, and breaking
+        away from such an enemy, or by it, is still priced."""
+        for actor_id in (1, 2):
+            with self.subTest(actor=actor_id):
+                state = armed_duel(WHIP, inside=True, strength=9)
+                state.by_id(2).stops = 16
+                menu = policy.choose_option(state, state.by_id(actor_id))
+                (away,) = (c for c in menu.candidates if c.letter == "v")
+                self.assertNotIn("a swing of the Whip", away.rationale)
+
     def test_the_ai_may_close_with_a_cestus(self):
         """It keeps a weapon it would have to drop out of close, and a cestus
         is not one."""
@@ -333,6 +352,28 @@ class ParryingTest(TestCase):
             blow["payload"]["target_number"],
             combat_math.attack_numbers(state.by_id(3), state.by_id(1)).target_number,
         )
+
+    def test_a_strike_that_closes_is_forecast_past_the_parry(self):
+        """The strike puts the pair in close before it is rolled, as a grapple
+        attempt does, so the menu and the dice meet one Target Number."""
+        for weapon in (PIKE, BROADSWORD):
+            with self.subTest(weapon=weapon.name):
+                state = armed_duel(
+                    weapon,
+                    inside=False,
+                    other=DAGGER,
+                    weapon_parry_level=2,
+                    defending=True,
+                    movement_modifier=-1,
+                )
+                strike = option(state, "t", actor_id=2)
+                (blow,) = (
+                    e["payload"]
+                    for e in acts(state, "t", target_id=1, actor_id=2)
+                    if "to_hit_bonus" in e["payload"]
+                )
+                assert strike.forecast is not None
+                self.assertEqual(strike.forecast.target_number, blow["target_number"])
 
     def test_a_grapple_attempt_comes_inside_the_parry(self):
         """The attempt puts the pair in close before it is rolled."""

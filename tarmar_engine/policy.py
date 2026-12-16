@@ -3086,7 +3086,7 @@ class _Play:
     damage_in_close: float
     #: What is refused with the pair put back in close, as a rationale says
     #: it: "a shot", or "a swing of the Pike" with a long weapon. Empty where
-    #: the option is made there.
+    #: the option is made there, and for one that deals nothing apart either.
     refused_in_close: str = field(default="", kw_only=True)
     #: The blows :attr:`damage` and :attr:`rate` are made of: the chosen
     #: option's forecast or, for a rearming option, the forecast of the
@@ -3199,9 +3199,9 @@ def _menu_play(
         None,
     )
     refused_in_close = ""
-    if damage > 0 and option in SHOT_OPTIONS:
+    if option in SHOT_OPTIONS:
         refused_in_close = "a shot"
-    elif damage > 0 and option in SWING_OPTIONS and weapons.too_long_in_close(figure):
+    elif option in SWING_OPTIONS and weapons.too_long_in_close(figure):
         refused_in_close = f"a swing of the {figure.weapon.name}"
     damage_in_close = damage
     if refused_in_close:
@@ -3217,7 +3217,8 @@ def _menu_play(
         strikes_in_close=aimed and option in HTH_STRIKE_OPTIONS,
         strike_offered=None if strike is None else strike.score,
         damage_in_close=damage_in_close,
-        refused_in_close=refused_in_close,
+        # One that deals nothing apart either is not worth a word.
+        refused_in_close=refused_in_close if damage > 0 else "",
         blows=blows,
         strike_blows=()
         if strike is None or strike.forecast is None
@@ -4670,6 +4671,9 @@ class _DrawDaggerForecast(_FightForecast):
 
     #: The dagger drawn (:func:`.weapons.dagger_to_draw`), by name.
     dagger: str
+    #: The short weapon the figure strikes with until then, by name, or ""
+    #: for bare hands: a cestus on its fist.
+    short_weapon: str
     #: The DEX this turn's roll is made under, and later turns'
     #: (:func:`_roll_dexterities`), with P(3d6 ≤ DEX) of each.
     draw_dexterity: int
@@ -4744,13 +4748,25 @@ class _DrawDaggerForecast(_FightForecast):
             f", struck {score_text(self.blows_taken_in_close)} a turn in close"
             f"{_mid_sentence(self.taken_in_close_note)} until then. Then the "
             f"{self.dagger} strikes {self.partner} for "
-            f"{score_text(self.dagger_strike)} a turn{self.dagger_note}, where bare "
-            f"hands strike for {score_text(self.strike_in_close)}"
+            f"{score_text(self.dagger_strike)} a turn{self.dagger_note}, where "
+            f"{self._now_strikes_text()} for {score_text(self.strike_in_close)}"
             f"{self.strike_note}. So {partner_fall} and {own_fall}"
         )
         if self.damage_dealt == 0:
             return f"{text}: {self.figure} deals nothing = {score_text(self.score)}"
-        return text + self._rate_text("drawing", "Striking bare-handed")
+        striking = (
+            f"Striking with the {self.short_weapon}"
+            if self.short_weapon
+            else "Striking bare-handed"
+        )
+        return text + self._rate_text("drawing", striking)
+
+    def _now_strikes_text(self) -> str:
+        """What the figure strikes with until the dagger is drawn: "bare
+        hands strike", "the Cestus strikes"."""
+        if self.short_weapon:
+            return f"the {self.short_weapon} strikes"
+        return "bare hands strike"
 
 
 def _forecast_draw_dagger(
@@ -4763,7 +4779,8 @@ def _forecast_draw_dagger(
 
     Its blows are the strike forecasts in close (:func:`_hth_strike_forecast`,
     :func:`_blow_in_close`), next turn's: bare hands now (an HTH ATTACK, t,
-    whatever weapon is in hand dropped first), the dagger at the
+    whatever weapon is in hand dropped first) or the cestus on the figure's
+    fist, the dagger at the
     skill the figure has with it once drawn (:func:`_holding`), each at the
     first partner, and every partner's blow at the figure. The roll is 3d6 ≤
     DEX, as the engine rolls it, under :func:`_roll_dexterities`.
@@ -4778,6 +4795,7 @@ def _forecast_draw_dagger(
         strike=_hth_strike_forecast(state, actor, partner, next_turn=True)[0],
         partner_blows=tuple(_blow_in_close(state, other, actor) for other in partners),
         dagger=dagger.name,
+        short_weapon=actor.weapon.name if weapons.has_short_weapon(actor) else "",
         draw_dexterity=draw_dexterity,
         later_draw_dexterity=later_draw_dexterity,
         draw_chance=round_score(three_d6_at_most(draw_dexterity)),
@@ -4855,6 +4873,9 @@ def _hth_strike_forecast(
             weapon_class=None if short else "Striking",
             extra_situational=hexes.HTH_TO_HIT_BONUS,
             ignore_attacker_skill=not short,
+            # The strike puts the pair in close before it is rolled, so a
+            # long weapon parries none of it (tarmar-studio #369).
+            defender_close=True,
         ),
         next_turn=next_turn,
     )
@@ -6649,8 +6670,10 @@ def _score_options(
             # Weapon Parry is shown and does not raise the score: raising it
             # made the AI defend more and win no more (tarmar-studio #372,
             # house ruling weapon_parry_leaves_defend_score).
-            guard_words = f"{combat_math.defend_bonus(actor):+d} TN vs melee"
-            parts = combat_math.defend_parts_text(actor)
+            guard_words = (
+                f"{combat_math.defend_bonus(actor, close=in_hth):+d} TN vs melee"
+            )
+            parts = combat_math.defend_parts_text(actor, close=in_hth)
             if parts:
                 guard_words += f" ({parts})"
             score = product_of(DEFEND_BASE_SCORE, threat_scale)
