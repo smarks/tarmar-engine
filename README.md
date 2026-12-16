@@ -2166,14 +2166,17 @@ Each has its own section below.
   caster, a Heal can wake one, and a Shield makes a spell harder to aim at it.
 - **Fighting.** Every melee weapon is long, medium or short, which decides what
   it does in hand-to-hand, and a figure may STEP INSIDE a longer one. A Shift
-  ends beside the target of the option it is made with. Weapon Parry adds to a
-  Defend. A shield gives nothing beside a weapon that takes both hands, nor to a
-  held figure, whose Dodge no longer helps against a spell. No retreat is forced
-  in the turn a hold ends.
+  made with an option that needs its target beside the figure ends there. Weapon
+  Parry adds to a Defend. A shield gives nothing beside a weapon that takes both
+  hands, nor to a held figure, whose Dodge no longer helps against a spell. In
+  the turn a hold ends, neither of its two figures forces a retreat or is forced
+  into one.
 - **The log.** The line that tells how a roll came out carries it as data, in a
   Tarmar battle and a Classic one.
 - **Saved battles.** Those saved by v0.9.32 load and play on, and those saved by
   this release load in v0.9.31 and v0.9.32.
+- **The rules pages.** Nine under `tarmar_engine/spec/` changed with the rules,
+  for a game that shows them.
 
 What a game has to do, beyond moving the pin:
 
@@ -2183,8 +2186,10 @@ What a game has to do, beyond moving the pin:
 | Send `shield_bonus`, `shield_stops` and `shield_dex_penalty` of the shield carried ready, whatever is in hand | A shield and a weapon that takes both hands |
 | Send `weapon_parry_level` | Held figures, the turn a hold ends, and Weapon Parry |
 | Read `CombatantState.adjusted_dexterity` where it shows or rolls against DEX | A shield and a weapon that takes both hands |
-| Have words for the option `y` and the new payloads | Weapon reach; A Shift ends beside its target |
+| Read a cast's `target_id` as whom the spell goes on, which may be a friend or the caster, and expect a row of Heal and of Shield for each of them | Heal and Shield on a friend |
+| Have words for the option `y`, and for the new payloads it words itself | Weapon reach, and each section's account of its events |
 | Pass the candidate's `target_id` when it asks for an option's hexes | A Shift ends beside its target |
+| Keep a figure's entry in `figure_additions` with it, if it saves one figure by itself | Rolling back to v0.9.32 |
 
 A field not sent keeps its default, under which a weapon is medium and
 one-handed, and a figure has no Weapon Parry. One public name went:
