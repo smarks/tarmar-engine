@@ -80,7 +80,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: the recording before them with the term held at 0. (The #90 recording itself
 #: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "de6d6d5358349cf7e6da4fd6af678ffb74368ca4f8e2d7e0122d435430761292"
+    "413a687861a1a8520cb0cb133aae0f7f6428c3fa2e4860659960ac8a278c9001"
 )
 
 

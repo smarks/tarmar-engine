@@ -425,6 +425,21 @@ class FarHexBearingTest(TestCase):
         )
         self.assertEqual(hexes.bearing((0, 0), (-1, 2)).text, "2 hexes south")
 
+    def test_a_bearing_says_what_it_is_counted_from(self):
+        """On a line or at a compass point "of" follows the way it lies; off
+        them the place comes before the two legs. One's own hex has its own
+        words."""
+        for cell, said in (
+            ((3, 0), "3 hexes east of where they stand"),
+            ((1, -2), "2 hexes north of where they stand"),
+            ((4, -1), "4 hexes from where they stand (3 east, 1 north-east)"),
+            ((0, 0), "in their own hex"),
+        ):
+            with self.subTest(cell=cell):
+                self.assertEqual(
+                    hexes.aimed_hex_text((0, 0), cell, preposition="in"), said
+                )
+
     def test_a_far_hex_is_not_a_neighbour_by_its_bearing(self):
         with self.assertRaisesRegex(
             ValueError, r"^\(2, 0\) lies 2 hexes east from \(0, 0\), not next to it$"

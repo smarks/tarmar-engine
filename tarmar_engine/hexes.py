@@ -203,9 +203,22 @@ class HexBearing:
             return f"{hexes_text(self.distance)} {self.compass}"
         if self.aside is None:
             return f"{hexes_text(self.distance)} {self.direction}"
+        return f"{hexes_text(self.distance)} {self._legs_text}"
+
+    def text_from(self, place: str) -> str:
+        """The bearing with the ``place`` it is counted from: ``"3 hexes
+        north-east of where they stand"``, or for a hex off the six lines
+        ``"3 hexes from where they stand (2 north-east, 1 east)"``."""
+        if self.aside is None or self.compass is not None:
+            return f"{self.text} of {place}"
+        return f"{hexes_text(self.distance)} from {place} {self._legs_text}"
+
+    @property
+    def _legs_text(self) -> str:
+        """The two legs to a hex off the six lines, in brackets."""
         return (
-            f"{hexes_text(self.distance)} ({self.direction_hexes} "
-            f"{self.direction}, {self.aside_hexes} {self.aside})"
+            f"({self.direction_hexes} {self.direction}, "
+            f"{self.aside_hexes} {self.aside})"
         )
 
     def payload(self) -> dict[str, object]:
@@ -470,7 +483,7 @@ def aimed_hex_text(origin: Hex, cell: Hex, *, preposition: str) -> str:
     (tarmar-engine #97: by its bearing, never by its coordinates)."""
     if cell == origin:
         return f"{preposition} their own hex"
-    return f"{bearing(origin, cell).text} of where they stand"
+    return bearing(origin, cell).text_from("where they stand")
 
 
 def arena_hexes(radius: int) -> tuple[Hex, ...]:

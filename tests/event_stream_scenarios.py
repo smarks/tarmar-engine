@@ -451,8 +451,9 @@ stopped, let in and later let in again. The pike's chosen attack is lost with
 the enemy inside in both.
 
 Re-recorded for the words that say where a Ball bursts, "bursts 1 hex east of
-where they stand" where they said "bursts in the hex 1 hex east". 25 such lines
-changed, in 14 battles. With the old words put back every event and final state
+where they stand" or "bursts 3 hexes from where they stand (2 north-east, 1
+east)" where they said "bursts in the hex 1 hex east". 25 such lines changed, in
+14 battles. With the old words put back every event and final state
 is equal to the recording before, and the same is so with the STR term held at
 0.
 
