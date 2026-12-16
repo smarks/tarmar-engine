@@ -74,11 +74,13 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: tarmar-studio #369's STEP INSIDE, on one menu of teams-mages-lifted on seed
 #: 2, whose draw then lands elsewhere
 #: (b25d9a9311c61d983f61c516b1c9bf5aa6ddfb801f678a04138d19b706e55a91); then the
-#: two battles added for it. The last eighteen were measured against
+#: two battles added for it
+#: (feb084380c1be0c1d94c386df2f19ef38f3590b6fcd13feeafb82f5819daebc4); then the
+#: words for where a Ball bursts. The last nineteen were measured against
 #: the recording before them with the term held at 0. (The #90 recording itself
 #: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "feb084380c1be0c1d94c386df2f19ef38f3590b6fcd13feeafb82f5819daebc4"
+    "de6d6d5358349cf7e6da4fd6af678ffb74368ca4f8e2d7e0122d435430761292"
 )
 
 

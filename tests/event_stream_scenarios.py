@@ -447,11 +447,17 @@ With the STR term held at 0 the same battle changes from the same menu.
 
 Two battles join the fixture, a dagger against a pike, both played by the
 computer: on seed 5 the dagger is let in, stopped and let in, and on seed 14
-stopped and then let in. The pike's chosen attack is lost with the enemy
-inside in both.
+stopped, let in and later let in again. The pike's chosen attack is lost with
+the enemy inside in both.
 
-The battles are the replay guards' own (``replay_scenarios``), but for that
-last, run two ways:
+Re-recorded for the words that say where a Ball bursts, "bursts 1 hex east of
+where they stand" where they said "bursts in the hex 1 hex east". 25 such lines
+changed, in 14 battles. With the old words put back every event and final state
+is equal to the recording before, and the same is so with the STR term held at
+0.
+
+The battles are the replay guards' own (``replay_scenarios``), but for the
+dagger and the pike, run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
   choice;

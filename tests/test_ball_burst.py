@@ -384,7 +384,7 @@ class HitTest(TestCase):
         )
         self.assertEqual(
             events[3]["message"],
-            "Fighter 1's Fire Ball bursts in the hex 4 hexes east and strikes "
+            "Fighter 1's Fire Ball bursts 4 hexes east of where they stand and strikes "
             "Fighter 2, Fighter 3",
         )
         self.assertEqual(events[3]["actor"], "Fighter 1")
@@ -485,7 +485,8 @@ class HitTest(TestCase):
         self.assertEqual(the_burst(events)["struck"], [])
         self.assertEqual(
             events[-1]["message"],
-            "Fighter 1's Fire Ball bursts in the hex 4 hexes east and strikes nobody",
+            "Fighter 1's Fire Ball bursts 4 hexes east of "
+            "where they stand and strikes nobody",
         )
         self.assertEqual(rolls_of(events, "spell damage"), [])
         self.assertEqual(state.by_id(1).mana, 8)
@@ -589,7 +590,8 @@ class ScatterTest(TestCase):
         self.assertEqual(events[3]["message"], "Fighter 1's Fire Ball misses Fighter 2")
         self.assertEqual(
             events[5]["message"],
-            "Fighter 1's Fire Ball bursts in the hex 5 hexes east, 1 hex east of "
+            "Fighter 1's Fire Ball bursts 5 hexes east of "
+            "where they stand, 1 hex east of "
             "its mark, and strikes Fighter 3, Fighter 2",
         )
         # It bursts there the same way: the new center whole, the mark half.

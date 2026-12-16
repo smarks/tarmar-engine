@@ -70,7 +70,13 @@ class AimToldTest(TestCase):
         events = cast_at(wizard_state(), (3, 0), [CAST, MISSES])
         self.assertEqual(
             told(events),
-            [("Fighter 1's Fire Missile misses the hex 6 hexes east", *MISS)],
+            [
+                (
+                    "Fighter 1's Fire Missile misses its mark, aimed 6 hexes east of "
+                    "where they stand",
+                    *MISS,
+                )
+            ],
         )
 
     def test_a_hit_on_an_empty_hex(self):
@@ -79,7 +85,8 @@ class AimToldTest(TestCase):
             told(events),
             [
                 (
-                    "Fighter 1's Fire Missile lands in the hex 3 hexes east and "
+                    "Fighter 1's Fire Missile lands 3 hexes east of "
+                    "where they stand and "
                     "strikes nobody",
                     *HIT,
                 )
@@ -99,7 +106,7 @@ class AimToldTest(TestCase):
             told(events),
             [
                 (
-                    "Fighter 1's Fire Ball bursts in the hex 4 hexes east and "
+                    "Fighter 1's Fire Ball bursts 4 hexes east of where they stand and "
                     "strikes Fighter 2",
                     *HIT,
                 )

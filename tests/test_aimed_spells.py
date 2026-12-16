@@ -221,7 +221,8 @@ class AimedAtHexTest(TestCase):
         self.assertEqual(aimed.score, policy.PLAYER_ONLY_SCORE)
         self.assertEqual(
             aimed.rationale,
-            "Aimed at the hex 2 hexes south-east and at no figure, so no damage "
+            "Aimed 2 hexes south-east of "
+            "where they stand and at no figure, so no damage "
             "is forecast; the AI aims at no hex = 0.000",
         )
         self.assertFalse(aimed.escalate)
@@ -305,7 +306,8 @@ class CastAtAHexTest(TestCase):
         self.assertEqual(events_of_type(events, "damage"), [])
         self.assertEqual(
             events[-1]["message"],
-            "Fighter 1's Fire Missile lands in the hex 3 hexes east and strikes nobody",
+            "Fighter 1's Fire Missile lands 3 hexes east of "
+            "where they stand and strikes nobody",
         )
         self.assertEqual(
             events[-1]["payload"],
@@ -322,7 +324,8 @@ class CastAtAHexTest(TestCase):
         events = cast_at(state, (3, 0), [CAST, MISSES_BY_ONE])
         self.assertEqual(
             events[-1]["message"],
-            "Fighter 1's Fire Missile misses the hex 6 hexes east",
+            "Fighter 1's Fire Missile misses its mark, aimed 6 hexes east of "
+            "where they stand",
         )
         self.assertEqual(state.by_id(2).fatigue, 40)
         self.assertEqual(state.by_id(1).mana, 9)
@@ -393,7 +396,8 @@ class CastAtAHexTest(TestCase):
     def test_the_casters_own_hex_is_named_so(self):
         events = cast_at(wizard_state(), (-3, 0), [CAST, MISSES_BY_ONE])
         self.assertEqual(
-            events[-1]["message"], "Fighter 1's Fire Missile misses their own hex"
+            events[-1]["message"],
+            "Fighter 1's Fire Missile misses its mark, aimed at their own hex",
         )
 
     def test_the_dead_are_not_struck(self):
@@ -438,7 +442,8 @@ class RefusedHexTest(TestCase):
         self.assert_nothing_happened(state, events)
         self.assertEqual(
             events[0]["message"],
-            "Fighter 1 cannot aim at the hex 12 hexes east: it is off the board",
+            "Fighter 1 cannot aim 12 hexes east of "
+            "where they stand: it is off the board",
         )
         (refused,) = refusals(events)
         self.assertEqual(refused["target_hex_refused"], [9, 0])
@@ -492,7 +497,8 @@ class RefusedHexTest(TestCase):
                 self.assert_nothing_happened(state, events)
                 self.assertEqual(
                     events[0]["message"],
-                    "Fighter 1 cannot aim at the hex 3 hexes east: only a spell is "
+                    "Fighter 1 cannot aim 3 hexes east of "
+                    "where they stand: only a spell is "
                     "aimed at a hex",
                 )
                 self.assertEqual(refusals(events)[0]["target_hex_refused"], [0, 0])

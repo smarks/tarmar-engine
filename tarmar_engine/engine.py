@@ -3653,14 +3653,14 @@ class TurnRunner:
             "target_hex_refused": None,
             "reason": reason,
         }
-        where = "that"
+        where = "at that"
         if target_hex is not None:
-            where = hexes.aimed_hex_text(caster.position, target_hex)
+            where = hexes.aimed_hex_text(caster.position, target_hex, preposition="at")
             payload["target_hex_refused"] = list(target_hex)
             payload["bearing"] = hexes.bearing(caster.position, target_hex).payload()
         self.emit(
             "info",
-            f"{caster.name} cannot aim at {where}: {reason}",
+            f"{caster.name} cannot aim {where}: {reason}",
             actor=caster.name,
             payload=payload,
         )
@@ -5097,12 +5097,15 @@ class TurnRunner:
             named = self._living_target(caster, target_id)
             if named is None:
                 return
-            aimed_at = named.name
+            missed = named.name
             center = burst.center_on(caster, named)
         else:
             # Whoever is there now, which is when it lands, or nobody.
             named = next(iter(self.state.figures_in([target_hex])), None)
-            aimed_at = hexes.aimed_hex_text(caster.position, target_hex)
+            at_the_hex = hexes.aimed_hex_text(
+                caster.position, target_hex, preposition="at"
+            )
+            missed = f"its mark, aimed {at_the_hex}"
             center = target_hex
         missed_by = (
             self._aim_misses_by(caster, named, target_hex) if spell.targeted else 0
@@ -5110,7 +5113,7 @@ class TurnRunner:
         if missed_by > 0:
             self.emit(
                 "info",
-                f"{caster.name}'s {spell.name} misses {aimed_at}",
+                f"{caster.name}'s {spell.name} misses {missed}",
                 actor=caster.name,
                 payload=aim_told(missed_by),
             )
@@ -5119,9 +5122,10 @@ class TurnRunner:
         elif missed_by > 0:
             return
         elif named is None:
+            landed = hexes.aimed_hex_text(caster.position, center, preposition="in")
             self.emit(
                 "info",
-                f"{caster.name}'s {spell.name} lands in {aimed_at} and strikes nobody",
+                f"{caster.name}'s {spell.name} lands {landed} and strikes nobody",
                 actor=caster.name,
                 payload={"spell": spell.key, "struck": [], **aim_told(missed_by)},
             )
@@ -5193,11 +5197,11 @@ class TurnRunner:
                 wide_note += " and off the board"
             wide_note += ","
         landed = burst.burst_at(self.state, rules, center)
+        where = hexes.aimed_hex_text(caster.position, center, preposition="in")
         struck_ids = [strike.figure.combatant_id for strike in landed.struck]
         self.emit(
             "status",
-            f"{caster.name}'s {spell.name} bursts in "
-            f"{hexes.aimed_hex_text(caster.position, center)}{wide_note} and "
+            f"{caster.name}'s {spell.name} bursts {where}{wide_note} and "
             f"strikes {self._names_of(struck_ids) if struck_ids else 'nobody'}",
             actor=caster.name,
             payload={

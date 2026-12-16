@@ -1549,7 +1549,8 @@ def aimed_at_hex(
         forecast=None,
         score=PLAYER_ONLY_SCORE,
         rationale=(
-            f"{pressing}Aimed at {hexes.aimed_hex_text(actor.position, cell)} and "
+            f"{pressing}Aimed "
+            f"{hexes.aimed_hex_text(actor.position, cell, preposition='at')} and "
             "at no figure, so no damage is forecast; the AI aims at no hex = "
             f"{score_text(PLAYER_ONLY_SCORE)}"
         ),
