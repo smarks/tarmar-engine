@@ -609,7 +609,7 @@ class LoseWorkingContractTest(TestCase):
         self.assertEqual(
             events[0]["message"],
             "Fighter 1's craft of Scorch (tier 2) is lost, countered by "
-            "Fighter 3, Fighter 2: 2 mana spent",
+            "Fighter 3 and Fighter 2: 2 mana spent",
         )
         self.assertEqual([drain["cost"] for drain in drains(events)], [14])
         self.assertEqual(crafts_ended, {caster.combatant_id})
