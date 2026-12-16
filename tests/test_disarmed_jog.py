@@ -554,12 +554,15 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         hands, no armour, a swordsman in plate seated as a game seats one
         coming on a hex a turn. Before, the archer ran at it and stepped
         away by turns and fell to the Fatigue of a run in one fight in ten.
-        It now runs nowhere, and falls to the sword."""
+        It now runs nowhere, and falls to the sword, unless the swordsman
+        fumbles that away and the archer takes it up (seed 1, in which the
+        swordsman then steps inside it: tarmar-studio #369)."""
         for seed in FIGHT_SEEDS:
             with self.subTest(seed=seed):
                 state = apart(3, self.DISARMED, SEATED_PLATE)
                 figure, swordsman = state.by_id(1), state.by_id(2)
                 roller = SeededStubRoller(seed)
+                sword = swordsman.weapon.name
                 run: list[int] = []
 
                 def sink(event: dict, spent: list[int] = run) -> None:
@@ -573,7 +576,8 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
                     self.assertLessEqual(turns, FIGHT_TURN_LIMIT)
                     engine.run_turn(state, roller, sink, policy.choose_option)
                 self.assertEqual(run, [])
-                self.assertTrue(swordsman.active)
+                if not swordsman.active:
+                    self.assertEqual(figure.weapon.name, sword)
 
 
 class ARunThatWouldFellTheFigureTest(TestCase):
