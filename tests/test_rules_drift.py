@@ -143,22 +143,20 @@ class DexAdjustmentsDriftGuard(TestCase):
                 )
 
     def test_hth_bonus_and_range_zero_swing_match_dex_adjustments_md(self):
-        """tarmar-engine #116: the HTH +4 is for bare hands and a dagger, and a
-        weapon other than a dagger swung in hand-to-hand is -4, with no +4."""
+        """tarmar-engine #116 and tarmar-studio #369: the HTH +4 is for bare
+        hands and a short weapon, and a medium one swung in hand-to-hand is -4,
+        with no +4."""
         markdown = (COMBAT / "action-options" / "dex-adjustments.md").read_text()
         positional = dict(
             row[:2] for row in _table_rows(markdown, "## Positional Advantage")[1:]
         )
         self.assertEqual(
-            positional["HTH combat, bare hands or dagger"],
+            positional["HTH combat, bare hands or a short weapon"],
             f"+{hexes.HTH_TO_HIT_BONUS} (both)",
         )
         yours = dict(row[:2] for row in _table_rows(markdown, "## Your Conditions")[1:])
         self.assertEqual(
-            yours[
-                "Melee attack in HTH with a weapon other than a dagger "
-                "(range zero; no HTH +4)"
-            ],
+            yours["Melee attack in HTH with a medium weapon (no HTH +4)"],
             f"−{-hexes.RANGE_ZERO_TO_HIT}",
         )
 

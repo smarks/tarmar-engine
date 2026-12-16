@@ -266,6 +266,24 @@ def length_in_hand(combatant: CombatantState) -> WeaponLength | None:
     return WeaponLength.SHORT if fits_in_close(weapon) else WeaponLength(weapon.length)
 
 
+#: The lengths from the shortest reach to the longest.
+LENGTHS_BY_REACH: tuple[WeaponLength, ...] = (
+    WeaponLength.SHORT,
+    WeaponLength.MEDIUM,
+    WeaponLength.LONG,
+)
+
+
+def is_longer(enemy: CombatantState, figure: CombatantState) -> bool:
+    """Does ``enemy`` fight with a longer weapon than ``figure`` does, so that
+    ``figure`` may step inside it (STEP INSIDE, tarmar-studio #369)? Never
+    when either has no length to compare: a beast, or a bow in hand."""
+    theirs, own = length_in_hand(enemy), length_in_hand(figure)
+    if theirs is None or own is None:
+        return False
+    return LENGTHS_BY_REACH.index(theirs) > LENGTHS_BY_REACH.index(own)
+
+
 def holds_weapon_unusable_in_close(combatant: CombatantState) -> bool:
     """Has the figure a weapon in hand that is not short, one hand-to-hand
     has no use for (:func:`fits_in_close`)?

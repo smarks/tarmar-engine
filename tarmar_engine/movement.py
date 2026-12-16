@@ -104,7 +104,9 @@ PLACED_GAITS: dict[str, str] = {
 
 #: The engaged options whose Move column is "Shift/still" and that the engine
 #: implements (action-options.md, Engaged Figures). n is a step, below.
-SHIFT_OPTIONS: frozenset[str] = frozenset({"j", "k", "m", "o", "r", "w"})
+SHIFT_OPTIONS: frozenset[str] = frozenset(
+    {"j", "k", "m", "o", "r", "w", actions.STEP_INSIDE_OPTION}
+)
 
 #: Options that move one hex in the Actions phase.
 STEP_OPTIONS: frozenset[str] = frozenset(
@@ -275,6 +277,35 @@ def in_hand_to_hand(state: BattleState, combatant: CombatantState) -> bool:
     if combatant.is_beast:
         return False
     return bool(_partners_beside(state, combatant))
+
+
+def why_no_free_strike(
+    state: BattleState, enemy: CombatantState, stepper: CombatantState
+) -> str | None:
+    """Why ``enemy`` gets no free strike at ``stepper`` as it steps inside
+    its longer weapon, in words that follow the enemy's name, or ``None``
+    when it gets one.
+
+    special-combat-situations.md, "Stepping Inside": "There is no free
+    attack, and you are simply inside, if the enemy is down, unconscious,
+    held in a grapple or already in hand-to-hand with someone else, if you
+    aren't in one of the hexes in front of it, or if it has already made one
+    this turn" (Spencer's direction of 2026-12-15, tarmar-studio #369). Read
+    off the board as it stands, for a pair not yet in hand-to-hand.
+    """
+    if not enemy.active:
+        return "is out of the fight"
+    if enemy.prone:
+        return "is down"
+    if combat_math.is_held(enemy):
+        return "is held"
+    if in_hand_to_hand(state, enemy):
+        return "is in hand-to-hand already"
+    if enemy.front_hexes.isdisjoint(stepper.footprint):
+        return f"does not have {stepper.name} in front"
+    if enemy.free_strike_made_this_turn:
+        return "has made its free strike this turn"
+    return None
 
 
 def _paths(

@@ -1877,6 +1877,9 @@ class TurnRunner:
             else:
                 self.hth_strike(combatant)
             return
+        if letter == actions.STEP_INSIDE_OPTION:
+            self.step_inside(combatant)
+            return
         if letter == "u":
             self.draw_dagger(combatant)
             return
@@ -3262,6 +3265,121 @@ class TurnRunner:
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="closes and strikes",
         )
+
+    def step_inside(self, combatant: CombatantState) -> None:
+        """STEP INSIDE (y): get inside the longer weapon of an enemy beside
+        the figure, into hand-to-hand, with no attack of its own.
+
+        special-combat-situations.md, "Stepping Inside" (Spencer's direction
+        of 2026-12-15, tarmar-studio #369): the enemy makes one free melee
+        attack first, at weapon's length, and keeps its own action; a blow
+        that does damage stops the figure there, and otherwise the two are in
+        hand-to-hand. :func:`.movement.why_no_free_strike` says when there is
+        no such attack, and the figure is simply inside.
+
+        The choice was made in Phase 3, so it is checked again here: the
+        enemy may have died or moved off, changed its weapon, or come into
+        hand-to-hand first. Each refusal is an ``info`` event whose payload
+        carries ``step_inside_refused`` (``"no_target"``, ``"out_of_reach"``,
+        ``"already_inside"`` or ``"not_longer"``). The outcome is an
+        ``action`` event whose payload's ``stepped_inside`` is true or false,
+        with ``no_free_strike``, the reason, when none was made.
+        """
+        if combatant.chosen_target is None:
+            self._refuse_step_inside(
+                combatant, "no_target", "has no one to step inside of"
+            )
+            return
+        target = self.state.by_id(combatant.chosen_target)
+        refusal = self._step_inside_refusal(combatant, target)
+        if refusal is not None:
+            self._refuse_step_inside(combatant, *refusal)
+            return
+        # It comes in facing the enemy, unless turning would swing a body more
+        # than a hex long out of its reach.
+        turned = hexes.footprint(
+            combatant.position,
+            hexes.direction_towards(combatant.position, target.position),
+            combatant.size_hexes,
+        )
+        if hexes.figures_adjacent(turned, target.footprint):
+            self.face_towards(combatant, target.position)
+        # Named before the free strike, whose fumble may drop or break it.
+        reach = f"{target.name}'s {target.weapon.name}"
+        unopposed = movement.why_no_free_strike(self.state, target, combatant)
+        stopped = unopposed is None and self._free_strike(target, combatant)
+        if not combatant.active:
+            return  # the blow's own events say what became of it
+        payload: dict[str, object] = {
+            "letter": actions.STEP_INSIDE_OPTION,
+            "target": target.combatant_id,
+            "stepped_inside": not stopped,
+        }
+        if stopped:
+            message = f"{combatant.name} is stopped by the blow, outside {reach}"
+        else:
+            self._enter_hth(combatant, target)
+            message = f"{combatant.name} steps inside {reach}, into hand-to-hand"
+        if unopposed is not None:
+            payload["no_free_strike"] = unopposed
+            message += f": no free strike, for {target.name} {unopposed}"
+        self.emit("action", message, actor=combatant.name, payload=payload)
+
+    def _refuse_step_inside(
+        self, combatant: CombatantState, code: str, words: str
+    ) -> None:
+        """Say in the log that a STEP INSIDE came to nothing, and why."""
+        self.emit(
+            "info",
+            f"{combatant.name} {words}",
+            actor=combatant.name,
+            payload={
+                "letter": actions.STEP_INSIDE_OPTION,
+                "step_inside_refused": code,
+                "target": combatant.chosen_target,
+            },
+        )
+
+    @staticmethod
+    def _step_inside_refusal(
+        combatant: CombatantState, target: CombatantState
+    ) -> tuple[str, str] | None:
+        """Why the figure's STEP INSIDE at ``target`` comes to nothing as the
+        board stands, as the ``step_inside_refused`` code and the words that
+        follow its name; ``None`` when it may be made."""
+        if not target.alive:
+            return "no_target", f"has no one to step inside of: {target.name} is dead"
+        if not combat_math.figures_adjacent(combatant, target):
+            return "out_of_reach", f"is too far from {target.name} to step inside"
+        if target.combatant_id in combatant.hth_with:
+            return "already_inside", f"is in hand-to-hand with {target.name} already"
+        if not weapons.is_longer(target, combatant):
+            return (
+                "not_longer",
+                f"cannot step inside: {target.name}'s {target.weapon.name} is no "
+                f"longer than {combatant.name}'s {combatant.weapon.name}",
+            )
+        return None
+
+    def _free_strike(self, striker: CombatantState, stepper: CombatantState) -> bool:
+        """The one free melee attack of the turn at a figure stepping inside
+        the striker's longer weapon, and whether it did damage.
+
+        An ordinary blow at weapon's length that takes nothing from the
+        striker's own turn: its action is still to come or already taken, an
+        off-balance −2 it owes waits for that action, and its chosen target
+        stays. The damage counts for Forced Retreat as any blow's does.
+        """
+        striker.free_strike_made_this_turn = True
+        hits_before = stepper.hits_this_turn
+        self.emit(
+            "info",
+            f"{striker.name} gets a free strike as {stepper.name} steps in",
+            actor=striker.name,
+            payload={"free_strike": True, "target": stepper.combatant_id},
+        )
+        self.resolve_attack(striker, stepper, ranged=False)
+        return stepper.hits_this_turn > hits_before
 
     def draw_dagger(self, combatant: CombatantState) -> None:
         """DRAW DAGGER (u): "Roll 3d6 ≤ DEX to ready dagger" (#822), for a

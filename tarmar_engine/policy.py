@@ -6267,6 +6267,11 @@ def _score_options(
     in_hth = attacks.in_hth
     partners = attacks.hth_partners
     can_grapple = engaged and bool(grapple_targets)
+    # Whom STEP INSIDE (y) may be aimed at: the enemies beside the figure
+    # whose weapon is longer than its own (tarmar-studio #369).
+    longer_weapons = [
+        other for other in attacks.adjacent_enemies if weapons.is_longer(other, actor)
+    ]
     # Out of hand-to-hand the AI makes no strike that drops its weapon
     # (tarmar-engine #116).
     keeps_its_weapon = _ai_keeps_its_weapon(actor, in_hth=in_hth)
@@ -6315,6 +6320,7 @@ def _score_options(
         can_disengage=bool(disengage_hexes),
         can_charge_hth=bool(hth_charges),
         can_sheathe=not actor.is_beast and bool(actor.weapon.item_id),
+        can_step_inside=bool(longer_weapons),
     )
     # A figure left without the weapon its fighting needs — bare hands after
     # a fumble or a throw, or a bow once engaged — wants to rearm (#780).
@@ -6813,6 +6819,18 @@ def _score_options(
                     f"{AI_DOES_NOT_SHEATHE_NOTE} = "
                     f"{score_text(PLAYER_ONLY_SCORE)}",
                 )
+            )
+        elif letter == actions.STEP_INSIDE_OPTION:
+            candidates.extend(
+                Candidate(
+                    letter,
+                    name,
+                    PLAYER_ONLY_SCORE,
+                    f"Get inside {target.name}'s {target.weapon.name}; the AI "
+                    f"does not = {score_text(PLAYER_ONLY_SCORE)}",
+                    target_id=target.combatant_id,
+                )
+                for target in _aimed_at(longer_weapons, every_target)
             )
         elif letter == "l" and enemy is not None:
             # The AI shoots the adjacent enemy with the lowest id; the
