@@ -1773,6 +1773,35 @@ class TurnRunner:
         )
         return True
 
+    def _swing_lost_with_its_weapon(
+        self, combatant: CombatantState, letter: str
+    ) -> bool:
+        """Refuse, in the log, a swing whose weapon left the hand after it was
+        chosen, and say whether it was refused.
+
+        The free attack at an enemy stepping inside may fumble the weapon away
+        or break it before the figure's own action comes. Bare hands make no
+        ATTACK (:func:`.weapons.has_melee_weapon`), so the ATTACK or CHARGE
+        ATTACK is lost and the turn with it, as a long weapon's is with the
+        enemy inside (a reading of tarmar-studio #369). Nothing else takes a
+        weapon from a figure before it acts. One ``info`` event, its payload
+        the shape of :meth:`_shot_refused_in_hand_to_hand`'s with
+        :data:`.actions.REFUSED_WEAPON_LOST`.
+        """
+        if letter not in actions.SWING_OPTIONS or not combatant.weapon_lost_this_turn:
+            return False
+        self.emit(
+            "info",
+            f"{combatant.name} loses the attack chosen: the "
+            f"{combatant.weapon_lost_this_turn} is out of their hands",
+            actor=combatant.name,
+            payload={
+                "letter": letter,
+                "stale_choice_refused": actions.REFUSED_WEAPON_LOST,
+            },
+        )
+        return True
+
     def _action_roll_penalty(self, combatant: CombatantState) -> int:
         """The situational penalty a roll the figure makes as its action owes.
 
@@ -1821,6 +1850,8 @@ class TurnRunner:
         if self._shot_refused_in_hand_to_hand(combatant, letter):
             return
         if self._long_weapon_refused_in_hand_to_hand(combatant, letter):
+            return
+        if self._swing_lost_with_its_weapon(combatant, letter):
             return
         if letter in ("g", "p"):
             combatant.prone = False
@@ -3304,7 +3335,7 @@ class TurnRunner:
         )
         if hexes.figures_adjacent(turned, target.footprint):
             self.face_towards(combatant, target.position)
-        # Named before the free strike, whose fumble may drop or break it.
+        # Named before the free attack, whose fumble may drop or break it.
         reach = f"{target.name}'s {target.weapon.name}"
         unopposed = movement.why_no_free_strike(self.state, target, combatant)
         stopped = unopposed is None and self._free_strike(target, combatant)
@@ -3322,7 +3353,7 @@ class TurnRunner:
             message = f"{combatant.name} steps inside {reach}, into hand-to-hand"
         if unopposed is not None:
             payload["no_free_strike"] = unopposed
-            message += f": no free strike, for {target.name} {unopposed}"
+            message += f": no free attack, for {target.name} {unopposed}"
         self.emit("action", message, actor=combatant.name, payload=payload)
 
     def _refuse_step_inside(
@@ -3354,11 +3385,13 @@ class TurnRunner:
         if target.combatant_id in combatant.hth_with:
             return "already_inside", f"is in hand-to-hand with {target.name} already"
         if not weapons.is_longer(target, combatant):
-            return (
-                "not_longer",
-                f"cannot step inside: {target.name}'s {target.weapon.name} is no "
-                f"longer than {combatant.name}'s {combatant.weapon.name}",
-            )
+            if weapons.length_in_hand(target) is None:
+                why = f"{target.name} has no melee weapon to step inside of"
+            elif weapons.length_in_hand(combatant) is None:
+                why = f"the {combatant.weapon.name} is no melee weapon"
+            else:
+                why = f"{target.name} does not have the longer weapon"
+            return "not_longer", f"cannot step inside: {why}"
         return None
 
     def _free_strike(self, striker: CombatantState, stepper: CombatantState) -> bool:
@@ -3372,13 +3405,16 @@ class TurnRunner:
         """
         striker.free_strike_made_this_turn = True
         hits_before = stepper.hits_this_turn
+        wielded = striker.weapon
         self.emit(
             "info",
-            f"{striker.name} gets a free strike as {stepper.name} steps in",
+            f"{striker.name} gets a free attack as {stepper.name} steps in",
             actor=striker.name,
             payload={"free_strike": True, "target": stepper.combatant_id},
         )
         self.resolve_attack(striker, stepper, ranged=False)
+        if not weapons.has_melee_weapon(striker):
+            striker.weapon_lost_this_turn = wielded.name
         return stepper.hits_this_turn > hits_before
 
     def draw_dagger(self, combatant: CombatantState) -> None:

@@ -23,6 +23,7 @@ from .test_forecast_penalties import option
 from .test_hth_table_and_destinations import (
     OPTIONS_PAGE,
     SITUATIONS_PAGE,
+    break_away_forecast,
     in_hand_to_hand,
 )
 from .test_rules_drift import _table_rows
@@ -55,6 +56,9 @@ CESTUS = WeaponState(
 )
 #: A hit that is no critical, and a miss that is no fumble.
 HIT, MISS = [19], [2]
+#: The fumble rolls that drop the weapon, and that stress it: a weapon
+#: stressed already breaks.
+DROPPED, STRESSED = 4, 6
 
 
 def armed_duel(
@@ -278,6 +282,32 @@ class InsideTheMenuTest(TestCase):
                 (away,) = (c for c in menu.candidates if c.letter == "v")
                 self.assertNotIn("a swing of the Whip", away.rationale)
 
+    def test_the_blow_expected_of_a_long_weapon_is_the_hands(self):
+        """It has no swing to choose instead, whoever asks."""
+        for weapon, swings in ((PIKE, False), (WHIP, False), (BROADSWORD, True)):
+            with self.subTest(weapon=weapon.name):
+                state = armed_duel(weapon, inside=True)
+                first, second = state.by_id(1), state.by_id(2)
+                swing = policy._swing_in_close(first, second)
+                self.assertEqual(swing is not None, swings)
+                if not swings:
+                    self.assertEqual(
+                        policy._blow_in_close(state, first, second),
+                        option(state, "t").forecast,
+                    )
+
+    def test_a_short_weapon_is_none_to_get_free_for(self):
+        for length, better in (
+            (WeaponLength.SHORT, False),
+            (WeaponLength.MEDIUM, True),
+        ):
+            with self.subTest(length=length):
+                heavy = replace(CESTUS, damage="3d6", length=length)
+                state = armed_duel(BARE_HANDS, inside=True, spare_weapons=[heavy])
+                self.assertEqual(
+                    break_away_forecast(state).better_weapon_to_free, better
+                )
+
     def test_the_ai_may_close_with_a_cestus(self):
         """It keeps a weapon it would have to drop out of close, and a cestus
         is not one."""
@@ -352,6 +382,17 @@ class ParryingTest(TestCase):
             blow["payload"]["target_number"],
             combat_math.attack_numbers(state.by_id(3), state.by_id(1)).target_number,
         )
+
+    def test_the_defend_line_reads_the_board(self):
+        """The enemy inside is felled and away, its record still standing:
+        the menu and the log both count the pike's parry again."""
+        state = armed_duel(PIKE, inside=True, weapon_parry_level=2)
+        felled = state.by_id(2)
+        felled.conscious, felled.position = False, (4, 0)
+        state.combatants.append(make_combatant(3, q=1, r=0, facing=3))
+        self.assertIn("+6 TN", option(state, "k").rationale)
+        (line,) = acts(state, "k", faces=())
+        self.assertIn("+6 TN", line["message"])
 
     def test_a_strike_that_closes_is_forecast_past_the_parry(self):
         """The strike puts the pair in close before it is rolled, as a grapple
@@ -434,7 +475,7 @@ STEP = actions.STEP_INSIDE_OPTION
 
 
 class StepInsideTest(TestCase):
-    """STEP INSIDE (y): the entry, and the one free strike it draws."""
+    """STEP INSIDE (y): the entry, and the one free attack it draws."""
 
     def test_the_page_lists_it_and_says_what_each_length_does(self):
         self.assertIn(
@@ -510,7 +551,7 @@ class StepInsideTest(TestCase):
         self.assertEqual(
             (events[0]["message"], events[-1]["message"]),
             (
-                "Fighter 2 gets a free strike as Fighter 1 steps in",
+                "Fighter 2 gets a free attack as Fighter 1 steps in",
                 "Fighter 1 steps inside Fighter 2's Pike, into hand-to-hand",
             ),
         )
@@ -564,9 +605,12 @@ class StepInsideTest(TestCase):
         state = stepping(
             enemy={"off_balance": True, "chosen_target": 3, "chosen_letter": "k"}
         )
-        acts(state, STEP, faces=[MISS])
+        events = acts(state, STEP, faces=[MISS])
         striker = state.by_id(2)
         self.assertTrue(striker.off_balance)
+        self.assertEqual(
+            to_hit(events), to_hit(acts(stepping(), STEP, faces=[MISS])), "no -2"
+        )
         self.assertEqual((striker.chosen_letter, striker.chosen_target), ("k", 3))
         self.assertEqual(striker.facing, 3)
 
@@ -585,7 +629,7 @@ class StepInsideTest(TestCase):
             ({"facing": 0}, "does not have Fighter 1 in front"),
             (
                 {"free_strike_made_this_turn": True},
-                "has made its free strike this turn",
+                "has made its free attack this turn",
             ),
             ({"conscious": False}, "is out of the fight"),
         ):
@@ -599,7 +643,7 @@ class StepInsideTest(TestCase):
                 self.assertEqual(
                     line["message"],
                     "Fighter 1 steps inside Fighter 2's Pike, into hand-to-hand: "
-                    f"no free strike, for Fighter 2 {why}",
+                    f"no free attack, for Fighter 2 {why}",
                 )
                 self.assertEqual(line["payload"]["no_free_strike"], why)
 
@@ -643,14 +687,89 @@ class StepInsideTest(TestCase):
                 self.assertTrue(inside(state))
                 self.assertIn("inside Fighter 2's Pike", events[-1]["message"])
 
+    def test_a_weapon_fumbled_away_takes_the_attack_chosen_with_it(self):
+        """Bare hands make no ATTACK: dropped or broken, the weapon's blow is
+        lost, and the next turn is the figure's own again."""
+        for letter in sorted(actions.SWING_OPTIONS):
+            for stressed, face in ((False, DROPPED), (True, STRESSED)):
+                for longer in (PIKE, BROADSWORD):
+                    with self.subTest(letter=letter, face=face, longer=longer.name):
+                        state = stepping(longer=replace(longer, stressed=stressed))
+                        acts(state, STEP, faces=[[1], [face]])
+                        striker = state.by_id(2)
+                        self.assertEqual(striker.weapon.item_id, "")
+                        (line,) = acts(state, letter, (), target_id=1, actor_id=2)
+                        self.assertEqual(
+                            line["message"],
+                            "Fighter 2 loses the attack chosen: the "
+                            f"{longer.name} is out of their hands",
+                        )
+                        self.assertEqual(
+                            line["payload"],
+                            {"letter": letter, "stale_choice_refused": "weapon_lost"},
+                        )
+                        striker.reset_for_turn()
+                        self.assertEqual(striker.weapon_lost_this_turn, "")
+
+    def test_one_kept_through_a_fumble_still_swings(self):
+        state = stepping(longer=BROADSWORD)
+        acts(state, STEP, faces=[[1], [STRESSED]])
+        self.assertTrue(state.by_id(2).weapon.stressed)
+        events = acts(state, "j", target_id=1, actor_id=2)
+        self.assertEqual(blows(events), [("Fighter 2", 1)])
+
+    def test_bare_hands_still_strike_in_close(self):
+        """Only the swing goes with the weapon."""
+        state = stepping()
+        acts(state, STEP, faces=[[1], [DROPPED]])
+        events = acts(state, "t", target_id=1, actor_id=2)
+        self.assertEqual(blows(events), [("Fighter 2", 1)])
+
+    def test_the_board_says_who_is_in_hand_to_hand(self):
+        """The enemy's partner was felled earlier this turn: its record
+        stands until the next turn, and its free attack is its own again."""
+        state = stepping(enemy={"hth_with": [3]})
+        third = make_combatant(3, q=2, r=0)
+        third.hth_with, third.conscious = [2], False
+        state.combatants.append(third)
+        self.assertEqual(blows(acts(state, STEP)), [("Fighter 2", 1)])
+
+    def test_a_long_body_is_in_front_by_any_hex_of_it(self):
+        state = stepping(enemy={"position": (3, 0)})
+        stepper = state.by_id(1)
+        stepper.size_hexes, stepper.facing = 3, 3
+        stepper.position = (0, 0)
+        state.by_id(2).position = next(
+            cell
+            for cell in hexes.neighbors(stepper.footprint[-1])
+            if cell not in stepper.footprint
+            and hexes.distance(cell, stepper.position) > 1
+        )
+        target = state.by_id(2)
+        target.facing = hexes.direction_towards(target.position, stepper.footprint[-1])
+        self.assertNotIn(stepper.position, target.front_hexes)
+        self.assertEqual(blows(acts(state, STEP)), [("Fighter 2", 1)])
+
+    def test_one_drawn_into_hand_to_hand_meanwhile_still_steps_inside(self):
+        state = stepping()
+        third = make_combatant(3, q=0, r=1)
+        state.by_id(1).hth_with, third.hth_with = [3], [1]
+        state.combatants.append(third)
+        self.assertEqual(blows(acts(state, STEP)), [("Fighter 2", 1)])
+        self.assertTrue(inside(state))
+        self.assertTrue(inside(state, 1, 3))
+
     def test_what_changed_since_the_choice_is_checked(self):
-        for fields, code, target in (
-            ({"alive": False, "conscious": False}, "no_target", 2),
-            ({}, "no_target", None),
-            ({"position": (3, 0)}, "out_of_reach", 2),
-            ({"weapon": replace(DAGGER)}, "not_longer", 2),
-            ({"weapon": replace(SMALL_BOW)}, "not_longer", 2),
-            ({"is_beast": True}, "not_longer", 2),
+        not_longer = "Fighter 2 does not have the longer weapon"
+        no_weapon = "Fighter 2 has no melee weapon to step inside of"
+        for fields, code, target, why in (
+            ({"alive": False, "conscious": False}, "no_target", 2, "is dead"),
+            ({}, "no_target", None, "no one"),
+            ({"position": (3, 0)}, "out_of_reach", 2, "too far"),
+            ({"weapon": replace(DAGGER)}, "not_longer", 2, not_longer),
+            ({"weapon": replace(BARE_HANDS)}, "not_longer", 2, not_longer),
+            ({"weapon": replace(SMALL_BOW)}, "not_longer", 2, no_weapon),
+            ({"is_beast": True}, "not_longer", 2, no_weapon),
         ):
             with self.subTest(code=code, **fields):
                 state = stepping(enemy=fields)
@@ -659,11 +778,18 @@ class StepInsideTest(TestCase):
                 runner, events = runner_on(state)
                 runner.execute_action(stepper)
                 (line,) = events
+                self.assertIn(why, line["message"])
                 self.assertEqual(
                     line["payload"],
                     {"letter": STEP, "step_inside_refused": code, "target": target},
                 )
                 self.assertFalse(inside(state))
+        archer = stepping(SMALL_BOW)
+        (line,) = acts(archer, STEP, faces=())
+        self.assertEqual(
+            line["message"],
+            "Fighter 1 cannot step inside: the Small Bow is no melee weapon",
+        )
         closed = in_hand_to_hand(stepping())
         (line,) = acts(closed, STEP, faces=())
         self.assertEqual(line["payload"]["step_inside_refused"], "already_inside")

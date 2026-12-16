@@ -3597,6 +3597,8 @@ class SheatheWeaponTest(TestCase):
             self.assertIn(row, OPTIONS_PAGE)
         self.assertEqual(actions.ENGAGED_OPTIONS["w"], "SHEATHE WEAPON")
         self.assertEqual(actions.HTH_OPTIONS["x"], "SHEATHE WEAPON")
+        self.assertEqual(list(actions.ENGAGED_OPTIONS)[-2:], ["w", "y"])
+        self.assertEqual(list(actions.HTH_OPTIONS)[-1], "x")
         self.assertLessEqual(actions.SHEATHE_OPTIONS, actions.IMPLEMENTED)
 
     def test_offered_engaged_and_in_close_with_a_weapon_in_hand_only(self):

@@ -52,6 +52,7 @@ def aimed_battle() -> BattleState:
     caster.hold_ended_this_turn = True
     caster.woke_this_turn = caster.emptied_by_runaway = True
     caster.free_strike_made_this_turn = True
+    caster.weapon_lost_this_turn = "Pike"
     caster.weapon_parry_level = 3
     caster.friend_spells = [FriendSpell("shield", 2)]
     caster.runaway = RunawayState("shield", 1, 2, target_id=2)
@@ -146,6 +147,7 @@ class RollbackTest(TestCase):
                     "hold_ended_this_turn": True,
                     "woke_this_turn": True,
                     "free_strike_made_this_turn": True,
+                    "weapon_lost_this_turn": "Pike",
                     "emptied_by_runaway": True,
                     "runaway": {"target_id": 2},
                     "contest": {"target_hex": (2, 0)},

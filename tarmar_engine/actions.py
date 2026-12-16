@@ -290,6 +290,11 @@ REFUSED_SHOT_IN_HAND_TO_HAND = "shot_in_hand_to_hand"
 # :data:`REFUSED_LONG_WEAPON_IN_HAND_TO_HAND`.
 SWING_OPTIONS: frozenset[str] = frozenset({"j", "b"})
 REFUSED_LONG_WEAPON_IN_HAND_TO_HAND = "long_weapon_in_hand_to_hand"
+# The ``stale_choice_refused`` of one of them whose weapon was fumbled away
+# or broken after it was chosen and before the figure acted, by its free
+# attack at an enemy stepping inside: bare hands make no ATTACK, so the blow
+# is lost (a reading of tarmar-studio #369).
+REFUSED_WEAPON_LOST = "weapon_lost"
 
 
 def legal_actions(

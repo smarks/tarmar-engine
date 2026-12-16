@@ -539,10 +539,15 @@ class CombatantState:
     #: again, and does nothing of its own until the next turn (:attr:`may_act`,
     #: tarmar-studio #372). Written to a snapshot only when set.
     woke_this_turn: bool = False
-    #: Has this figure made its one free strike of the turn, at an enemy
+    #: Has this figure made its one free attack of the turn, at an enemy
     #: stepping inside its longer weapon (``movement.why_no_free_strike``,
     #: tarmar-studio #369)? Written to a snapshot only when set.
     free_strike_made_this_turn: bool = False
+    #: The weapon that free attack fumbled away or broke, by name, or "" for
+    #: none: an ATTACK or CHARGE ATTACK the figure had chosen and not yet made
+    #: goes with it (``actions.REFUSED_WEAPON_LOST``). Written to a snapshot
+    #: only when set.
+    weapon_lost_this_turn: str = ""
     # Enemies this figure was adjacent to when it disengaged (option n) this
     # turn: a slower one may still strike it, at the adjDEX difference
     # (special-combat-situations.md, tarmar-studio #777).
@@ -691,6 +696,7 @@ class CombatantState:
         self.hold_ended_this_turn = False
         self.woke_this_turn = False
         self.free_strike_made_this_turn = False
+        self.weapon_lost_this_turn = ""
         self.disengaged_from = []
         self.hits_this_turn = 0
         self.retreat_push_targets_this_turn = []
