@@ -2157,6 +2157,39 @@ the held figure has against being hit. It is a spec-only release: no code,
 score, die, catalog entry or event changes. Two drift tests and the comments
 that quoted the old wording quote the new.
 
+## What changed since v0.9.32 (v0.9.33)
+
+Each has its own section below.
+
+- **Magic.** A damaging spell may be aimed at any hex. A Ball bursts over seven
+  hexes and scatters on a miss. Heal and Shield go on a friend beside the
+  caster, a Heal can wake one, and a Shield makes a spell harder to aim at it.
+- **Fighting.** Every melee weapon is long, medium or short, which decides what
+  it does in hand-to-hand, and a figure may STEP INSIDE a longer one. A Shift
+  ends beside the target of the option it is made with. Weapon Parry adds to a
+  Defend. A shield gives nothing beside a weapon that takes both hands, nor to a
+  held figure, whose Dodge no longer helps against a spell. No retreat is forced
+  in the turn a hold ends.
+- **The log.** The line that tells how a roll came out carries it as data, in a
+  Tarmar battle and a Classic one.
+- **Saved battles.** Those saved by v0.9.32 load and play on, and those saved by
+  this release load in v0.9.31 and v0.9.32.
+
+What a game has to do, beyond moving the pin:
+
+| Do | Section |
+|---|---|
+| Send `WeaponState.length` and `two_handed` on every weapon | Weapon reach; A shield and a weapon that takes both hands |
+| Send `shield_bonus`, `shield_stops` and `shield_dex_penalty` of the shield carried ready, whatever is in hand | A shield and a weapon that takes both hands |
+| Send `weapon_parry_level` | Held figures, the turn a hold ends, and Weapon Parry |
+| Read `CombatantState.adjusted_dexterity` where it shows or rolls against DEX | A shield and a weapon that takes both hands |
+| Have words for the option `y` and the new payloads | Weapon reach; A Shift ends beside its target |
+| Pass the candidate's `target_id` when it asks for an option's hexes | A Shift ends beside its target |
+
+A field not sent keeps its default, under which a weapon is medium and
+one-handed, and a figure has no Weapon Parry. One public name went:
+`combat_math.strikes_with_a_dagger_in_close` is `strikes_short_in_close`.
+
 ## Spells aimed at a hex (v0.9.33)
 
 A player may aim a damaging, targeted spell (every element's Missile, Ball
