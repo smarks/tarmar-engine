@@ -1818,7 +1818,7 @@ def same_recipient(caster: CombatantState, first: object, second: object) -> boo
 def _chance_to_wake(figure: CombatantState, spell: Spell) -> float | None:
     """The chance that the dice of a healing spell that goes off wake an
     unconscious figure, read as the engine reads it
-    (:meth:`.reactions.InjuryReactions.keeps_down`), or ``None`` for one that
+    (:meth:`.reactions.InjuryReactions.what_keeps_down`), or ``None`` for one that
     no amount of them would: it is down for more than that spell restores, or
     for no reason the rules know."""
     reactions = TarmarReactions()
@@ -1827,7 +1827,7 @@ def _chance_to_wake(figure: CombatantState, spell: Spell) -> float | None:
     def wakes_with(restored: int) -> bool:
         most = getattr(figure, CASTER_POOLS[pool])
         now = min(most, getattr(figure, pool) + restored)
-        return not reactions.keeps_down(replace(figure, **{pool: now}))
+        return not reactions.what_keeps_down(replace(figure, **{pool: now}))
 
     needed = getattr(figure, CASTER_POOLS[pool]) - getattr(figure, pool)
     if not reactions.cause_is_known(figure) or not wakes_with(needed):

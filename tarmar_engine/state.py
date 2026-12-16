@@ -393,7 +393,7 @@ class CombatantState:
     conscious: bool = True
     #: Did a Runaway take the last of this figure's mana? While none has come
     #: back, that alone keeps it unconscious, whatever its Fatigue and Body
-    #: (``reactions.InjuryReactions.keeps_down``, tarmar-studio #372). Written
+    #: (``reactions.InjuryReactions.what_keeps_down``, tarmar-studio #372). Written
     #: to a snapshot only when set.
     emptied_by_runaway: bool = False
     prone: bool = False

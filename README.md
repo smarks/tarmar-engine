@@ -2306,11 +2306,14 @@ Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
   a Game Master put down with both above 0 is not woken, nor are the dead. After
   the `healed` status comes another, payload `woken` and `healer` (the caster's
   id): "Brin wakes, lying where it fell, and can act from the next turn".
-  `CombatantState.woke_this_turn` holds it to that: it takes no action, counter
-  or forced retreat until then, though it is `active` at once, for who is still
-  in the fight and for whom an enemy may strike. What the fall ended stays
-  ended. Its own continuing spells end in the phase 2 after a fall, so one
-  woken by then may renew them.
+  One that stays down gets a `status` that says why, payload `kept_down_by` (a
+  list of `fatigue`, `body`, `mana` and `game_master`, all that hold) and
+  `healer`: "Brin stays unconscious: its Body is still 0 or below".
+  `CombatantState.woke_this_turn` holds the woken to that: it takes no action,
+  counter or forced retreat until then, though it is `active` at once, for who
+  is still in the fight and for whom an enemy may strike. What the fall ended
+  stays ended. Its own continuing spells end in the phase 2 after a fall, so
+  one woken by then may renew them.
 - **The AI** prices a friend as it prices itself, and waking one above that, by
   the chance that the roll does it. It leaves to a player a friend whom more
   than lost Fatigue keeps down, and a Shield on any who is down. It puts no

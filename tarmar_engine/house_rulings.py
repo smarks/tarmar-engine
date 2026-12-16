@@ -96,14 +96,15 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "An unconscious figure wakes when a healing spell, Heal or a working, "
         "leaves nothing that keeps it down: Fatigue and Body both above 0, and "
         "no mana emptied by a Runaway. Until then it is healed and stays "
-        "down. So a figure whose Fatigue ran out wakes as its Fatigue passes "
-        "0, and one with no Body left too wakes only once a strong roll has "
-        "given it some. Emptied mana keeps a figure down after the Runaway is "
-        "anchored, for nothing in a battle gives it back. One a Game Master put "
-        "down with its Fatigue and Body above 0 is not woken, and the dead "
-        "never are.",
+        "down, and the log says why. So a figure whose Fatigue ran out wakes "
+        "as its Fatigue passes 0, and one with no Body left too wakes only "
+        "once a strong roll has given it some. Emptied mana keeps a figure "
+        "down after the Runaway is anchored, for nothing in a battle gives it "
+        "back. One a Game Master put down with its Fatigue and Body above 0 is "
+        "not woken, and the dead never are.",
         "nothing left that keeps it down",
-        "tarmar_engine/reactions.py cause_is_known, keeps_down "
+        "tarmar_engine/reactions.py cause_is_known, "
+        "what_keeps_down "
         "(_resolve_cast, policy.py _chance_to_wake); "
         "CombatantState.emptied_by_runaway (engine.py _feed_runaway)",
         RULING,

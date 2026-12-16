@@ -99,6 +99,7 @@ from .magic import (
     spell_for,
 )
 from .profile import TARMAR, RulesProfile
+from .reactions import KEPT_DOWN_WORDS, KeptDownBy
 from .spells import (
     AIM_DICE,
     SPELLS,
@@ -4770,7 +4771,8 @@ class TurnRunner:
             figure = self._spell_recipient(combatant, spell, target_id)
             pool = spell.damage_pool
             reactions = self.profile.reactions
-            may_wake = not figure.conscious and reactions.cause_is_known(figure)
+            was_down = not figure.conscious
+            cause_is_known = reactions.cause_is_known(figure)
             healed = self._restore(figure, pool, heal_record.total + effect_bonus)
             pool_now = getattr(figure, pool)
             heal_payload: dict[str, int] = {"healed": healed, pool: pool_now}
@@ -4797,8 +4799,12 @@ class TurnRunner:
                 actor=combatant.name,
                 payload=heal_payload,
             )
-            if may_wake and not reactions.keeps_down(figure):
-                self._wake(figure, combatant)
+            if was_down:
+                kept_down_by = reactions.what_keeps_down(figure)
+                if cause_is_known and not kept_down_by:
+                    self._wake(figure, combatant)
+                else:
+                    self._say_why_still_down(figure, combatant, kept_down_by)
             return True
         self._land_spell(
             combatant,
@@ -6204,6 +6210,27 @@ class TurnRunner:
             f"{figure.name} wakes, lying where it fell, and can act from the next turn",
             actor=figure.name,
             payload={"woken": True, "healer": healer.combatant_id},
+        )
+
+    def _say_why_still_down(
+        self,
+        figure: CombatantState,
+        healer: CombatantState,
+        kept_down_by: tuple[KeptDownBy, ...],
+    ) -> None:
+        """Log what keeps a figure unconscious that a healing spell has just
+        healed (tarmar-studio #372): all that the rules still find, or, where
+        they find nothing, that it is the Game Master's to wake."""
+        causes = kept_down_by or (KeptDownBy.GAME_MASTER,)
+        reasons = " and ".join(KEPT_DOWN_WORDS[cause] for cause in causes)
+        self.emit(
+            "status",
+            f"{figure.name} stays unconscious: {reasons}",
+            actor=figure.name,
+            payload={
+                "kept_down_by": [cause.value for cause in causes],
+                "healer": healer.combatant_id,
+            },
         )
 
 

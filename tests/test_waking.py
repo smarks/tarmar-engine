@@ -109,6 +109,58 @@ class WhatWakesTest(TestCase):
         self.assertFalse(state.by_id(FRIEND).active)
 
 
+class WhyItStaysDownTest(TestCase):
+    """A heal that leaves a figure unconscious says why in the log."""
+
+    def why(self, state: BattleState, faces) -> tuple[str, list[str]]:
+        """The friend's "stays unconscious" line after a Heal on it, the one
+        event after the healing, and the causes the event carries."""
+        healed, line = cast(state, FRIEND, faces)[-2:]
+        self.assertIn("healed", healed["payload"])
+        self.assertEqual((line["event_type"], line["actor"]), ("status", "Fighter 3"))
+        self.assertEqual(line["payload"].pop("healer"), CASTER)
+        (causes,) = line["payload"].values()
+        self.assertEqual(list(line["payload"]), ["kept_down_by"])
+        self.assertFalse(state.by_id(FRIEND).conscious)
+        return line["message"], causes
+
+    def test_each_cause_in_words(self):
+        fatigue, body = (
+            f"its {pool} is still 0 or below" for pool in ("Fatigue", "Body")
+        )
+        mana = "a Runaway has emptied its mana"
+        emptied = {"emptied_by_runaway": True, "mana": 0}
+        for fields, causes, words in (
+            ({"fatigue": -4}, ["fatigue"], fatigue),
+            ({"body": 0}, ["body"], body),
+            ({"fatigue": 20} | emptied, ["mana"], mana),
+            (
+                {"fatigue": -9, "body": -3} | emptied,
+                ["fatigue", "body", "mana"],
+                f"{fatigue} and {body} and {mana}",
+            ),
+            (
+                {"fatigue": 20, "mana": 0},
+                ["game_master"],
+                "its Fatigue and Body are above 0, so waking it is up to the Game "
+                "Master",
+            ),
+        ):
+            with self.subTest(fields=fields):
+                self.assertEqual(
+                    self.why(downed(**fields), [PLAIN, FOUR]),
+                    (f"Fighter 3 stays unconscious: {words}", causes),
+                )
+
+    def test_a_strong_heal_that_leaves_body_at_nothing_says_so(self):
+        self.assertEqual(self.why(downed(body=-1), [STRONG, FOUR])[1], ["body"])
+
+    def test_one_who_wakes_or_was_up_has_no_such_line(self):
+        for state in (downed(), party()):
+            events = cast(state, FRIEND, [PLAIN, FOUR])
+            self.assertEqual(status_payloads(events, "kept_down_by"), [])
+
+
 class EmptiedByARunawayTest(TestCase):
     """A Runaway that took the last of a figure's mana keeps it down."""
 
