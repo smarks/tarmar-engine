@@ -31,7 +31,7 @@ from tarmar_engine.house_rulings import (
     ruling,
 )
 from tarmar_engine.magic import WORKING_KEY_PREFIX, WORKING_KEY_SEPARATOR
-from tarmar_engine.state import BattleState, RunawayState
+from tarmar_engine.state import BattleState, RunawayState, WeaponState
 
 from .test_engine import ScriptedRoller, events_of_type
 from .test_state import make_combatant
@@ -1073,6 +1073,154 @@ class HandToHandAndDestinationRulingsTest(TestCase):
         )
         self.assertTrue(close.at_range_zero)
         self.assertEqual(close.bonus, apart.bonus + hexes.RANGE_ZERO_TO_HIT)
+
+    def test_weapon_length_decides_in_close(self):
+        """tarmar-studio #369: what each length adds in hand-to-hand, and that
+        a long weapon has no swing there. test_weapon_reach plays it out."""
+        from tarmar_engine.state import WeaponLength
+
+        from .test_weapon_reach import BROADSWORD, acts, armed_duel
+        from .test_weapon_reach import to_hit as blow_bonus
+
+        entry = ruling("weapon_length_decides_in_close")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.issue, "#369")
+        self.assertEqual(set(entry.value), {length.value for length in WeaponLength})
+        for length, to_hit in entry.value.items():
+            with self.subTest(length=length):
+                weapon = replace(BROADSWORD, length=WeaponLength(length))
+                inside = armed_duel(weapon, inside=True)
+                menu = policy.choose_option(inside, inside.by_id(1)).candidates
+                self.assertEqual(
+                    "j" in {candidate.letter for candidate in menu},
+                    length == WeaponLength.MEDIUM,
+                )
+                if to_hit is not None:
+                    apart = blow_bonus(acts(armed_duel(weapon, inside=False), "j"))
+                    self.assertEqual(blow_bonus(acts(inside, "j")) - apart, to_hit)
+
+    def test_long_weapon_in_close_strikes_nobody(self):
+        """Nor a third enemy stepping away, which narrows ruling 16."""
+        from .test_weapon_reach import PIKE, acts, armed_duel
+
+        entry = ruling("long_weapon_in_close_strikes_nobody")
+        self.assertIn(RULING, entry.authority)
+        self.assertIn("narrows ruling 16", entry.reading)
+        self.assertEqual(set(entry.value), actions.SWING_OPTIONS)
+        for letter in entry.value:
+            for target_id in (2, 3):
+                with self.subTest(letter=letter, target_id=target_id):
+                    state = armed_duel(PIKE, inside=True)
+                    third = make_combatant(3, q=0, r=2, facing=0)
+                    third.disengaged_from = [1]
+                    state.combatants.append(third)
+                    (line,) = acts(state, letter, faces=(), target_id=target_id)
+                    self.assertEqual(
+                        line["payload"]["stale_choice_refused"],
+                        actions.REFUSED_LONG_WEAPON_IN_HAND_TO_HAND,
+                    )
+
+    def test_long_weapon_in_close_parries_nothing(self):
+        from .test_weapon_reach import BROADSWORD, PIKE, armed_duel
+
+        entry = ruling("long_weapon_in_close_parries_nothing")
+        self.assertIn(RULING, entry.authority)
+        for weapon, worth in ((PIKE, entry.value), (BROADSWORD, 2)):
+            with self.subTest(weapon=weapon.name):
+                state = armed_duel(weapon, inside=True, weapon_parry_level=2)
+                self.assertEqual(
+                    combat_math.weapon_parry_bonus(state.by_id(1), close=True), worth
+                )
+
+    def test_cestus_is_short(self):
+        """It strikes at the +4, and drawing a dagger drops it."""
+        from .test_battle_rules_pass import DAGGER
+        from .test_weapon_reach import CESTUS, acts, armed_duel
+
+        entry = ruling("cestus_is_short")
+        self.assertIn(RULING, entry.authority)
+        self.assertEqual(CESTUS.length, entry.value)
+        state = armed_duel(CESTUS, inside=True, spare_weapons=[replace(DAGGER)])
+        acts(state, "u", faces=())
+        self.assertEqual(state.by_id(1).weapon.name, "Dagger")
+        (lying,) = state.ground_weapons
+        self.assertEqual(lying.weapon.name, "Cestus")
+
+    def test_step_inside(self):
+        from .test_weapon_reach import MISS, acts, inside, stepping
+
+        entry = ruling("step_inside")
+        self.assertEqual(entry.value, actions.STEP_INSIDE_OPTION)
+        state = stepping()
+        acts(state, entry.value, faces=(MISS,))
+        self.assertTrue(inside(state))
+        # One fallen unconscious is stepped inside, with no free attack.
+        state = stepping()
+        state.by_id(2).conscious = False
+        events = acts(state, entry.value, faces=())
+        self.assertTrue(events[-1]["payload"]["stepped_inside"])
+        self.assertIn("no_free_strike", events[-1]["payload"])
+
+    def test_step_inside_free_attack(self):
+        """One a turn, at no shift to hit, and an off-balance -2 kept."""
+        from .test_weapon_reach import MISS, acts, stepping, to_hit
+
+        entry = ruling("step_inside_free_attack")
+        self.assertIn(RULING, entry.authority)
+        state = stepping()
+        striker, stepper = state.by_id(2), state.by_id(1)
+        plain = combat_math.attack_numbers(striker, stepper, ranged=False).bonus
+        striker.off_balance = True
+        events = acts(state, "y", faces=(MISS,))
+        free_attacks = [event for event in events if "free_strike" in event["payload"]]
+        self.assertEqual(len(free_attacks), entry.value)
+        self.assertEqual(to_hit(events), plain)
+        self.assertTrue(striker.off_balance)
+        fresh = stepping()
+        stepper, striker = fresh.by_id(1), fresh.by_id(2)
+        self.assertIsNone(movement.why_no_free_strike(fresh, striker, stepper))
+        striker.free_strike_made_this_turn = True
+        self.assertIsNotNone(movement.why_no_free_strike(fresh, striker, stepper))
+
+    def test_attack_lost_with_its_weapon(self):
+        from .test_weapon_reach import PIKE, acts, armed_duel
+
+        entry = ruling("attack_lost_with_its_weapon")
+        self.assertIn(RULING, entry.authority)
+        self.assertEqual(set(entry.value), actions.SWING_OPTIONS)
+        for letter in entry.value:
+            with self.subTest(letter=letter):
+                state = armed_duel(PIKE, inside=False)
+                state.by_id(1).weapon = WeaponState()
+                state.by_id(1).weapon_lost_this_turn = "Pike"
+                (line,) = acts(state, letter, faces=())
+                self.assertEqual(
+                    line["payload"]["stale_choice_refused"],
+                    actions.REFUSED_WEAPON_LOST,
+                )
+
+    def test_shift_ends_beside_its_target(self):
+        from .test_weapon_reach import stepping
+
+        entry = ruling("shift_ends_beside_its_target")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        self.assertEqual(entry.issue, "#132")
+        self.assertEqual(set(entry.value), movement.BESIDE_TARGET_OPTIONS)
+        state = stepping(enemy={"facing": 0})
+        for key in entry.value:
+            for cell in movement.legal_destinations(state, state.by_id(1), key, 2):
+                self.assertEqual(hexes.distance(cell, state.by_id(2).position), 1)
+
+    def test_ai_steps_inside(self):
+        """Scored by its forecast, and 0 where an HTH ATTACK gets it in."""
+        from .test_forecast_penalties import option
+        from .test_weapon_reach import stepping
+
+        self.assertEqual(ruling("ai_steps_inside").authority, TACTIC)
+        self.assertGreater(option(stepping(), "y").score, 0)
+        declined = option(stepping(enemy={"movement_modifier": -1}), "y")
+        self.assertEqual(declined.score, policy.PLAYER_ONLY_SCORE)
+        self.assertIn(policy.AI_STRIKES_ITS_WAY_IN_NOTE, declined.rationale)
 
     def test_shot_chosen_before_hand_to_hand_is_refused(self):
         """tarmar-engine #116, ruling 8: the shots the entry names are the

@@ -795,9 +795,10 @@ HOUSE_RULINGS += (
         "CHARGE ATTACK (b) is 'Jog or less' ending in a 'Melee attack, or "
         "CHARGE ATTACK (HTH): strike with bare hands or dagger'. "
         "The HTH ending is its own option, CHARGE ATTACK (HTH), shown under "
-        "b: a jog at the target, then a strike with bare hands or a dagger in "
-        "hand under the entry conditions an HTH ATTACK (t) needs, not a "
-        "grapple; a weapon in hand that is no dagger is dropped first, free "
+        "b: a jog at the target, then a strike with bare hands or a short "
+        "weapon in hand (weapon_length_decides_in_close) under the entry "
+        "conditions an HTH ATTACK (t) needs, not a "
+        "grapple; a weapon in hand that is not short is dropped first, free "
         "(hand_to_hand_needs_free_hands). It is offered to a figure with "
         "hands when the jog ends beside an enemy and a condition holds from "
         "the hex it ends in, and checked again when the figure acts: a charge "
@@ -816,7 +817,8 @@ HOUSE_RULINGS += (
     ),
     HouseRuling(
         "hand_to_hand_needs_free_hands",
-        "Hand-to-hand needs free hands or a dagger in hand. ATTEMPT HTH (o), "
+        "Hand-to-hand needs free hands or a short weapon in hand, a dagger "
+        "or since tarmar-studio #369 a cestus. ATTEMPT HTH (o), "
         "an HTH ATTACK (t) and a CHARGE ATTACK into hand-to-hand are offered "
         "to a figure holding any other weapon too, as dropping it, free, the "
         "same turn, then closing: the weapon falls to the figure's hex when "
@@ -824,7 +826,7 @@ HOUSE_RULINGS += (
         "line's payload says so (dropped_to_close). This replaces #19's "
         "reading, under which a figure entered upon kept its sword and "
         "punched beside it. A held figure's Strike Back (t) is made the same "
-        "way: a weapon in hand that is no dagger is dropped, free, and the "
+        "way: a weapon in hand that is not short is dropped, free, and the "
         "figure strikes bare-handed at the HTH +4 (ruling 11); the menu's "
         "rationale says the weapon would be dropped.",
         ("o", "t", "charge_hth"),
@@ -840,18 +842,21 @@ HOUSE_RULINGS += (
     ),
     HouseRuling(
         "weapon_kept_in_close_swings_at_range_zero",
-        "A weapon kept in hand-to-hand, any but a dagger, swings at the "
+        "A medium weapon kept in hand-to-hand "
+        "(weapon_length_decides_in_close) swings at the "
         "figure's partner at range zero, -4 to hit overall: the HTH +4 is "
-        "for bare hands and a dagger and is not added to the swing. In close "
+        "for bare hands and a short weapon and is not added to the swing. In close "
         "a figure holding such a weapon chooses between ATTACK (j) at range "
         "zero and dropping it to strike (t). Any melee attack a figure in "
         "hand-to-hand makes is made so, whoever it is aimed at: an ATTACK or "
         "CHARGE ATTACK chosen before an enemy's strike put the pair in close "
         "swings at range zero at its partner or at a figure beside it that is "
-        "no partner, and with a dagger in hand it is a dagger strike at the "
-        "HTH +4. Not at a figure no longer beside it: a strike at a figure "
-        "that has stepped away with DISENGAGE, made by a figure in "
-        "hand-to-hand with another, is an ordinary melee attack, with no -4 "
+        "no partner, and with a short weapon in hand it is a strike at the "
+        "HTH +4. A long weapon's is lost "
+        "(long_weapon_in_close_strikes_nobody). Not at a figure no longer "
+        "beside it: a strike at a figure that has stepped away with "
+        "DISENGAGE, made by a figure in hand-to-hand with another, is an "
+        "ordinary melee attack with a medium or short weapon, with no -4 "
         "and no HTH +4, and its line gives the distance (ruling 16). The log "
         "line says 'range zero (-4 to hit)' and its payload "
         "carries range_zero_to_hit. A held figure swings nothing; its menu is "
@@ -859,7 +864,7 @@ HOUSE_RULINGS += (
         -4,
         "tarmar_engine/hexes.py RANGE_ZERO_TO_HIT; combat_math.py in_close, "
         "blow_lands_in_close, swings_at_range_zero, "
-        "strikes_with_a_dagger_in_close "
+        "strikes_short_in_close "
         "(attack_numbers); actions.py legal_actions (swings_in_close); "
         "engine.py resolve_attack, _blow_lands_in_close, "
         "_melee_bonus_in_close (melee_attack, "
@@ -867,6 +872,145 @@ HOUSE_RULINGS += (
         PAGE + ": Spencer's rulings of 2026-12-08 on tarmar-engine #116, and "
         "his ruling 16 of 2026-12-09 for the strike at a disengaging figure",
         "#116",
+    ),
+    HouseRuling(
+        "weapon_length_decides_in_close",
+        "Fighters next to each other are at weapon's length or inside it, and "
+        "inside is hand-to-hand. At weapon's length every weapon strikes as "
+        "it did. Inside, a long one strikes nobody, a medium one swings at -4 "
+        "to hit and a short one, or bare hands, strikes at +4. The game sends "
+        "each weapon's length, medium where it sends none; a dagger is short "
+        "whatever it sends, and a beast's natural weapons and a bow have none.",
+        {"long": None, "medium": -4, "short": 4},
+        "tarmar_engine/state.py WeaponLength, WeaponState.length; weapons.py "
+        "length_in_hand, fits_in_close, swings_in_close, too_long_in_close; "
+        "combat_math.py swings_at_range_zero, strikes_short_in_close",
+        SPENCER + " (2026-12-15); which weapon has which length " + RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "long_weapon_in_close_strikes_nobody",
+        "A figure with a long weapon in hand and an enemy inside it strikes "
+        "nobody with it: not its partner, not a figure beside the pair, and "
+        "not a third enemy stepping away with DISENGAGE, which narrows ruling "
+        "16 of 2026-12-09 (weapon_kept_in_close_swings_at_range_zero) to the "
+        "other lengths. An ATTACK or CHARGE ATTACK chosen before the enemy came "
+        "in is lost and the log says so. The figure may drop the weapon, free, "
+        "and strike, draw a dagger, sheathe or disengage.",
+        ("j", "b"),
+        "tarmar_engine/actions.py SWING_OPTIONS, "
+        "REFUSED_LONG_WEAPON_IN_HAND_TO_HAND; engine.py "
+        "_long_weapon_refused_in_hand_to_hand; weapons.py too_long_in_close",
+        SPENCER + " (2026-12-15): inside, long cannot strike; the figure "
+        "beside the pair and the one disengaging " + RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "long_weapon_in_close_parries_nothing",
+        "Weapon Parry needs a weapon its holder could attack with there, so a "
+        "long one adds nothing to a Defend with an enemy inside. A strike, a "
+        "charge into hand-to-hand and a grapple attempt come inside before "
+        "they are rolled, so it parries none of those either.",
+        0,
+        "tarmar_engine/combat_math.py weapon_parry_bonus, defend_bonus, "
+        "attack_numbers (defender_close); engine.py hth_strike, "
+        "attempt_grapple",
+        RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "cestus_is_short",
+        "A cestus goes for a dagger in hand-to-hand: the +4, no drop to close, "
+        "the same entry conditions. It is still a weapon in hand, though it is "
+        "worn on the fist: drawing a dagger or casting a spell that needs the "
+        "hands drops it to the figure's hex, as it would a dagger.",
+        "short",
+        "tarmar_engine/weapons.py has_short_weapon, dagger_to_draw; engine.py "
+        "draw_dagger, _free_hands_to_cast",
+        RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "step_inside",
+        "STEP INSIDE (y) is for an engaged figure beside an enemy whose weapon "
+        "is longer than its own. It takes the action, makes no attack and needs "
+        "none of hand-to-hand's entry conditions. The enemy makes one free "
+        "attack first (step_inside_free_attack). If that does damage the figure "
+        "is stopped at weapon's length, and otherwise the pair are in "
+        "hand-to-hand. The other ways in are unchanged and draw no free attack. "
+        "A figure with a bow in hand cannot step inside. The choice is checked "
+        "again when the figure acts, and an enemy dead, out of reach or with no "
+        "longer weapon by then leaves the action lost; one fallen unconscious "
+        "is stepped inside all the same. Choosing it counts as agreeing to "
+        "hand-to-hand. One drawn into hand-to-hand with somebody else meanwhile "
+        "still steps inside. It turns to face the enemy, unless a body more than "
+        "a hex long would swing out of reach.",
+        "y",
+        "tarmar_engine/actions.py STEP_INSIDE_OPTION, legal_actions "
+        "(can_step_inside); weapons.py is_longer; engine.py step_inside, "
+        "_step_inside_refusal; combat_math.py hth_entry_reason",
+        SPENCER + " (2026-12-15): a shorter weapon may try to step inside, the "
+        "longer striking first; the rest " + RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "step_inside_free_attack",
+        "The free attack at a figure stepping inside is an ordinary blow at "
+        "weapon's length: no -4 and no +4, its damage counting for a forced "
+        "retreat, a fumble a fumble. A figure makes one a turn. It makes none "
+        "while down, unconscious, held or in hand-to-hand with somebody else, "
+        "nor at a figure not in front of it. It takes nothing from the "
+        "striker's turn: an off-balance -2 it owes is neither counted nor "
+        "spent, and its chosen target stays.",
+        1,
+        "tarmar_engine/movement.py why_no_free_strike; engine.py _free_strike; "
+        "state.py CombatantState.free_strike_made_this_turn",
+        RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "attack_lost_with_its_weapon",
+        "An ATTACK or CHARGE ATTACK is lost when the figure's free attack at an "
+        "enemy stepping inside has since fumbled the weapon away or broken it, "
+        "and the log says why. Bare hands make no ATTACK, and a +4 punch "
+        "instead would leave the fumble better off than no fumble.",
+        ("j", "b"),
+        "tarmar_engine/engine.py _swing_lost_with_its_weapon, _free_strike; "
+        "state.py CombatantState.weapon_lost_this_turn; actions.py "
+        "REFUSED_WEAPON_LOST",
+        RULING,
+        "#369",
+    ),
+    HouseRuling(
+        "shift_ends_beside_its_target",
+        "The Shift before an ATTACK, an ATTEMPT HTH or a STEP INSIDE must leave "
+        "the figure beside the enemy it is aimed at, whether or not that enemy "
+        "engages it, and the Shift before a spell put on a friend beside the "
+        "friend. Any other hex is refused and the option done from where the "
+        "figure stands; with no such hex there is no Shift.",
+        ("j", "o", "y"),
+        "tarmar_engine/movement.py BESIDE_TARGET_OPTIONS, _needs_beside, "
+        "legal_destinations, move_refusal",
+        SPENCER + " of 2026-12-15 on tarmar-engine #132, for an ATTACK and an "
+        "ATTEMPT HTH; the spell on a friend " + RULING,
+        "#132",
+    ),
+    HouseRuling(
+        "ai_steps_inside",
+        "The AI scores STEP INSIDE by the fight it opens, as it does breaking "
+        "away: the turns to get past the free attack, then the blows each side "
+        "has inside, against the fight at weapon's length. The enemy is taken "
+        "to strike there or to break away, whichever leaves the step worth "
+        "less. At an enemy it may strike in close already it scores 0, since "
+        "HTH ATTACK gets it inside with a blow and draws no free attack. A "
+        "figure weighing a break away expects a partner with the shorter weapon "
+        "to step back inside.",
+        "forecast",
+        "tarmar_engine/policy.py _forecast_step_inside, _StepInsideForecast, "
+        "AI_STRIKES_ITS_WAY_IN_NOTE (_score_options), "
+        "_free_before_stepped_inside (_forecast_break_away)",
+        TACTIC,
+        "#369",
     ),
     HouseRuling(
         "shot_chosen_before_hand_to_hand_is_refused",
@@ -939,7 +1083,7 @@ HOUSE_RULINGS += (
     ),
     HouseRuling(
         "ai_keeps_its_weapon_out_of_close",
-        "The AI never drops a weapon that is no dagger to start hand-to-hand "
+        "The AI never drops a weapon that is not short to start hand-to-hand "
         "out of close. It does not take an HTH ATTACK (t) or a CHARGE ATTACK "
         "into hand-to-hand that would drop the weapon in its hand "
         "(hand_to_hand_needs_free_hands): both are offered and scored 0, the "
@@ -1003,11 +1147,11 @@ HOUSE_RULINGS += (
     HouseRuling(
         "hth_table_is_the_menu",
         "A figure in hand-to-hand is offered the Hand-to-Hand Combat table and "
-        "nothing else, standing or down: t (bare hands, or the dagger in "
+        "nothing else, standing or down: t (bare hands, or the short weapon in "
         "hand; any other weapon dropped first, hand_to_hand_needs_free_hands), "
         "u (a carried dagger not in hand), v DISENGAGE, the casts "
-        "the table allows, and for a figure holding a weapon that is no "
-        "dagger j at a partner at range zero "
+        "the table allows, and for a figure holding a medium weapon "
+        "j at a partner at range zero "
         "(weapon_kept_in_close_swings_at_range_zero). It has no j against a "
         "third enemy beside it it is not in hand-to-hand with. The menu is "
         "fixed when the option is chosen: a figure drawn into hand-to-hand "

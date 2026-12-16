@@ -891,6 +891,13 @@ class ShiftBesideTheTargetTest(TestCase):
     def test_the_options_that_need_their_target_beside_them(self):
         self.assertEqual(movement.BESIDE_TARGET_OPTIONS, set(self.BESIDE))
         self.assertLess(movement.BESIDE_TARGET_OPTIONS, movement.SHIFT_OPTIONS)
+        page = " ".join(OPTIONS_PAGE.split())
+        *others, last = [actions.option_name(key) for key in self.BESIDE]
+        self.assertIn(
+            f"With {', '.join(others)} or {last} the hex must also be beside the "
+            "enemy you chose, and with a spell for a friend, beside that friend.",
+            page,
+        )
 
     def test_only_the_hexes_beside_the_enemy(self):
         for fields, key in product(self.UNENGAGED, self.BESIDE):

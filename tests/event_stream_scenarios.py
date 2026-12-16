@@ -438,7 +438,20 @@ on; and the same board played by the computer's own choices on seed 185, where
 it wakes one in turn 6. With the STR term held at 0 the same battles change, in
 the same 28 decisions.
 
-The battles are the replay guards' own (``replay_scenarios``), run two ways:
+Re-recorded for tarmar-studio #369, weapon lengths and STEP INSIDE. Every
+figure above fights with a broadsword, a spear, a bow or bare hands, so nobody
+has a long weapon, and one battle of the 28 changed: in teams-mages-lifted on
+seed 2 a figure whose sword a fumble took is offered STEP INSIDE at a
+swordsman, and the seeded draw then lands elsewhere and it is another battle.
+With the STR term held at 0 the same battle changes from the same menu.
+
+Two battles join the fixture, a dagger against a pike, both played by the
+computer: on seed 5 the dagger is let in, stopped and let in, and on seed 14
+stopped and then let in. The pike's chosen attack is lost with the enemy
+inside in both.
+
+The battles are the replay guards' own (``replay_scenarios``), but for that
+last, run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
   choice;
@@ -468,9 +481,15 @@ from pathlib import Path
 from tarmar_engine import engine, policy
 from tarmar_engine.magic import CHANNEL, COUNTER_BOUNDS, PUSH_CAP, MagicRules
 from tarmar_engine.profile import TarmarProfile
-from tarmar_engine.state import BattleState, CombatantState
+from tarmar_engine.state import (
+    BattleState,
+    CombatantState,
+    WeaponLength,
+    WeaponState,
+)
 
 from . import replay_scenarios
+from .replay_scenarios import _figure
 from .test_borrowing import example_borrowing_rules
 from .test_channel import example_channel_rules
 from .test_counterspell import example_counterspell_rules
@@ -601,6 +620,36 @@ class RecordedBattle:
         return f"{self.name}-seed{self.seed}"
 
 
+def dagger_against_pike() -> BattleState:
+    """Two fighters a charge apart, one with the shortest weapon and one with
+    a long one, armoured so that a free attack does not always tell."""
+    dagger = WeaponState(
+        item_id="dagger",
+        name="Dagger",
+        weapon_class="Piercing",
+        damage="1d6-1",
+        hth_usable=True,
+        length=WeaponLength.SHORT,
+    )
+    pike = WeaponState(
+        item_id="pike",
+        name="Pike",
+        weapon_class="Heavy Thrusting",
+        damage="2d6+1",
+        str_req=12,
+        two_handed=True,
+        length=WeaponLength.LONG,
+    )
+    fighters = [
+        _figure(1, name="Dirk", q=-2, r=0, facing=0, dexterity=13, weapon=dagger),
+        _figure(2, name="Piker", q=2, r=0, facing=3, dexterity=11, weapon=pike),
+    ]
+    for fighter in fighters:
+        fighter.stops = 3
+        fighter.fatigue = fighter.max_fatigue = 14
+    return BattleState(arena_radius=6, combatants=fighters)
+
+
 def _battles() -> list[RecordedBattle]:
     scenarios = replay_scenarios.SCENARIOS
     # The two replay battles with a caster in them; the others cast nothing.
@@ -650,7 +699,12 @@ def _battles() -> list[RecordedBattle]:
             "teams-mages-played", armed(scenarios["teams"]), magic, False, 185, 10
         ),
     ]
-    return plain + mages + lifted + anchored + shielded + woken
+    # STEP INSIDE, stopped by the free attack and not (tarmar-studio #369).
+    stepped = [
+        RecordedBattle("reach", dagger_against_pike, None, False, seed, 8)
+        for seed in (5, 14)
+    ]
+    return plain + mages + lifted + anchored + shielded + woken + stepped
 
 
 #: Every battle of the fixture.

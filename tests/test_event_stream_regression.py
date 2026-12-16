@@ -72,11 +72,13 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: #372's Heal that wakes a friend, and the two battles added for it
 #: (f3832933e8e0abda3400804767ef14594323b09b535a052a80aa678df5f5e4e6); then
 #: tarmar-studio #369's STEP INSIDE, on one menu of teams-mages-lifted on seed
-#: 2, whose draw then lands elsewhere. The last seventeen were measured against
+#: 2, whose draw then lands elsewhere
+#: (b25d9a9311c61d983f61c516b1c9bf5aa6ddfb801f678a04138d19b706e55a91); then the
+#: two battles added for it. The last eighteen were measured against
 #: the recording before them with the term held at 0. (The #90 recording itself
 #: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "b25d9a9311c61d983f61c516b1c9bf5aa6ddfb801f678a04138d19b706e55a91"
+    "feb084380c1be0c1d94c386df2f19ef38f3590b6fcd13feeafb82f5819daebc4"
 )
 
 
@@ -186,6 +188,11 @@ class EventStreamRegressionTest(TestCase):
             self.assertTrue(
                 any(mark in payload and "target" in payload for payload in payloads),
                 f"no friend's Shield {mark}",
+            )
+        for got_in in (True, False):
+            self.assertTrue(
+                any(payload.get("stepped_inside") is got_in for payload in payloads),
+                f"no STEP INSIDE with stepped_inside {got_in}",
             )
         purposes = {payload.get("purpose") for payload in payloads}
         self.assertLessEqual(

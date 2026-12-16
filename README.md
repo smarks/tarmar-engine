@@ -285,8 +285,9 @@ hands free or no-gesture spell": no weapon in hand, or Spell Mastery 2). No
 on the issue's open question; Spencer may overrule). Since v0.9.31 (#116) a
 figure holding a weapon that is no dagger drops it to strike (t) and is
 offered `j` at its partner, at range zero, −4 to hit; until then it had no
-`j` at all and punched beside the weapon. Since then too every cast is
-offered, a weapon in hand dropped, free, for one that needs the hands (the
+`j` at all and punched beside the weapon. Since v0.9.33 what a weapon does
+there is its length's to say ("Weapon reach and STEP INSIDE"). Since v0.9.31
+too every cast is offered, a weapon in hand dropped, free, for one that needs the hands (the
 table now reads "Hands free (a weapon in hand drops, free) or no-gesture
 spell"), and `x` SHEATHE WEAPON slings a weapon in hand. The struck figure strikes back at
 +4 with no entry condition. `v` outside a
@@ -304,7 +305,7 @@ the hexes, `refusal` says why a hex is not one.
 
 | Kind | Options | Hex | When |
 |---|---|---|---|
-| shift | `j`, `k`, `m`, `o`, `r` | adjacent, footprint clear, still engaged with every enemy it was engaged with | Initial Movement |
+| shift | `j`, `k`, `m`, `o`, `r`, `w`, `y` | adjacent, footprint clear, still engaged with every enemy it was engaged with, and since v0.9.33 beside a target it needs there ("A Shift ends beside its target") | Initial Movement |
 | step | `n`, `v` (and Struggle Free) | adjacent, footprint clear | Actions |
 | gait | `a`, `sprint`, `c`, `d`, `a_yield`, `sprint_yield`, `c_yield` | reached within the gait along a clear path, stopping where it would be engaged | its movement phase |
 
@@ -1750,7 +1751,8 @@ For a consuming game:
   no dagger is dropped first, with the same line and payload, and the
   figure strikes back bare-handed at the HTH +4; a drawn dagger strikes as
   before. `weapons.holds_weapon_unusable_in_close` says whether a figure
-  holds such a weapon. House reading `hand_to_hand_needs_free_hands`.
+  holds such a weapon. House reading `hand_to_hand_needs_free_hands`. Since
+  v0.9.33 "no dagger" here and in the next point reads "not short".
 - **A weapon kept in close swings at range zero, −4 (#116).** In
   hand-to-hand a figure holding a hand weapon that is no dagger (not a bow
   or crossbow) is offered ATTACK (j) at its partner, last on the HTH menu,
@@ -1779,7 +1781,8 @@ For a consuming game:
   board's reading, and `None`, the default, reads the attacker's
   `hth_with`, `combat_math.in_close`); `combat_math.swings_at_range_zero(
   attacker, *, close)` no longer takes the defender, and
-  `combat_math.strikes_with_a_dagger_in_close(attacker, *, close)` is new.
+  `combat_math.strikes_with_a_dagger_in_close(attacker, *, close)` is new
+  (`strikes_short_in_close` since v0.9.33).
   House reading
   `weapon_kept_in_close_swings_at_range_zero`. A missile weapon gets no
   range-zero rule: the HTH menu offers no shot, and a shot chosen before the
@@ -2486,6 +2489,81 @@ The other readings are `shield_beside_a_two_handed_weapon` and
 `shield_back_in_use_is_free` in `tarmar_engine.house_rulings`. Classic has no
 such field.
 
+## Weapon reach and STEP INSIDE (v0.9.33)
+
+Every melee weapon is long, medium or short, and the length decides what it can
+do inside an enemy's reach, which is hand-to-hand (Spencer's direction of
+2026-12-15, tarmar-studio #369). At weapon's length nothing changes.
+
+| Field | What the game sends |
+|---|---|
+| `WeaponState.length` | `"long"`, `"medium"` or `"short"`, weapons.md's Length column, on every weapon: in hand, spare or on the ground |
+
+It defaults to medium, so a battle saved before it plays on as it did. A dagger
+(`hth_usable`) is short whatever it sends. Bare hands are short; a bow in hand
+and a beast have no length. Any other value raises `ValueError`.
+
+| Inside | Strikes | Weapon Parry |
+|---|---|---|
+| long | nobody | none |
+| medium | at -4 to hit, as before | as before |
+| short (dagger, cestus), or bare hands | at +4, as before | as before |
+
+- **A long weapon inside.** The menu has no ATTACK for it. One chosen before the
+  enemy came in is lost: an `info` with payload `{"letter": ...,
+  "stale_choice_refused": "long_weapon_in_hand_to_hand"}`. That holds whoever
+  it was aimed at, an enemy stepping away with DISENGAGE included.
+- **A cestus** is never dropped to close and needs no drawing. A dagger drawn or
+  a spell that needs the hands still drops it.
+- **STEP INSIDE (`y`, `actions.STEP_INSIDE_OPTION`)** is on an engaged figure's
+  menu for each enemy beside it with a longer weapon. It may Shift first. The
+  enemy makes one free attack, an ordinary blow; if that does damage the figure
+  is stopped at weapon's length, and otherwise the pair are in hand-to-hand.
+  `movement.why_no_free_strike(state, enemy, stepper, anchor=None)` says why an
+  enemy would make none, for the stepper where it stands or at another hex, or
+  `None` where it would.
+- **Where it may Shift.** Only to a hex beside that enemy, as for an ATTACK or
+  an ATTEMPT HTH ("A Shift ends beside its target").
+- **The log.**
+
+  | Payload key | On |
+  |---|---|
+  | `free_strike`, `target` | the line before the free attack |
+  | `stepped_inside`, `target` | the step's outcome, true or false |
+  | `no_free_strike` | the same line, with the reason when there was no free attack |
+  | `step_inside_refused` | a step lost because the board changed: `no_target`, `out_of_reach`, `already_inside` or `not_longer` |
+  | `stale_choice_refused: "weapon_lost"` | an ATTACK or CHARGE ATTACK lost with the weapon the figure's own free attack fumbled away or broke |
+
+- **The AI** scores STEP INSIDE by the fight it opens, and expects a figure with
+  the shorter weapon to step back inside one that breaks away.
+- **Renamed.** `combat_math.strikes_with_a_dagger_in_close` is
+  `strikes_short_in_close`. `weapons.has_short_weapon(figure)` says whether a
+  short weapon is in hand, and is what a game's menu should ask where it asked
+  for a dagger.
+
+The readings are in `tarmar_engine.house_rulings`, from
+`weapon_length_decides_in_close` to `ai_steps_inside`. Classic has no such
+field or option.
+
+## A Shift ends beside its target (v0.9.33)
+
+An ATTACK or ATTEMPT HTH could be given a Shift to a hex not beside its target,
+when the target faced away or was down and so engaged nobody. The figure then
+reached no one and its turn was lost (tarmar-engine #132).
+
+- `movement.legal_destinations`, `move_refusal` and `refusal` take `target_id`.
+  With one, ATTACK, ATTEMPT HTH and STEP INSIDE
+  (`movement.BESIDE_TARGET_OPTIONS`) have only the hexes beside that enemy, and
+  CAST SPELL on a friend only those beside the friend. Pass the candidate's
+  `target_id` whatever the option: every other option has the same hexes with
+  one as without.
+- Any other hex is refused as `"leaves_target"`, "that hex is not beside Brin",
+  and the option is done from where the figure stands. With no hex left there is
+  no Shift to offer.
+- A caller that passes no `target_id` gets the hexes it did, but the engine
+  checks the hex against the target when the option is chosen and again when it
+  moves.
+
 ## Rolling back to v0.9.32 (v0.9.33)
 
 A battle saved by this release loads in v0.9.31 and v0.9.32 and plays on there
@@ -2503,8 +2581,9 @@ by their rules, so an app can go back to either (tarmar-studio #365).
   which those releases pass over, and is written when set.
 - **What a rollback loses** is what is under those keys. A battle that comes
   back up after it loads without them: no hex aimed at, no friend shielded, no
-  shield's share of the stops, no level of Weapon Parry and no weapon that
-  takes both hands, so a shield counts beside any.
+  shield's share of the stops, no level of Weapon Parry, no weapon that takes
+  both hands, so a shield counts beside any, and no length, so every weapon but
+  a dagger swings in hand-to-hand at -4. v0.9.32 has no STEP INSIDE.
 - **For an app that saves one figure.** `asdict` writes every field in place,
   which those releases refuse. `to_dict()["combatants"][0]` loads in them, but
   leaves out what is in `to_dict().get("figure_additions")`: keep that too, and
