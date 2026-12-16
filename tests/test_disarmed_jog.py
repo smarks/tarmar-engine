@@ -461,7 +461,7 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         self.assertEqual(move.target_id, 2)
         self.assertIn(
             "run toward Partner to fight in close (both bare-handed): a DODGE "
-            "jogs at it for no Fatigue, so moving gains nothing over it",
+            "jogs at them for no Fatigue, so moving gains nothing over it",
             move.rationale,
         )
         decision = policy.choose_option(state, figure)
@@ -489,7 +489,7 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         self.assertIsNone(move.destination)
         self.assertIn(
             "no run gets nearer to a weapon lying on the ground or to an enemy "
-            "it may fight in close",
+            "they may fight in close",
             move.rationale,
         )
         self.assertIsNone(option(state, DODGE).target_id)
@@ -516,7 +516,7 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         self.assertEqual(move.score, 0.0)
         self.assertIn(
             "run toward Partner to fight in close (they are slower): a DODGE "
-            "jogs at it for no Fatigue, so moving gains nothing over it",
+            "jogs at them for no Fatigue, so moving gains nothing over it",
             move.rationale,
         )
         self.assertEqual(chosen(state), DODGE)
@@ -529,8 +529,8 @@ class ARunGoesWhereTheJogGoesTest(TestCase):
         can hurt, and through armour no strike gets through it scores
         nothing."""
         for label, armour, score, words in (
-            ("no armour", {}, policy.MOVE_BASE_SCORE, "no jog closes on it"),
-            ("proof", PROOF, 0.0, "its strike in close does nothing through"),
+            ("no armour", {}, policy.MOVE_BASE_SCORE, "no jog closes on them"),
+            ("proof", PROOF, 0.0, "their strike in close does nothing through"),
         ):
             with self.subTest(enemy=label):
                 state = apart(
@@ -591,7 +591,7 @@ class ARunThatWouldFellTheFigureTest(TestCase):
     #: is the swordsman in plate that walks a hex a turn, so it is still out
     #: of that reach when the figure moves.
     BEYOND_A_CHARGE = 10
-    FELLS = "it has 1 Fatigue left and the run costs 1, which would fell it"
+    FELLS = "they have 1 Fatigue left and the run costs 1, which would fell them"
 
     def test_a_swordsman_on_its_last_fatigue_jogs_and_does_not_run(self):
         """Ten hexes from its enemy, past its charge's reach: the MOVE kept
@@ -619,7 +619,7 @@ class ARunThatWouldFellTheFigureTest(TestCase):
         figure = state.by_id(1)
         move = option(state, MOVE)
         self.assertEqual(move.score, policy.MOVE_BASE_SCORE)
-        self.assertNotIn("would fell it", move.rationale)
+        self.assertNotIn("would fell them", move.rationale)
         self.assertEqual(chosen(state), MOVE)
         play_turn(state)
         self.assertTrue(figure.active)
@@ -667,7 +667,7 @@ class ARunThatWouldFellTheFigureTest(TestCase):
         move = option(state, MOVE)
         self.assertEqual(move.score, 0.0)
         self.assertIn("a CHARGE ATTACK jogs to Partner", move.rationale)
-        self.assertNotIn("would fell it", move.rationale)
+        self.assertNotIn("would fell them", move.rationale)
 
 
 class TheHexItComesUpInTest(TestCase):
@@ -797,7 +797,7 @@ class TheChargeIntoCloseTest(TestCase):
         charge = option(state, CHARGE_HTH)
         self.assertEqual(charge.score, 0.0)
         self.assertIn(
-            "but the Broadsword is there to take up, which it may not do in "
+            "but the Broadsword is there to take up, which they may not do in "
             "hand-to-hand = 0.000",
             charge.rationale,
         )

@@ -73,7 +73,8 @@ class WhatWakesTest(TestCase):
             (
                 "status",
                 "Fighter 3",
-                "Fighter 3 wakes, lying where it fell, and can act from the next turn",
+                "Fighter 3 wakes, lying where they fell, and can act from "
+                "the next turn",
                 {"woken": True, "healer": CASTER},
             ),
         )
@@ -133,9 +134,9 @@ class WhyItStaysDownTest(TestCase):
 
     def test_each_cause_in_words(self):
         fatigue, body = (
-            f"its {pool} is still 0 or below" for pool in ("Fatigue", "Body")
+            f"their {pool} is still 0 or below" for pool in ("Fatigue", "Body")
         )
-        mana = "a Runaway has emptied its mana"
+        mana = "a Runaway has emptied their mana"
         emptied = {"emptied_by_runaway": True, "mana": 0}
         for fields, causes, words in (
             ({"fatigue": -4}, ["fatigue"], fatigue),
@@ -149,7 +150,7 @@ class WhyItStaysDownTest(TestCase):
             (
                 {"fatigue": 20, "mana": 0},
                 ["game_master"],
-                "its Fatigue and Body are above 0, so waking it is up to the Game "
+                "their Fatigue and Body are above 0, so waking them is up to the Game "
                 "Master",
             ),
         ):
@@ -277,7 +278,8 @@ class TheTurnItWakesTest(TestCase):
             ],
             [
                 f"Fighter 1 heals 6 fatigue for Fighter 3 ({friend.fatigue}/40)",
-                "Fighter 3 wakes, lying where it fell, and can act from the next turn",
+                "Fighter 3 wakes, lying where they fell, and can act from "
+                "the next turn",
             ],
         )
         self.assertTrue(friend.active)

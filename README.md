@@ -2627,6 +2627,21 @@ by their rules, so an app can go back to either (tarmar-studio #365).
   leaves out what is in `to_dict().get("figure_additions")`: keep that too, and
   give it back to `from_dict` under the same key.
 
+## A figure is "they" in every line (v0.9.34)
+
+Some lines and refusals called a figure "it", beside others that said "they".
+Every one now says "they", "them" and "their", in a Tarmar battle and a Classic
+one: "Brin wakes, lying where they fell", "Brin stays unconscious: their Fatigue
+is still 0 or below", "Spear jogs 4 hexes toward Mage, ending 4 hexes south-west
+of their start", "Orc staggers under the blow but keeps their feet". "It" is
+left for a weapon, a spell and a hex.
+
+Only words changed. No rule, roll, score, event, payload key or saved field did.
+A candidate's `rationale` in a `decision` payload is one of the texts reworded,
+and so is the `reason` of a refusal. An app that looks for one of these
+sentences has to look for the new words, and for the old ones too if it shows
+battles logged before this. Earlier sections here quote the old ones.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,

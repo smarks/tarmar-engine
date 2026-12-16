@@ -898,9 +898,9 @@ class HthBreakAwayTest(TestCase):
             # The Broadsword's 2d6 with STR 12's +1 (tarmar-rules#4), swung at
             # range zero: 0.985 a turn.
             "Once free, Figure's own menu plays CHARGE ATTACK (2.255), then "
-            "CHARGE ATTACK, until Partner takes it back into hand-to-hand, "
-            "which moves before it 0.583 of the time, and Partner acts before "
-            "it, so a swing it has chosen as the pair close again is made at "
+            "CHARGE ATTACK, until Partner takes them back into hand-to-hand, "
+            "which moves before them 0.583 of the time, and Partner acts before "
+            "them, so a swing they have chosen as the pair close again is made at "
             "range zero, -4 to hit: 1.000 free turns, 0.985 dealt and 1.271 "
             "taken in them, in every 1.000 + 6.289 = 7.289, so 0.135 dealt and "
             "1.271 taken a turn",
@@ -1000,8 +1000,8 @@ class HthBreakAwayTest(TestCase):
         # The bare-handed strike takes no STR bonus (tarmar-rules#4).
         self.assertIn(
             "Figure deals nothing = 0.000. But the fight in close would last "
-            "85.837 turns, past 40, and Figure has a weapon worth twice its "
-            "strike or more a turn, so breaking away is put just above its "
+            "85.837 turns, past 40, and Figure has a weapon worth twice their "
+            "strike or more a turn, so breaking away is put just above their "
             "strike: 0.466 + 0.050 = 0.516",
             decision.chosen.rationale,
         )
@@ -1530,8 +1530,10 @@ class HthBreakAwayTest(TestCase):
         self.assertIn("trades worse blows", scores_rationale(decision, "v"))
         # The margin is said in words, not as the sum 1 / 2.
         self.assertIn(
-            f"does not fell {forecast.partner} within half the turns it stands. "
-            "So only the ",
+            f"does not fell {forecast.partner} within half the turns "
+            f"{forecast.figure} stands. "
+            f"So only the {policy._amount_text(forecast.counted_damage)} "
+            f"{forecast.figure} deals in the first ",
             scores_rationale(decision, "v"),
         )
 
@@ -1539,15 +1541,15 @@ class HthBreakAwayTest(TestCase):
         """The share of the turns a figure stands that it must fell its
         partner in, as the rationale says it: all, half, a third, a quarter,
         and a percentage to three figures for a margin with no word."""
-        whole = "the turns it stands"
+        whole = "the turns Figure stands"
         for divisor, said in (
-            (1.0, "all the turns it stands"),
-            (2.0, "half the turns it stands"),
-            (3.0, "a third of the turns it stands"),
-            (4.0, "a quarter of the turns it stands"),
-            (2.5, "40% of the turns it stands"),
-            (6.0, "16.7% of the turns it stands"),
-            (8.0, "12.5% of the turns it stands"),
+            (1.0, "all the turns Figure stands"),
+            (2.0, "half the turns Figure stands"),
+            (3.0, "a third of the turns Figure stands"),
+            (4.0, "a quarter of the turns Figure stands"),
+            (2.5, "40% of the turns Figure stands"),
+            (6.0, "16.7% of the turns Figure stands"),
+            (8.0, "12.5% of the turns Figure stands"),
         ):
             with self.subTest(divisor=divisor):
                 self.assertEqual(policy._share_text(divisor, whole), said)
@@ -1556,7 +1558,7 @@ class HthBreakAwayTest(TestCase):
         for divisor in (0.0, -2.0):
             with self.subTest(divisor=divisor):
                 with self.assertRaisesRegex(ValueError, "BREAK_AWAY_WIN_MARGIN"):
-                    policy._share_text(divisor, "the turns it stands")
+                    policy._share_text(divisor, "the turns Figure stands")
 
     def test_the_better_weapon_factor_is_named_in_words(self):
         """How many times its strike in close a weapon must be worth, as the
@@ -1627,7 +1629,7 @@ class HthBreakAwayTest(TestCase):
         self.assertEqual(forecast.score, forecast.rate)
         self.assertIn(
             "Fighter 2 rolls to break away too, P(escape) 0.336, and strikes no "
-            "blow while it does, so the pair part in an expected 1.789 turns",
+            "blow while they do, so the pair part in an expected 1.789 turns",
             scores_rationale(decision, "v"),
         )
 
@@ -1702,7 +1704,7 @@ class HthBreakAwayTest(TestCase):
         decision = policy.choose_option(state, fighter)
         self.assertEqual(decision.chosen.letter, "j")
         self.assertIn("Fighter (28 Fatigue) falls in", scores_rationale(decision, "v"))
-        self.assertIn("before it is free = 0.000", scores_rationale(decision, "v"))
+        self.assertIn("before they are free = 0.000", scores_rationale(decision, "v"))
 
     def test_a_figure_that_can_never_get_free_scores_nothing(self):
         # 4d6 never rolls 3 or less.
@@ -2540,7 +2542,7 @@ class CandidateDestinationTest(TestCase):
         moved = events_of_type(events, "movement")[0]
         self.assertEqual(
             moved["message"],
-            "Fighter 1 runs 5 hexes, ending 5 hexes north-west of its start",
+            "Fighter 1 runs 5 hexes, ending 5 hexes north-west of their start",
         )
         payload = moved["payload"]
         self.assertEqual((payload["gait"], payload["hexes"]), ("run", 5))

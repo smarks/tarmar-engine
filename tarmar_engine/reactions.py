@@ -48,11 +48,11 @@ class KeptDownBy(StrEnum):
 
 #: Each cause as the log says it, after "Brin stays unconscious: ".
 KEPT_DOWN_WORDS: dict[KeptDownBy, str] = {
-    KeptDownBy.FATIGUE: "its Fatigue is still 0 or below",
-    KeptDownBy.BODY: "its Body is still 0 or below",
-    KeptDownBy.MANA: "a Runaway has emptied its mana",
+    KeptDownBy.FATIGUE: "their Fatigue is still 0 or below",
+    KeptDownBy.BODY: "their Body is still 0 or below",
+    KeptDownBy.MANA: "a Runaway has emptied their mana",
     KeptDownBy.GAME_MASTER: (
-        "its Fatigue and Body are above 0, so waking it is up to the Game Master"
+        "their Fatigue and Body are above 0, so waking them is up to the Game Master"
     ),
 }
 

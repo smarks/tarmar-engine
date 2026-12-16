@@ -1309,7 +1309,7 @@ class CastingTest(TestCase):
         dodger.chosen_letter = "c"
         events = []
         engine.TurnRunner(state, ScriptedRoller(), events.append).execute_action(dodger)
-        words = "+4 TN vs missiles and thrown weapons, -4 DEX to aim a spell at it"
+        words = "+4 TN vs missiles and thrown weapons, -4 DEX to aim a spell at them"
         (line,) = events
         self.assertEqual(line["message"], f"{dodger.name} dodges ({words}, this turn)")
         self.assertEqual(line["payload"], {"dodging": True})

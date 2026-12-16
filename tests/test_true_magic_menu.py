@@ -919,7 +919,7 @@ class CraftScoreTest(TestCase):
                 self.assertTrue(
                     felled.rationale.endswith(
                         f"; drains 20 body when it goes off, leaving {body - 20}; "
-                        "the AI crafts no working whose drain would fell it = 0.000"
+                        "the AI crafts no working whose drain would fell them = 0.000"
                     )
                 )
         # The pool the drain is taken from is the one that counts: 21

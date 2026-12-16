@@ -638,7 +638,7 @@ def _salvage_illegal_gear(figure_data: dict) -> tuple[dict, list[Weapon], list[s
         ready = None
     if ready is not None and ready.two_handed and figure_data.get("shield_ready"):
         # ``Figure.__post_init__`` lowers the shield; the note makes it loud.
-        notes.append(f"{name} lowers its shield — the {ready.name} needs both hands.")
+        notes.append(f"{name} lowers their shield — the {ready.name} needs both hands.")
     if not salvaged and not notes:
         return figure_data, [], []
     return (

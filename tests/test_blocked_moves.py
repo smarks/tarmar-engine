@@ -138,7 +138,7 @@ class BlockedMoveTest(TestCase):
         self.assertEqual(
             line["message"],
             f"Mammoth jogs {hexes.hexes_text(line['payload']['hexes'])} toward "
-            f"Ulfa, ending {ended.text} of its start",
+            f"Ulfa, ending {ended.text} of their start",
         )
         self.assertEqual(line["payload"]["net_hexes"], net)
         self.assertEqual(line["payload"]["bearing"], ended.payload())
@@ -736,7 +736,7 @@ class CountedMoveWordingTest(TestCase):
         self.assertEqual(
             line["message"],
             "Fighter 1 steps 2 hexes back from Fighter 2, ending 2 hexes west of "
-            "its start",
+            "their start",
         )
         self.assertEqual(line["payload"]["hexes"], 2)
         self.assertEqual(line["payload"]["net_hexes"], 2)
@@ -746,8 +746,8 @@ class CountedMoveWordingTest(TestCase):
 
     def test_a_move_back_to_its_start_ends_where_it_started(self):
         self.assertEqual(
-            engine._net_text((3, -1), (3, -1)), ", ending where it started"
+            engine._net_text((3, -1), (3, -1)), ", ending where they started"
         )
         self.assertEqual(
-            engine._net_text((0, 0), (1, -2)), ", ending 2 hexes north of its start"
+            engine._net_text((0, 0), (1, -2)), ", ending 2 hexes north of their start"
         )

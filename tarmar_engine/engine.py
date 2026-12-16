@@ -279,8 +279,8 @@ def _net_text(start: tuple[int, int], end: tuple[int, int]) -> str:
     """
     ended = hexes.bearing(start, end)
     if ended.distance == 0:
-        return ", ending where it started"
-    return f", ending {ended.text} of its start"
+        return ", ending where they started"
+    return f", ending {ended.text} of their start"
 
 
 def _share_name(divisor: int) -> str:
@@ -6460,7 +6460,8 @@ class TurnRunner:
         self._leave_hand_to_hand(figure)
         self.emit(
             "status",
-            f"{figure.name} wakes, lying where it fell, and can act from the next turn",
+            f"{figure.name} wakes, lying where they fell, and can act from the "
+            "next turn",
             actor=figure.name,
             payload={"woken": True, "healer": healer.combatant_id},
         )

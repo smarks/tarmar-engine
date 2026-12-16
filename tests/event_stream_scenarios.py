@@ -457,6 +457,12 @@ east)" where they said "bursts in the hex 1 hex east". 25 such lines changed, in
 is equal to the recording before, and the same is so with the STR term held at
 0.
 
+Re-recorded for v0.9.34, whose lines call a figure "they" where some said "it".
+All 30 battles were run on the engine before and after, with the STR
+term on and held at 0, and compared value by value, menus and final states
+included: only the words "it" and "its" and the verbs that go with them differ,
+and one forecast names the figure where it said "it".
+
 The battles are the replay guards' own (``replay_scenarios``), but for the
 dagger and the pike, run two ways:
 
