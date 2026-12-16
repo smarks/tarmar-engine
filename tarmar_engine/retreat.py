@@ -87,7 +87,7 @@ class TarmarForcedRetreat(ForcedRetreatRules):
 
     def blocked_save_target(self, victim: CombatantState) -> int:
         """…at or under this number (DEX), or falls prone."""
-        return victim.dexterity
+        return victim.adjusted_dexterity
 
     def pusher_eligible(self, combatant: CombatantState) -> bool:
         """Dealt physical hits this turn, took none, and is not in a grapple.

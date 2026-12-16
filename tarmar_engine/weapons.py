@@ -14,7 +14,13 @@ import re
 from dataclasses import dataclass
 
 from . import hexes
-from .state import BattleState, CombatantState, GroundWeapon, WeaponState
+from .state import (
+    BattleState,
+    CombatantState,
+    GroundWeapon,
+    WeaponState,
+    bare_handed_damage,
+)
 
 _DOUBLE_SHOT = re.compile(r"2 shots/turn if adjDEX (\d+)\+")
 _CYCLE_WORDS = {"every": 1, "every other": 2, "every 3rd": 3}
@@ -106,6 +112,11 @@ def can_shoot(combatant: CombatantState) -> bool:
     if not (weapon.is_missile or weapon.is_thrown):
         return False
     return weapon.reload_turns_left == 0
+
+
+def bare_hands(combatant: CombatantState) -> WeaponState:
+    """What the figure fights with when no weapon is in its hand."""
+    return WeaponState(damage=bare_handed_damage(combatant.strength))
 
 
 def is_armed(combatant: CombatantState) -> bool:

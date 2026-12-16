@@ -397,6 +397,20 @@ class HouseRulingsRecordTest(TestCase):
         self.assertEqual(entry.value, "stops - shield_stops")
         self.assertEqual(combat_math.stops_counted(held), 5 - 2)
 
+    def test_a_shield_beside_a_two_handed_weapon(self):
+        from tarmar_engine.state import WeaponState
+
+        entry = ruling("shield_beside_a_two_handed_weapon")
+        self.assertIn(SPENCER, entry.authority)
+        self.assertEqual(entry.value, "not weapon.two_handed")
+        for two_handed in (False, True):
+            weapon = WeaponState(two_handed=two_handed)
+            self.assertIs(make_combatant(weapon=weapon).shield_counts, not two_handed)
+        self.assertEqual(ruling("shield_back_in_use_is_free").authority, RULING)
+        priced = ruling("ai_counts_the_shield_a_weapon_costs")
+        self.assertEqual(priced.authority, TACTIC)
+        self.assertEqual(priced.value, policy.REARM_LEAST_SCORE)
+
     def test_no_retreat_is_forced_in_the_turn_a_hold_ends(self):
         from tarmar_engine.retreat import TarmarForcedRetreat
 

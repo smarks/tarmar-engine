@@ -120,7 +120,6 @@ from .state import (
     GroundWeapon,
     RunawayState,
     WeaponState,
-    bare_handed_damage,
 )
 
 #: The dice every casting roll throws, a catalog spell's and a working's
@@ -232,6 +231,10 @@ RANGE_ZERO_TO_HIT_KEY = "range_zero_to_hit"
 #: The payload key of SHEATHE WEAPON's line (Spencer's ruling of 2026-12-08,
 #: tarmar-engine #116); its ``weapon`` names the weapon slung.
 SHEATHED = "sheathed"
+#: The payload key of the line that says a figure's shield is out of use, with
+#: a weapon in hand that takes both hands, or back in (tarmar-engine #128):
+#: whether it counts now.
+SHIELD_COUNTS = "shield_counts"
 #: The payload key naming the figures a pair's hand-to-hand ended with: a v
 #: DISENGAGE's movement line, and the status line of a figure parted from a
 #: partner by any move that leaves it (Spencer's ruling 17 of 2026-12-09,
@@ -673,7 +676,7 @@ class TurnRunner:
             self.state.active_combatants(),
             key=lambda combatant: (
                 -rolls[combatant.combatant_id],
-                -combatant.dexterity,
+                -combatant.adjusted_dexterity,
                 combatant.combatant_id,
             ),
         )
@@ -2071,12 +2074,12 @@ class TurnRunner:
         (:meth:`_blow_lands_in_close`; Spencer's ruling 16 of 2026-12-09,
         tarmar-engine #116).
         """
-        penalty = max(0, target.dexterity - attacker.dexterity)
+        penalty = max(0, target.adjusted_dexterity - attacker.adjusted_dexterity)
         self.emit(
             "info",
             f"{attacker.name} strikes at {target.name} as they disengage "
-            f"({-penalty:+d} to hit: adjDEX {attacker.dexterity} against "
-            f"{target.dexterity})",
+            f"({-penalty:+d} to hit: adjDEX {attacker.adjusted_dexterity} against "
+            f"{target.adjusted_dexterity})",
             actor=attacker.name,
             payload={"disengage_strike": True, "penalty": penalty},
         )
@@ -2133,7 +2136,11 @@ class TurnRunner:
             )
             return
         weapon = combatant.weapon
-        shots = 1 if last_shot else weapons.shots_per_turn(weapon, combatant.dexterity)
+        shots = (
+            1
+            if last_shot
+            else weapons.shots_per_turn(weapon, combatant.adjusted_dexterity)
+        )
         for shot in range(shots):
             if shot:
                 if combatant.weapon is not weapon or not combatant.active:
@@ -2144,8 +2151,9 @@ class TurnRunner:
                 self.emit(
                     "info",
                     f"{combatant.name} looses a second shot this turn "
-                    f"(adjDEX {combatant.dexterity}, {weapon.double_shot_dex}+ "
-                    f"for {combat_math.with_article(weapon.name)})",
+                    f"(adjDEX {combatant.adjusted_dexterity}, "
+                    f"{weapon.double_shot_dex}+ for "
+                    f"{combat_math.with_article(weapon.name)})",
                     actor=combatant.name,
                     payload={"second_shot": True},
                 )
@@ -2160,11 +2168,12 @@ class TurnRunner:
                     actor=combatant.name,
                     payload={"thrown": True, "lands_at": list(target.position)},
                 )
+                self._tell_of_the_shield(combatant, weapon)
                 break
         if last_shot:
             combatant.last_shot_spent = True
         if combatant.weapon is weapon:
-            cycle = weapons.reload_cycle(weapon, combatant.dexterity)
+            cycle = weapons.reload_cycle(weapon, combatant.adjusted_dexterity)
             if cycle > 1:
                 combatant.weapon = replace(weapon, reload_turns_left=cycle)
                 self.emit(
@@ -2381,6 +2390,7 @@ class TurnRunner:
                 payload={"fumble": "off_balance"},
             )
             return
+        in_hand = attacker.weapon
         if acting_weapon.stressed and acting_weapon is attacker.weapon:
             # attack-rolls.md: "weapon takes stress (breaks on a second
             # fumble)" — any second fumble, whatever its own roll (#814).
@@ -2416,10 +2426,7 @@ class TurnRunner:
             actor=attacker.name,
             payload={"fumble": key},
         )
-
-    @staticmethod
-    def _unarmed_weapon(combatant: CombatantState) -> WeaponState:
-        return WeaponState(damage=bare_handed_damage(combatant.strength))
+        self._tell_of_the_shield(attacker, in_hand)
 
     # ------------------------------------------------------------- weapons
     def _weapon_leaves_hand(
@@ -2436,7 +2443,7 @@ class TurnRunner:
                 self.state.ground_weapons.append(
                     GroundWeapon(q=lands_at[0], r=lands_at[1], weapon=weapon)
                 )
-        combatant.weapon = self._unarmed_weapon(combatant)
+        combatant.weapon = weapons.bare_hands(combatant)
         combatant.weapon_skill_level = 0
 
     def _free_hands_to_close(self, combatant: CombatantState) -> None:
@@ -2481,6 +2488,7 @@ class TurnRunner:
                 "lands_at": list(combatant.position),
             },
         )
+        self._tell_of_the_shield(combatant, weapon)
 
     @staticmethod
     def _take_up(combatant: CombatantState, weapon: WeaponState) -> None:
@@ -2488,12 +2496,35 @@ class TurnRunner:
         combatant.weapon = weapon
         combatant.weapon_skill_level = combatant.weapon_skills.get(weapon.item_id, 0)
 
+    def _tell_of_the_shield(
+        self, combatant: CombatantState, previous: WeaponState
+    ) -> None:
+        """Say when a change of what is in hand has put the figure's shield
+        out of use or back in (tarmar-engine #128); nothing otherwise.
+
+        Called after the line that tells of the change, by everything that
+        takes a weapon up or lets one go.
+
+        Args:
+            combatant: The figure, with what it has in hand now.
+            previous: What it had in hand before.
+        """
+        change = combat_math.shield_change_text(combatant, previous, combatant.weapon)
+        if change:
+            self.emit(
+                "status",
+                f"{combatant.name}'s {change}",
+                actor=combatant.name,
+                payload={SHIELD_COUNTS: combatant.shield_counts},
+            )
+
     def ready_weapon(self, combatant: CombatantState) -> None:
         """READY WEAPON (e): "Re-sling current, ready new weapon" (#780).
 
         The weapon readied is :func:`policy.best_weapon` among those carried;
         the one in hand goes back on the figure. Shields are not modelled as
-        readied items (a shield's bonus is a standing fact of the snapshot).
+        readied items: one carried ready counts again as soon as the weapon
+        in hand leaves it a hand (:meth:`_tell_of_the_shield`).
         """
         choice = policy.best_weapon(combatant, weapons.carried_weapons(combatant))
         if choice is None:
@@ -2516,6 +2547,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"letter": "e", "weapon": choice.name},
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def change_weapon(self, combatant: CombatantState) -> None:
         """CHANGE WEAPON (m): "Drop current, ready new non-missile" (#780)."""
@@ -2538,6 +2570,7 @@ class TurnRunner:
             actor=combatant.name,
             payload={"letter": "m", "weapon": choice.name},
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def weapons_in_reach(self, combatant: CombatantState) -> list[GroundWeapon]:
         """Weapons lying in the figure's hex or an adjacent one
@@ -2571,6 +2604,7 @@ class TurnRunner:
                 "from": list(lying.position),
             },
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def sheathe_weapon(self, combatant: CombatantState) -> None:
         """SHEATHE WEAPON (w engaged, x in hand-to-hand): "Sling weapon in
@@ -2593,7 +2627,7 @@ class TurnRunner:
             return
         combatant.weapon_skills[weapon.item_id] = combatant.weapon_skill_level
         combatant.spare_weapons.append(weapon)
-        combatant.weapon = self._unarmed_weapon(combatant)
+        combatant.weapon = weapons.bare_hands(combatant)
         combatant.weapon_skill_level = 0
         self.emit(
             "action",
@@ -2605,6 +2639,7 @@ class TurnRunner:
                 SHEATHED: True,
             },
         )
+        self._tell_of_the_shield(combatant, weapon)
 
     def drop_prone(self, combatant: CombatantState) -> None:
         """DROP (d): "Go prone or kneeling". Kneeling is not a state the
@@ -2986,7 +3021,9 @@ class TurnRunner:
         is effective: injury-thresholds-death.md's -1/-2 band (#296) and an
         off-balance figure's −2 on this action (#811) come off it.
         """
-        effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
+        effective_dex = combatant.adjusted_dexterity - self._action_roll_penalty(
+            combatant
+        )
         record, _sequence = self.roll(
             "4d6",
             purpose="escape",
@@ -3118,7 +3155,7 @@ class TurnRunner:
             grappler,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else self._unarmed_weapon(combatant)
+                None if combatant.weapon.hth_usable else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="strikes back at",
@@ -3173,7 +3210,7 @@ class TurnRunner:
             target,
             ranged=False,
             weapon_override=(
-                None if combatant.weapon.hth_usable else self._unarmed_weapon(combatant)
+                None if combatant.weapon.hth_usable else weapons.bare_hands(combatant)
             ),
             extra_situational=self.profile.grapple.to_hit_bonus,
             verb="closes and strikes",
@@ -3200,7 +3237,9 @@ class TurnRunner:
                 actor=combatant.name,
             )
             return
-        effective_dex = combatant.dexterity - self._action_roll_penalty(combatant)
+        effective_dex = combatant.adjusted_dexterity - self._action_roll_penalty(
+            combatant
+        )
         fumbled = "fumbles the draw"
         drawn = "draws it"
         record, _sequence = self.roll(
@@ -3221,6 +3260,7 @@ class TurnRunner:
             )
             return
         combatant.spare_weapons.remove(dagger)
+        previous = combatant.weapon
         self._weapon_leaves_hand(combatant, lands_at=combatant.position)
         self._take_up(combatant, dagger)
         self.emit(
@@ -3233,6 +3273,7 @@ class TurnRunner:
                 **told_by(record, drawn),
             },
         )
+        self._tell_of_the_shield(combatant, previous)
 
     def grapple_squeeze(self, combatant: CombatantState) -> None:
         """Squeeze: the grappler's bare-handed strike on the held target,
@@ -3255,7 +3296,7 @@ class TurnRunner:
             combatant,
             target,
             ranged=False,
-            weapon_override=self._unarmed_weapon(combatant),
+            weapon_override=weapons.bare_hands(combatant),
             extra_situational=self.profile.grapple.to_hit_bonus,
             ignore_defender_bonuses=True,
             verb="squeezes",
@@ -3661,9 +3702,7 @@ class TurnRunner:
             purpose: What it drops the weapon to do, ending the line: "cast".
             payload_key: :data:`DROPPED_TO_CAST` or :data:`DROPPED_TO_CRAFT`.
         """
-        if movement.in_hand_to_hand(
-            self.state, caster
-        ) and policy.casting_drops_the_weapon(caster, spell.key):
+        if policy.drops_its_weapon_to_cast(self.state, caster, spell.key):
             self._drop_weapon_free(caster, purpose=purpose, payload_key=payload_key)
 
     def _cast_blocked(self, caster: CombatantState, spell: Spell) -> bool:
@@ -4998,7 +5037,7 @@ class TurnRunner:
         """
         # A figure the cast names is always active here (_living_target).
         effective_dex = (
-            caster.dexterity
+            caster.adjusted_dexterity
             - self._action_roll_penalty(caster)
             - combat_math.dodge_against_spell(target)
             - combat_math.spell_aim_penalty(target)

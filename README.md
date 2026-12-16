@@ -2405,8 +2405,8 @@ The house rulings record has an entry for each.
 
   | Field | What the game sends |
   |---|---|
-  | `stops` | as before: the Stops of everything worn **and** of the shield in use |
-  | `shield_stops` | the Stops of the shield in use, exactly as counted in `stops`; 0 with none in use, and for a beast |
+  | `stops` | as before: the Stops of everything worn **and** of the shield carried ready |
+  | `shield_stops` | the Stops of the shield carried ready, exactly as counted in `stops`; 0 with none, and for a beast |
 
   It defaults to 0, and is in a snapshot only when set, so a battle saved
   before it plays on as it did, the held figure keeping the stops. A value
@@ -2446,6 +2446,45 @@ The house rulings record has an entry for each.
   the one reading of what a Defend adds, the d20 attack's, the log's and the
   forecast's.
 
+## A shield and a weapon that takes both hands (v0.9.33)
+
+Beside a weapon that takes both hands a shield gives nothing
+(armor-and-shields.md; Spencer's direction of 2026-12-15, tarmar-engine #128,
+tarmar-studio #373). A figure that changed to one during a fight kept its
+shield. Now the Target Number bonus, the stops and the DEX penalty count
+together or not at all, by the weapon in hand at that moment.
+
+| Field | What the game sends |
+|---|---|
+| `WeaponState.two_handed` | does the weapon take both hands? On every weapon: in hand, spare or on the ground |
+| `shield_bonus`, `shield_stops` | those of the shield carried ready, **whatever is in hand** |
+| `shield_dex_penalty` | that shield's DEX penalty, 0 or less, exactly as counted in `dexterity`; 0 with none |
+
+`stops` and `dexterity` include the shield's, always. The new fields default to
+`False` and 0, so a battle saved before them plays on as it did. A
+`shield_dex_penalty` above 0 raises `ValueError`.
+
+- **Reading DEX.** `CombatantState.adjusted_dexterity` is the figure's DEX now;
+  `dexterity_with(weapon)` is its DEX with another weapon in hand. A caller
+  that shows or rolls against a figure's DEX reads these and not `dexterity`.
+  `shield_counts` says whether the shield counts, `combat_math.shield_protects`
+  whether it protects too: a held figure's does not, though its DEX penalty
+  stays.
+- **The log.** After the line that tells of the change, a `status` with payload
+  `shield_counts`: "Brin's shield (+2 TN, 1 stop, -1 DEX) is out of use: the
+  Great Hammer takes both hands", or "... is back in use". It follows every way
+  a weapon is taken up or leaves the hand: READY, CHANGE, PICK UP, SHEATHE, a
+  dagger drawn, a throw, a fumble, a break, and a weapon dropped to close, cast
+  or craft. The menu's READY, CHANGE, PICK UP and SHEATHE say it beforehand.
+- **The AI** adds to the score of READY, CHANGE and PICK UP WEAPON what the
+  change keeps off, or takes off what it lets through
+  (`ai_counts_the_shield_a_weapon_costs`). Which weapon it takes up is still
+  the one it is best with.
+
+The other readings are `shield_beside_a_two_handed_weapon` and
+`shield_back_in_use_is_free` in `tarmar_engine.house_rulings`. Classic has no
+such field.
+
 ## Rolling back to v0.9.32 (v0.9.33)
 
 A battle saved by this release loads in v0.9.31 and v0.9.32 and plays on there
@@ -2462,7 +2501,8 @@ by their rules, so an app can go back to either (tarmar-studio #365).
   does not name is saved apart.
 - **What a rollback loses** is what is under those keys. A battle that comes
   back up after it loads without them: no hex aimed at, no friend shielded, no
-  shield's share of the stops and no level of Weapon Parry.
+  shield's share of the stops, no level of Weapon Parry and no weapon that
+  takes both hands, so a shield counts beside any.
 - **For an app that saves one figure.** `asdict` writes every field in place,
   which those releases refuse. `to_dict()["combatants"][0]` loads in them, but
   leaves out what is in `to_dict().get("figure_additions")`: keep that too, and

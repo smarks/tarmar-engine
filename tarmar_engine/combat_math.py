@@ -132,7 +132,7 @@ def figures_adjacent(a: CombatantState, b: CombatantState) -> bool:
 def action_order_key(combatant: CombatantState) -> tuple[int, int]:
     """Where a figure acts in the Actions phase: adjusted DEX, high to low,
     ties to the lower combatant id (turn-sequence.md)."""
-    return -combatant.dexterity, combatant.combatant_id
+    return -combatant.adjusted_dexterity, combatant.combatant_id
 
 
 def acts_before(first: CombatantState, second: CombatantState) -> bool:
@@ -316,7 +316,8 @@ def blow_damage_bonus(attacker: CombatantState, weapon: WeaponState) -> int:
 
     Args:
         attacker: The figure striking; its ``strength`` is effective STR and
-            its ``dexterity`` combat DEX, armour penalty included.
+            its DEX combat DEX with ``weapon`` in hand, armour penalty
+            included (:meth:`.state.CombatantState.dexterity_with`).
         weapon: The weapon the blow is struck with.
 
     Returns:
@@ -326,7 +327,7 @@ def blow_damage_bonus(attacker: CombatantState, weapon: WeaponState) -> int:
         return 0
     return combat.weapon_damage_bonus(
         strength=attacker.strength,
-        dexterity=attacker.dexterity,
+        dexterity=attacker.dexterity_with(weapon),
         weapon_class=weapon.weapon_class,
     )
 
@@ -392,21 +393,57 @@ def dodge_counts(figure: CombatantState) -> bool:
     return figure.dodging and not is_held(figure)
 
 
+def shield_protects(figure: CombatantState) -> bool:
+    """Does the figure's shield add its Target Number and its stops now?
+
+    Not beside a weapon that takes both hands, where it gives nothing and
+    costs no DEX (``CombatantState.shield_counts``, tarmar-engine #128), and
+    not while the figure is held (:func:`is_held`), where it gives nothing
+    and is still on the arm, its DEX penalty with it (Spencer's ruling of
+    2026-12-15, tarmar-studio #372). The figure holding it keeps its own.
+    """
+    return figure.shield_counts and not is_held(figure)
+
+
 def stops_counted(figure: CombatantState) -> int:
     """The armour stops that come off what strikes the figure now.
 
-    Everything it wears and carries (``CombatantState.stops``), unless it is
-    held (:func:`is_held`): then its shield's share of them
-    (``CombatantState.shield_stops``) stops nothing, as its shield adds
-    nothing to its Target Number, and what it wears stops what it always did
-    (Spencer's ruling of 2026-12-15, tarmar-studio #372). The figure holding
-    it keeps its own shield. Every weapon, blow, squeeze and spell, and the
+    Everything it wears and carries (``CombatantState.stops``), less its
+    shield's share of them (``CombatantState.shield_stops``) when the shield
+    does not protect it (:func:`shield_protects`): what it wears stops what
+    it always did. Every weapon, blow, squeeze and spell, and the
     forecast of each, reads it here, before a Heavy Striking weapon halves
     what is left.
     """
-    if is_held(figure):
-        return figure.stops - figure.shield_stops
-    return figure.stops
+    if shield_protects(figure):
+        return figure.stops
+    return figure.stops - figure.shield_stops
+
+
+def shield_change_text(
+    figure: CombatantState, before: WeaponState, after: WeaponState
+) -> str:
+    """What ``after`` in the figure's hand in place of ``before`` makes of its
+    shield, as the log and the menu say it: "shield (+2 TN, 1 stop, -1 DEX) is
+    out of use: the Great Hammer takes both hands", or "... is back in use".
+    Of a held figure, whose shield does nothing until it is free
+    (:func:`is_held`), the second says that too. Nothing for a figure with no
+    shield, or where the change makes no difference to it (tarmar-engine
+    #128)."""
+    counts = figure.shield_counts_beside(after)
+    if not figure.has_shield or counts == figure.shield_counts_beside(before):
+        return ""
+    stops = figure.shield_stops
+    parts = [
+        *([f"{figure.shield_bonus:+d} TN"] if figure.shield_bonus else []),
+        *([f"{stops} stop{'' if stops == 1 else 's'}"] if stops else []),
+        *([f"{figure.shield_dex_penalty:+d} DEX"] if figure.shield_dex_penalty else []),
+    ]
+    shield = f"shield ({', '.join(parts)})"
+    if not counts:
+        return f"{shield} is out of use: the {after.name} takes both hands"
+    freed = " once nobody holds it" if is_held(figure) else ""
+    return f"{shield} is back in use{freed}"
 
 
 #: What a DODGE gives the figure, as the log and the menu both print it:
@@ -513,7 +550,8 @@ def attack_numbers(
     section's list of what a held figure cannot do (#13). Its DEX dodge
     modifier and any active-spell TN bonus are not on that list and stand.
     What its shield stops goes too, where the damage is worked out
-    (:func:`stops_counted`).
+    (:func:`stops_counted`). A weapon in hand that takes both hands costs it
+    the shield as well, against every attacker (:func:`shield_protects`).
     """
     distance = figure_distance(attacker, defender)
     arc = hexes.arc_of(defender.position, defender.facing, attacker.position)
@@ -546,7 +584,7 @@ def attack_numbers(
     situational += extra_situational
 
     bonus = combat.to_hit_bonus(
-        effective_dexterity=attacker.dexterity,
+        effective_dexterity=attacker.adjusted_dexterity,
         skill_level=0 if ignore_attacker_skill else attacker.weapon_skill_level,
         effective_strength=attacker.strength,
         str_req=None if ignore_attacker_skill else (attacker.weapon.str_req or None),
@@ -569,9 +607,9 @@ def attack_numbers(
         shield_and_spell_bonus = 0
         defender_dodge = 0
     else:
-        shield_bonus = 0 if is_held(defender) else defender.shield_bonus
+        shield_bonus = defender.shield_bonus if shield_protects(defender) else 0
         shield_and_spell_bonus = shield_bonus + spell_tn_bonus(defender)
-        defender_dodge = combat.dodge_modifier(defender.dexterity)
+        defender_dodge = combat.dodge_modifier(defender.adjusted_dexterity)
 
     target = (
         combat.target_number(

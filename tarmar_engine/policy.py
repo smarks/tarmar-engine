@@ -190,6 +190,11 @@ INITIATIVE_DIE_SIDES = 6
 # Getting a weapon back into an empty (or wrong) hand: flat, above any
 # bare-handed or bow-in-melee alternative the menu leaves such a figure.
 REARM_SCORE = 1.5
+# The least of it, for a weapon that takes both hands and so costs the figure
+# its shield (tarmar-engine #128): still above MOVE, DEFEND and a step away,
+# or a figure with nothing else to take up would stand unarmed behind its
+# shield for the rest of the fight.
+REARM_LEAST_SCORE = 1.1
 # The HTH table's "no-gesture spell" (tarmar-engine #19): the Spell Mastery
 # level at which a spell needs no gestures (spell-mastery.md). A grapple's
 # renewal asks the same (#821: "a spell that needs no gestures").
@@ -1099,7 +1104,7 @@ def _why_closing_gains_a_shooter_nothing(
     if shot <= 0:
         return None
     if spare is not None:
-        _volley, shots_kept_up = _missile_damage(weapon, actor.dexterity, shot)
+        _volley, shots_kept_up = _missile_damage(weapon, actor.adjusted_dexterity, shot)
         swing = _attack_forecast(
             _holding(actor, spare), target, ranged=False, next_turn=True
         )[0].score
@@ -1560,7 +1565,7 @@ def _aim_roll(
     TN (#56), and at a shielded one its Shield's (tarmar-studio #372)."""
     return _roll_under(
         "DEX",
-        actor.dexterity,
+        actor.adjusted_dexterity,
         [
             *deductions,
             (combat_math.dodge_against_spell(enemy), "for the target's dodge"),
@@ -1666,6 +1671,8 @@ class _BurstWorths:
             against = figure.combatant_id in own_side
             if not against and not figure.active:
                 continue
+            if figure is self.actor:
+                figure = _as_it_casts(self.state, figure, spell.key)
             share = combat_math.expected_share(
                 spell.damage or "",
                 combat_math.stops_against_spell(spell, figure),
@@ -1948,8 +1955,9 @@ def _casts_of(
             _buff_cast(actor, figure, letter, spell, casting) for figure in recipients
         ]
     candidates = []
+    caster = _as_it_casts(bursts.state, actor, spell.key)
     for enemy in aimed_at:
-        forecast, rationale = _aimed_casting(actor, enemy, spell, casting, deductions)
+        forecast, rationale = _aimed_casting(caster, enemy, spell, casting, deductions)
         score = forecast.score
         if spell.burst is not None:
             score, burst_note = _burst_score(
@@ -1959,7 +1967,7 @@ def _casts_of(
                 spell,
                 spell.burst,
                 casting,
-                _aim_roll(actor, enemy, deductions).target,
+                _aim_roll(caster, enemy, deductions).target,
                 forecast.hit_chance,
             )
             rationale = f"{rationale}; {burst_note}"
@@ -2477,6 +2485,7 @@ def _crafts_of(
             )
         ]
     candidates = []
+    caster = _as_it_casts(state, actor, working.key)
     for enemy in enemies:
         if carried:
             # Begun pushed or borrowing, by a player: no forecast is made of
@@ -2493,7 +2502,7 @@ def _crafts_of(
             )
             continue
         forecast, forecast_note = _aimed_casting(
-            actor, enemy, working, casting, deductions
+            caster, enemy, working, casting, deductions
         )
         if drain.survivable:
             score = round_score(forecast.score / turns_left)
@@ -2854,9 +2863,9 @@ def casting_drops_the_weapon(actor: CombatantState, spell_key: str) -> bool:
 
     The HTH table's condition on a casting is "Hands free (a weapon in hand
     drops, free) or no-gesture spell". Hands are free with no weapon in
-    hand (a dagger is a weapon; a shield is a standing fact of the
-    snapshot, not a held item); a no-gesture spell is one known at
-    :data:`HTH_NO_GESTURE_MASTERY` (spell-mastery.md; tarmar-engine #19).
+    hand (a dagger is a weapon; a shield is no weapon in hand); a no-gesture
+    spell is one known at :data:`HTH_NO_GESTURE_MASTERY` (spell-mastery.md;
+    tarmar-engine #19).
     Spencer's ruling of 2026-12-08 (tarmar-engine #116): a figure with a
     weapon in hand that casts, begins a working or crafts on in
     hand-to-hand drops the weapon, free, and casts. A working, and a spell
@@ -2867,6 +2876,28 @@ def casting_drops_the_weapon(actor: CombatantState, spell_key: str) -> bool:
         actor.weapon.item_id
         and actor.spell_mastery.get(spell_key, 1) < HTH_NO_GESTURE_MASTERY
     )
+
+
+def drops_its_weapon_to_cast(
+    state: BattleState, caster: CombatantState, spell_key: str
+) -> bool:
+    """Does a cast or a craft here drop the weapon in hand first? In
+    hand-to-hand, where it needs the hands (:func:`casting_drops_the_weapon`)."""
+    return movement.in_hand_to_hand(state, caster) and casting_drops_the_weapon(
+        caster, spell_key
+    )
+
+
+def _as_it_casts(
+    state: BattleState, caster: CombatantState, spell_key: str
+) -> CombatantState:
+    """``caster`` as it makes the rolls of a cast or a craft: a copy with bare
+    hands where its weapon is dropped first (:func:`drops_its_weapon_to_cast`),
+    and so with its shield counting again beside one that took both hands
+    (tarmar-engine #128); else itself."""
+    if drops_its_weapon_to_cast(state, caster, spell_key):
+        return _holding(caster, weapons.bare_hands(caster))
+    return caster
 
 
 def _note_the_weapon_dropped_to_cast(
@@ -3153,7 +3184,7 @@ def _menu_play(
     if option == "l":
         rate = 0.0
     elif option == "f":
-        damage, rate = _missile_damage(figure.weapon, figure.dexterity, damage)
+        damage, rate = _missile_damage(figure.weapon, figure.adjusted_dexterity, damage)
     elif option in actions.REARM_OPTIONS and foes:
         rate, blows = _rearmed_rate(board, figure, option, foes[0])
     # A strike the AI declines for its weapon's sake is none it would make.
@@ -3226,13 +3257,22 @@ def _rearmed_rate(
     taken_up = _rearm_choices(board, figure).get(option)
     if taken_up is None:
         return 0.0, ()
-    forecast = _attack_forecast(
-        _holding(figure, taken_up), foe, ranged=taken_up.is_missile, next_turn=True
-    )[0]
-    blow = forecast.score
-    if taken_up.is_missile:
-        _volley, blow = _missile_damage(taken_up, figure.dexterity, blow)
-    return blow, (forecast,)
+    rate, forecast = _kept_up_at(_holding(figure, taken_up), foe)
+    return rate, (forecast,)
+
+
+def _kept_up_at(holder: CombatantState, foe: CombatantState) -> tuple[float, Forecast]:
+    """The damage a turn the weapon in ``holder``'s hand keeps up at ``foe``
+    from next turn on, and the forecast of one blow of it: a missile weapon's
+    at the rate it looses (:func:`_missile_damage`), any other's every turn."""
+    ranged = holder.weapon.is_missile
+    forecast = _attack_forecast(holder, foe, ranged=ranged, next_turn=True)[0]
+    if not ranged:
+        return forecast.score, forecast
+    _volley, rate = _missile_damage(
+        holder.weapon, holder.adjusted_dexterity, forecast.score
+    )
+    return rate, forecast
 
 
 def _holding(actor: CombatantState, weapon: WeaponState) -> CombatantState:
@@ -3247,13 +3287,112 @@ def _holding(actor: CombatantState, weapon: WeaponState) -> CombatantState:
     )
 
 
+def _incoming_damage(state: BattleState, actor: CombatantState) -> float:
+    """The damage a turn the enemies' own menus would deal ``actor`` where
+    everyone stands: of each the blow (:func:`_melee_blow_at`) or the shots
+    (:func:`_shots_at`) that forecast more, as DEFEND, DISENGAGE and DODGE
+    count them. ``actor`` may be a copy of the figure on the board, with
+    another weapon in hand."""
+    damage = 0.0
+    for enemy in state.enemies_of(actor):
+        blow = _melee_blow_at(state, enemy, actor)
+        shots = _shots_at(state, enemy, actor)
+        damage += max(
+            0.0 if blow is None else blow.score, 0.0 if shots is None else shots[0]
+        )
+    return round_score(damage)
+
+
+def _shield_note(actor: CombatantState, weapon: WeaponState) -> str:
+    """What a rationale adds where taking up ``weapon`` puts the figure's
+    shield out of use or back in (tarmar-engine #128); else nothing."""
+    change = combat_math.shield_change_text(actor, actor.weapon, weapon)
+    return f", and the {change}" if change else ""
+
+
+def _rearm_candidate(
+    state: BattleState,
+    actor: CombatantState,
+    enemy: CombatantState | None,
+    letter: str,
+    weapon: WeaponState,
+    *,
+    needs_weapon: bool,
+) -> Candidate:
+    """READY WEAPON, CHANGE WEAPON or PICK UP WEAPON, taking up ``weapon``.
+
+    A figure that needs one scores it :data:`REARM_SCORE`, any other nothing:
+    the AI does not trade one hand weapon for another by their blows. Where
+    the change puts its shield out of use or back in (tarmar-engine #128,
+    house reading ``ai_counts_the_shield_a_weapon_costs``) the score takes in
+    the damage a turn that lets through or keeps off (:func:`_incoming_damage`),
+    down to :data:`REARM_LEAST_SCORE` for a figure that needs a weapon. One
+    that has a weapon gets its shield back for what that keeps off less what
+    its blows lose, each read from where it stands, and never below nothing.
+
+    Args:
+        state: The board as it stands.
+        actor: The figure whose menu this is.
+        enemy: The nearest enemy, whom its blows are read at.
+        letter: The option.
+        weapon: What the option takes up (:func:`best_weapon`).
+        needs_weapon: Is the hand empty, or holding a bow once engaged?
+    """
+    score = REARM_SCORE if needs_weapon else PLAYER_ONLY_SCORE
+    working = (
+        f"rearm with the {weapon.name}"
+        if needs_weapon
+        else f"the {weapon.name} is on offer but the hand is not empty"
+    )
+    shield_note = _shield_note(actor, weapon)
+    if shield_note:
+        holder = _holding(actor, weapon)
+        now, then = _incoming_damage(state, actor), _incoming_damage(state, holder)
+        working += (
+            f"{shield_note}: {score_text(score)} + {score_text(now)} expected "
+            f"incoming damage a turn now - {score_text(then)} with it"
+        )
+        least, lost = REARM_LEAST_SCORE, 0.0
+        if not needs_weapon:
+            least, lost = PLAYER_ONLY_SCORE, _blow_given_up(actor, holder, enemy)
+            working += f" - {score_text(lost)} its own blows lose"
+        score = round_score(score + now - then - lost)
+        if score < least:
+            working += f", but at least {score_text(least)}"
+            score = least
+    return Candidate(
+        letter,
+        actions.option_name(letter),
+        score,
+        f"{working} = {score_text(score)}",
+    )
+
+
+def _blow_given_up(
+    actor: CombatantState, holder: CombatantState, foe: CombatantState | None
+) -> float:
+    """How much less ``holder``, the figure with another weapon in hand, would
+    deal ``foe`` a turn than ``actor`` does now, each from where it stands: a
+    hand weapon reaches only an enemy beside it. Nothing where it would deal
+    more."""
+    if foe is None:
+        return 0.0
+    beside = combat_math.figures_adjacent(actor, foe)
+    now, then = (
+        _kept_up_at(figure, foe)[0] if beside or figure.weapon.is_missile else 0.0
+        for figure in (actor, holder)
+    )
+    return round_score(max(0.0, now - then))
+
+
 def _roll_dexterities(actor: CombatantState) -> tuple[int, int]:
     """The DEX a roll made each turn as the figure's action is made under:
     this turn's, less its injury band and an owed off-balance, and later
     turns', less the band alone (the off-balance is spent by this turn's
     action), as the engine's ``_action_roll_penalty`` takes them."""
     injury, off_balance = action_roll_penalties(actor)
-    return actor.dexterity - injury - off_balance, actor.dexterity - injury
+    dexterity = actor.adjusted_dexterity
+    return dexterity - injury - off_balance, dexterity - injury
 
 
 def _has_a_better_weapon_to_free(
@@ -3300,11 +3439,7 @@ def _has_a_better_weapon_to_free(
             blow = shots_kept_up
         else:
             holder = free if weapon is in_hand else _holding(free, weapon)
-            blow = _attack_forecast(
-                holder, partner, ranged=weapon.is_missile, next_turn=True
-            )[0].score
-            if weapon.is_missile:
-                _volley, blow = _missile_damage(weapon, actor.dexterity, blow)
+            blow, _one = _kept_up_at(holder, partner)
         if blow > 0 and blow >= BREAK_AWAY_BETTER_WEAPON_FACTOR * strike_in_close:
             return True
     return False
@@ -3325,8 +3460,8 @@ def _moves_before_chance(first: CombatantState, second: CombatantState) -> float
         figure.dex_bonus - action_roll_penalties(figure)[0]
         for figure in (first, second)
     ]
-    tie_to_first = (first.dexterity, -first.combatant_id) > (
-        second.dexterity,
+    tie_to_first = (first.adjusted_dexterity, -first.combatant_id) > (
+        second.adjusted_dexterity,
         -second.combatant_id,
     )
     ahead = 0
@@ -4685,10 +4820,16 @@ def _hth_strike_forecast(
     which the engine rolls for a strike as for a swing (tarmar-engine #56).
     """
     dagger = actor.weapon.hth_usable
+    # As it strikes, the weapon dropped: its shield may count again (#128).
+    striker = (
+        _holding(actor, weapons.bare_hands(actor))
+        if weapons.holds_weapon_unusable_in_close(actor)
+        else actor
+    )
     numbers, penalties = _rolled_numbers(
-        actor,
+        striker,
         combat_math.attack_numbers(
-            actor,
+            striker,
             defender,
             ranged=False,
             weapon_class=None if dagger else "Striking",
@@ -4941,7 +5082,7 @@ def _shots_at(
     shot = _attack_forecast(shooter, target, ranged=True)[0]
     if looses:
         volley, _kept_up = _missile_damage(
-            shooter.weapon, shooter.dexterity, shot.score
+            shooter.weapon, shooter.adjusted_dexterity, shot.score
         )
         return volley, shot
     return shot.score, shot
@@ -6650,7 +6791,8 @@ def _score_options(
                     name,
                     PLAYER_ONLY_SCORE,
                     f"Sling the {actor.weapon.name}, hands free, the turn "
-                    f"taken; {AI_DOES_NOT_SHEATHE_NOTE} = "
+                    f"taken{_shield_note(actor, weapons.bare_hands(actor))}; "
+                    f"{AI_DOES_NOT_SHEATHE_NOTE} = "
                     f"{score_text(PLAYER_ONLY_SCORE)}",
                 )
             )
@@ -6730,18 +6872,9 @@ def _score_options(
             choice = rearm_choices[letter]
             if choice is None:
                 continue
-            score = REARM_SCORE if needs_weapon else PLAYER_ONLY_SCORE
-            reason = (
-                f"rearm with the {choice.name}"
-                if needs_weapon
-                else f"the {choice.name} is on offer but the hand is not empty"
-            )
             candidates.append(
-                Candidate(
-                    letter,
-                    name,
-                    score,
-                    f"{reason} = {score_text(score)}",
+                _rearm_candidate(
+                    state, actor, enemy, letter, choice, needs_weapon=needs_weapon
                 )
             )
         elif actions.is_yielded(letter):

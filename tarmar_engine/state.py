@@ -122,6 +122,10 @@ class WeaponState:
     #: the weapon, so a fired crossbow dropped and picked up is still
     #: unloaded (review of #781).
     reload_turns_left: int = 0
+    #: Takes both hands, so a shield gives its holder nothing
+    #: (armor-and-shields.md; :meth:`CombatantState.shield_counts_beside`,
+    #: tarmar-engine #128). Written to a snapshot only when set.
+    two_handed: bool = False
 
 
 @dataclass
@@ -295,13 +299,20 @@ class CombatantState:
     weapon_parry_level: int = 0
     armour_tier: str = "None"
     stops: int = 0
+    #: The Target Number bonus of the shield carried ready, whatever weapon is
+    #: in hand: it counts while :attr:`shield_counts` says so.
     shield_bonus: int = 0
-    #: How much of ``stops`` is the shield's: the Stops of the shield in use,
+    #: How much of ``stops`` is the shield's: the Stops of the shield carried ready,
     #: counted in ``stops`` already and never added to it. A held figure's
     #: shield stops nothing (``combat_math.stops_counted``, tarmar-studio
     #: #372). Written to a snapshot only when set; a battle saved without it
     #: plays on with every stop counted as armour.
     shield_stops: int = 0
+    #: How much of ``dexterity`` is the shield's: its DEX penalty, 0 or less,
+    #: taken off ``dexterity`` already. It is given back while the shield does
+    #: not count (:attr:`adjusted_dexterity`, tarmar-engine #128). Written to
+    #: a snapshot only when set.
+    shield_dex_penalty: int = 0
     move_walk: int = 4
     move_jog: int = 7
     #: movement.md gait distances. A gait the figure may not use — chainmail
@@ -522,15 +533,22 @@ class CombatantState:
     fatal_chain: list[int] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        """Refuse a shield's share of the stops that is no share of them.
+        """Refuse a shield's share of the stops that is no share of them, and
+        a DEX penalty that would add to DEX.
 
         Raises:
-            ValueError: when ``shield_stops`` is below 0 or above ``stops``.
+            ValueError: when ``shield_stops`` is below 0 or above ``stops``,
+                or ``shield_dex_penalty`` is above 0.
         """
         if not 0 <= self.shield_stops <= self.stops:
             raise ValueError(
                 f"{self.name}: shield_stops must be between 0 and stops "
                 f"({self.stops}), which it is a part of, not {self.shield_stops}"
+            )
+        if self.shield_dex_penalty > 0:
+            raise ValueError(
+                f"{self.name}: shield_dex_penalty must be 0 or less, not "
+                f"{self.shield_dex_penalty}"
             )
 
     @property
@@ -547,6 +565,42 @@ class CombatantState:
         weapon's own (``WeaponState.stressed``) since v0.9.5, and this name
         stays for every reader of the old field."""
         return self.weapon.stressed
+
+    @staticmethod
+    def shield_counts_beside(weapon: WeaponState) -> bool:
+        """Does a shield count with ``weapon`` in hand?
+
+        armor-and-shields.md: "Beside a weapon that takes both hands ... a
+        shield gives you nothing" (Spencer's direction of 2026-12-15,
+        tarmar-engine #128). The one rule: its Target Number bonus, its stops
+        and its DEX penalty count together or not at all. Empty hands let it
+        count.
+        """
+        return not weapon.two_handed
+
+    @property
+    def shield_counts(self) -> bool:
+        """Does the figure's shield count with what it has in hand now?"""
+        return self.shield_counts_beside(self.weapon)
+
+    @property
+    def has_shield(self) -> bool:
+        """Does it carry a shield ready that gives or costs it anything?"""
+        return bool(self.shield_bonus or self.shield_stops or self.shield_dex_penalty)
+
+    def dexterity_with(self, weapon: WeaponState) -> int:
+        """Its combat DEX with ``weapon`` in hand: without its shield's
+        penalty when the shield does not count beside that weapon."""
+        if self.shield_counts_beside(weapon):
+            return self.dexterity
+        return self.dexterity - self.shield_dex_penalty
+
+    @property
+    def adjusted_dexterity(self) -> int:
+        """Its combat DEX now, adjDEX: what every roll, order, forecast and
+        score reads, and never :attr:`dexterity` itself, which holds the
+        shield's penalty whether or not the shield counts."""
+        return self.dexterity_with(self.weapon)
 
     @property
     def active(self) -> bool:
@@ -574,12 +628,12 @@ class CombatantState:
     def dex_bonus(self) -> int:
         """d20 to-hit bonus from combat DEX on the shared STR/DEX ladder
         (``tarmar_rules.dex_modifier``)."""
-        return dex_modifier(self.dexterity)
+        return dex_modifier(self.adjusted_dexterity)
 
     @property
     def renewal_order_key(self) -> int:
         """Phase-2 ordering: DEX+INT+WIS, high first (turn-sequence.md)."""
-        return self.dexterity + self.intelligence + self.wisdom
+        return self.adjusted_dexterity + self.intelligence + self.wisdom
 
     def reset_for_turn(self) -> None:
         """Clear the per-turn flags at the start of a turn."""

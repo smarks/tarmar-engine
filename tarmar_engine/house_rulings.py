@@ -563,10 +563,53 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "halves what is left after the shield's share is gone (no page says "
         "either; Spencer may overrule).",
         "stops - shield_stops",
-        "tarmar_engine/combat_math.py stops_counted; state.py "
-        "CombatantState.shield_stops",
+        "tarmar_engine/combat_math.py shield_protects (stops_counted, "
+        "attack_numbers); state.py CombatantState.shield_stops",
         SPENCER + " (2026-12-15); the last two readings " + RULING,
         "#372",
+    ),
+    HouseRuling(
+        "shield_beside_a_two_handed_weapon",
+        "Beside a weapon that takes both hands a shield gives nothing: no "
+        "Target Number bonus, no Stops and no DEX penalty, all three together. "
+        "It is read from what is in hand at that moment, so it changes with "
+        "every way a weapon is taken up or leaves the hand, and the log says "
+        "so.",
+        "not weapon.two_handed",
+        "tarmar_engine/state.py CombatantState.shield_counts_beside "
+        "(shield_counts, dexterity_with, adjusted_dexterity); combat_math.py "
+        "shield_protects; engine.py _tell_of_the_shield",
+        PAGE + ": armor-and-shields.md; " + SPENCER + " (2026-12-15)",
+        "#128 (tarmar-engine), #373",
+    ),
+    HouseRuling(
+        "shield_back_in_use_is_free",
+        "Empty hands let a shield count. Taking it up again costs no action. A "
+        "main-gauche is in the shield table and follows the same rule. A held "
+        "figure's shield gives nothing, and its DEX penalty stays, for it is "
+        "still on the arm.",
+        "no action",
+        "tarmar_engine/state.py CombatantState.shield_counts_beside; "
+        "combat_math.py shield_protects",
+        RULING,
+        "#128 (tarmar-engine), #373",
+    ),
+    HouseRuling(
+        "ai_counts_the_shield_a_weapon_costs",
+        "Where READY, CHANGE or PICK UP WEAPON would put the AI's shield out of "
+        "use or back in, its score takes in the expected damage a turn that "
+        "lets through or keeps off, from the enemies who could strike or shoot "
+        "it where everyone stands. With bare hands, or a bow once engaged, the "
+        "score falls no lower than the least here, so that it does not stand "
+        "unarmed behind a shield. With a hand weapon in hand it changes for the "
+        "shield's sake only when that keeps off more than its blows lose and "
+        "than any other option is worth. Which weapon it takes up is still the "
+        "one it is best with.",
+        1.1,
+        "tarmar_engine/policy.py _rearm_candidate (_incoming_damage, "
+        "_blow_given_up), REARM_LEAST_SCORE",
+        TACTIC,
+        "#128 (tarmar-engine)",
     ),
     HouseRuling(
         "weapon_parry",
@@ -703,7 +746,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "slower_enemy_strikes_disengager",
         "A slower enemy that was adjacent when a figure disengaged, and that "
         "chose to attack it, strikes it a hex away at the adjDEX gap.",
-        "target.dexterity - attacker.dexterity",
+        "target.adjusted_dexterity - attacker.adjusted_dexterity",
         "tarmar_engine/engine.py _strike_at_disengager",
         PAGE + ": special-combat-situations.md; " + RULING + " (who qualifies)",
         "#777",
@@ -984,8 +1027,8 @@ HOUSE_RULINGS += (
         "hth_casting_hands_free",
         "The table's 'Hands free (a weapon in hand drops, free) or "
         "no-gesture spell': hands are free with "
-        "no weapon in hand (a dagger is a weapon; a shield is a standing fact "
-        "of the snapshot, not a held item); a no-gesture spell is one known "
+        "no weapon in hand (a dagger is a weapon; a shield is no weapon in "
+        "hand); a no-gesture spell is one known "
         "at Spell Mastery 2. Spencer's ruling of 2026-12-08 (tarmar-engine "
         "#116): in hand-to-hand a figure with a weapon in hand that casts a "
         "spell needing its hands, begins a working or crafts on drops the "

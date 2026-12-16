@@ -48,6 +48,7 @@ def aimed_battle() -> BattleState:
     """Two figures, the first with everything set that v0.9.32 lacks."""
     caster = make_combatant(1, chosen_target_hex=(3, -1))
     caster.stops, caster.shield_stops = 5, 2
+    caster.shield_dex_penalty = -1
     caster.hold_ended_this_turn = True
     caster.woke_this_turn = caster.emptied_by_runaway = True
     caster.weapon_parry_level = 3
@@ -56,7 +57,10 @@ def aimed_battle() -> BattleState:
     caster.contest = ContestState("fire_missile", None, [2], 1, target_hex=(2, 0))
     caster.counter = CounterState(2, 1, 1)
     caster.crafting = CraftState("working:scorch:1", 0, False, 1, 0, 2)
-    caster.spare_weapons = [WeaponState(name="Club"), WeaponState(name="Axe")]
+    caster.spare_weapons = [
+        WeaponState(name="Club"),
+        WeaponState(name="Great Axe", two_handed=True),
+    ]
     return BattleState(
         combatants=[caster, make_combatant(2)],
         ground_weapons=[GroundWeapon(1, 1), GroundWeapon(2, 2, WeaponState("bow"))],
@@ -137,6 +141,8 @@ class RollbackTest(TestCase):
                 "1": {
                     "weapon_parry_level": 3,
                     "shield_stops": 2,
+                    "shield_dex_penalty": -1,
+                    "spare_weapons": {"1": {"two_handed": True}},
                     "friend_spells": [{"spell_key": "shield", "caster_id": 2}],
                     "chosen_target_hex": (3, -1),
                     "hold_ended_this_turn": True,
