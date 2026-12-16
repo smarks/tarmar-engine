@@ -987,8 +987,8 @@ class TurnRunner:
         self.begin_phase(5, "Actions", "adjusted-DEX order, high to low")
         self._counters_taken = set()
         for combatant in self._in_action_order():
-            if not combatant.active:
-                continue  # felled earlier in this very phase
+            if not combatant.may_act:
+                continue  # felled earlier in this very phase, or woken in it
             self.execute_action(combatant)
             self._check_hand_to_hand_records(f"{combatant.name}'s action")
         self._complete_workings()
@@ -1005,7 +1005,7 @@ class TurnRunner:
         (``profile.retreat``); the runner keeps the pushing and the events."""
         self.begin_phase(6, "Forced Retreat")
         for combatant in self.state.combatants:
-            if not combatant.active:
+            if not combatant.may_act:
                 continue
             if not self.profile.retreat.pusher_eligible(combatant):
                 continue
@@ -4769,6 +4769,8 @@ class TurnRunner:
             )
             figure = self._spell_recipient(combatant, spell, target_id)
             pool = spell.damage_pool
+            reactions = self.profile.reactions
+            may_wake = not figure.conscious and reactions.cause_is_known(figure)
             healed = self._restore(figure, pool, heal_record.total + effect_bonus)
             pool_now = getattr(figure, pool)
             heal_payload: dict[str, int] = {"healed": healed, pool: pool_now}
@@ -4795,6 +4797,8 @@ class TurnRunner:
                 actor=combatant.name,
                 payload=heal_payload,
             )
+            if may_wake and not reactions.keeps_down(figure):
+                self._wake(figure, combatant)
             return True
         self._land_spell(
             combatant,
@@ -5534,6 +5538,8 @@ class TurnRunner:
         )
         if falls:
             self._fall_unconscious(caster, [])
+        if caster.mana <= 0:
+            caster.emptied_by_runaway = True
         death_line = rules.death_line(caster)
         if not drained_pool or death_line is None:
             return
@@ -5884,7 +5890,8 @@ class TurnRunner:
         for defender in self.state.active_combatants():
             choice = defender.chosen_counter
             if (
-                choice is not None
+                defender.may_act
+                and choice is not None
                 and choice[0] == caster.combatant_id
                 and defender.combatant_id not in self._counters_taken
             ):
@@ -5895,7 +5902,8 @@ class TurnRunner:
                 self.state.active_combatants(),
                 key=lambda combatant: combatant.combatant_id,
             )
-            if (counter := defender.counter) is not None
+            if defender.may_act
+            and (counter := defender.counter) is not None
             and counter.caster_id == caster.combatant_id
         ]
         if not opposing:
@@ -6154,6 +6162,8 @@ class TurnRunner:
         makes no debt roll, and what the lost working drains names no rolls
         of its own: the figure's fatal chain stands as the fall left it.
         """
+        # One from before this fall is over: the figure was up again since.
+        combatant.emptied_by_runaway = False
         combatant.conscious = False
         combatant.prone = True
         if chain:
@@ -6169,6 +6179,32 @@ class TurnRunner:
         self._end_cut_off_spells()
         # A figure that has stopped fighting neither holds nor is held (#11).
         self._release_grapples_involving(combatant)
+
+    def _wake(self, figure: CombatantState, healer: CombatantState) -> None:
+        """The engine's one waking: a healing spell has put right all that
+        kept the figure unconscious (Spencer's ruling of 2026-12-15,
+        tarmar-studio #372; house rulings ``healing_wakes`` and
+        ``woken_figure_acts_next_turn``).
+
+        It lies where it fell, facing as it faced, and what the fall ended
+        stays ended: a hold, a craft and the spells it kept up on friends
+        ended then, and its Dodge or Defend and any hand-to-hand, which the
+        next turn's start would have cleared, end here. The rolls that felled
+        it are no longer the ones a later death would cite.
+        """
+        figure.conscious = True
+        figure.prone = True
+        figure.woke_this_turn = True
+        figure.emptied_by_runaway = False
+        figure.defending = figure.dodging = False
+        figure.fatal_chain = []
+        self._leave_hand_to_hand(figure)
+        self.emit(
+            "status",
+            f"{figure.name} wakes, lying where it fell, and can act from the next turn",
+            actor=figure.name,
+            payload={"woken": True, "healer": healer.combatant_id},
+        )
 
 
 def run_turn(

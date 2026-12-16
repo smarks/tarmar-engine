@@ -206,14 +206,6 @@ class HealPriceTest(TestCase):
         chosen = policy.choose_option(state, state.by_id(CASTER)).chosen
         self.assertEqual((chosen.spell_key, chosen.target_id), ("heal", CASTER))
 
-    def test_one_who_is_down_is_left_to_a_player(self):
-        state = party()
-        state.by_id(FRIEND).conscious = False
-        state.by_id(FRIEND).fatigue = -5
-        cast_on_them = offered(state)[FRIEND]
-        self.assertEqual(cast_on_them.score, 0.0)
-        self.assertIn("wakes no one", cast_on_them.rationale)
-
 
 class HealAFriendTest(TestCase):
     def test_the_friend_named_is_healed(self):
@@ -239,13 +231,14 @@ class HealAFriendTest(TestCase):
         self.assertEqual(*logs)
         self.assertNotIn("target", logs[0][-1]["payload"])
 
-    def test_a_friend_who_is_down_is_healed_and_stays_down(self):
+    def test_a_friend_who_is_down_is_healed_and_wakes(self):
+        """What wakes a figure and what does not is in ``test_waking``."""
         state = party()
         state.by_id(FRIEND).conscious = False
         state.by_id(FRIEND).fatigue = -2
         cast(state, FRIEND, [PLAIN, FOUR])
         self.assertEqual(state.by_id(FRIEND).fatigue, 2)
-        self.assertFalse(state.by_id(FRIEND).conscious)
+        self.assertTrue(state.by_id(FRIEND).conscious)
 
     def test_a_figure_it_may_not_go_on_is_refused_before_anything_is_spent(self):
         beside = {"q": -1, "r": 0, "fatigue": 20}

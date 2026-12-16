@@ -421,6 +421,23 @@ recording before. With the STR term held at 0 it is 366 decisions and the same
 also has change nothing recorded here: run with them and without, every event
 and final state is equal.
 
+Re-recorded for #372's Heal that wakes a friend. Nobody wakes in the 26 battles
+above: every friend in them who is down and whom a Heal is offered on is kept
+down by more than lost Fatigue. So no event but a decision changed, no choice and no
+score, and no final state but for the mark that a Runaway emptied a figure's
+mana:
+
+* 28 decisions in 6 battles of teams word a Heal on such a friend anew: "and
+  more than lost Fatigue keeps them unconscious" where they said that healing
+  wakes no one;
+* 21 battles end with the mark on one figure or more.
+
+Two battles join the fixture: teams-mages on seed 166, run for twelve turns,
+where a Heal drawn from the menu wakes a friend in turn 8 who stands and fights
+on; and the same board played by the computer's own choices on seed 185, where
+it wakes one in turn 6. With the STR term held at 0 the same battles change, in
+the same 28 decisions.
+
 The battles are the replay guards' own (``replay_scenarios``), run two ways:
 
 * as they stand, under the default profile, every figure taking the AI's
@@ -624,7 +641,16 @@ def _battles() -> list[RecordedBattle]:
     shielded = [
         RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 38, 8)
     ]
-    return plain + mages + lifted + anchored + shielded
+    # A Heal wakes a friend (tarmar-studio #372): one drawn from the menu in
+    # turn 8, who then fights on, and one whom the computer, choosing for
+    # every figure, sets out to wake in turn 6.
+    woken = [
+        RecordedBattle("teams-mages", armed(scenarios["teams"]), magic, True, 166, 12),
+        RecordedBattle(
+            "teams-mages-played", armed(scenarios["teams"]), magic, False, 185, 10
+        ),
+    ]
+    return plain + mages + lifted + anchored + shielded + woken
 
 
 #: Every battle of the fixture.

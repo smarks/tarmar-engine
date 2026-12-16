@@ -46,6 +46,18 @@ class InjuryReactions:
         """Is the combatant felled by its current pools?"""
         raise NotImplementedError
 
+    def cause_is_known(self, combatant: CombatantState) -> bool:
+        """Do the rules say why an unconscious figure is down: its pools, or
+        a Runaway that emptied its mana? Healing wakes no figure a Game
+        Master put down for a reason of their own (tarmar-studio #372)."""
+        return self.unconscious(combatant) or combatant.emptied_by_runaway
+
+    def keeps_down(self, combatant: CombatantState) -> bool:
+        """Does any of that still hold, so that healing does not wake it?"""
+        return self.unconscious(combatant) or (
+            combatant.emptied_by_runaway and combatant.mana <= 0
+        )
+
     def survival_save_penalty(self, combatant: CombatantState) -> int | None:
         """This turn's survival-save penalty, or ``None`` for no save."""
         raise NotImplementedError

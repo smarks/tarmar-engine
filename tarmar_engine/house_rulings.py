@@ -84,6 +84,48 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "#372",
     ),
     HouseRuling(
+        "healing_wakes",
+        "Heal wakes an unconscious friend.",
+        True,
+        "tarmar_engine/engine.py _resolve_cast (_roll_and_resolve), _wake",
+        SPENCER,
+        "#372",
+    ),
+    HouseRuling(
+        "healing_wakes_when_nothing_else_keeps_it_down",
+        "An unconscious figure wakes when a healing spell, Heal or a working, "
+        "leaves nothing that keeps it down: Fatigue and Body both above 0, and "
+        "no mana emptied by a Runaway. Until then it is healed and stays "
+        "down. So a figure whose Fatigue ran out wakes as its Fatigue passes "
+        "0, and one with no Body left too wakes only once a strong roll has "
+        "given it some. Emptied mana keeps a figure down after the Runaway is "
+        "anchored, for nothing in a battle gives it back. One a Game Master put "
+        "down with its Fatigue and Body above 0 is not woken, and the dead "
+        "never are.",
+        "nothing left that keeps it down",
+        "tarmar_engine/reactions.py cause_is_known, keeps_down "
+        "(_resolve_cast, policy.py _chance_to_wake); "
+        "CombatantState.emptied_by_runaway (engine.py _feed_runaway)",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
+        "woken_figure_acts_next_turn",
+        "A woken figure lies where it fell, facing as it faced, with what it "
+        "has in hand. It takes no action that turn, nor a counter or a forced "
+        "retreat, whether or not it had acted before it fell, and has its "
+        "place in the order from the next turn's initiative. What the fall "
+        "ended stays ended: its hold, its craft and the spells it kept up on "
+        "friends, and its Dodge or Defend and any hand-to-hand too. Its own "
+        "continuing spells end in the phase 2 after a fall, as the page says, "
+        "so one that has woken by then may renew them.",
+        "the next turn",
+        "tarmar_engine/state.py CombatantState.may_act (phase_actions, "
+        "phase_forced_retreat, _oppose_cast); tarmar_engine/engine.py _wake",
+        RULING,
+        "#372",
+    ),
+    HouseRuling(
         "heal_strong_roll",
         "A casting roll is strong for a Heal when its success tier, in the "
         "injected magic rules, gives an effect bonus. With no magic rules, or "
@@ -130,13 +172,17 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "The AI prices a Heal or a Shield on a friend beside it as it prices "
         "one on itself, a Heal by the Fatigue it expects to restore and a "
         "Shield at the flat value of a buff, and takes itself first when the "
-        "two are worth the same. It leaves a friend who is down to a player: "
-        "healing wakes no one. A Shield on a figure someone else shields "
-        "already is worth nothing to it. It does not price the Body a strong "
-        "roll restores, the mana each turn's renewal will take, nor the "
-        "chance that the friend walks off before the spell is cast.",
+        "two are worth the same. Waking a friend is worth more: the chance "
+        "that the Heal's roll does it, at a value of its own, on top of the "
+        "Fatigue. A friend whom more than lost Fatigue keeps down it leaves to "
+        "a player, as it does a Shield on any friend who is down. A Shield on "
+        "a figure someone else shields already is worth nothing to it. It does "
+        "not price the Body a strong roll restores, the mana each turn's "
+        "renewal will take, nor the chance that the friend walks off before "
+        "the spell is cast.",
         "as on itself",
-        "tarmar_engine/policy.py _healing_cast, _buff_cast (_casts_of)",
+        "tarmar_engine/policy.py _healing_cast, _buff_cast (_casts_of), "
+        "_chance_to_wake, WAKE_SCORE (_healing_cast)",
         TACTIC,
         "#372",
     ),
@@ -1852,12 +1898,13 @@ HOUSE_RULINGS += (
     HouseRuling(
         "healing_working_names_its_figure",
         "A healing working heals the figure its craft named when that is the "
-        "caster or one of the caster's living teammates, conscious or not, "
-        "and the caster in every other case: an enemy named, a dead figure, "
-        "or none. It wakes no one: the engine has no path back to "
-        "consciousness. It heals at any distance, as no rule says how near "
-        "the figure must be, and restores no Body on a strong roll. Heal, "
-        "the catalog's spell, has rules of its own (heal_on_a_friend).",
+        "caster or one of the caster's living teammates, conscious or not, and "
+        "the caster in every other case: an enemy named, a dead figure, or "
+        "none. It wakes one who is down as Heal does "
+        "(healing_wakes_when_nothing_else_keeps_it_down). It heals at any "
+        "distance, as no rule says how near the figure must be, and restores "
+        "no Body on a strong roll. Heal, the catalog's spell, has rules of its "
+        "own (heal_on_a_friend).",
         "the caster or a living teammate",
         "tarmar_engine/engine.py _spell_recipient (_resolve_cast), _resolve_cast "
         "(_roll_and_resolve); tarmar_engine/state.py BattleState.teammates_of; "

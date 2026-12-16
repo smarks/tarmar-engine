@@ -2300,15 +2300,29 @@ Number as before, and takes 1 off the DEX a spell is aimed at that figure on.
   with the friend dead or gone it stops.
 - **Contests.** A countered Heal or Shield is pressed by casting it on the same
   figure.
-- **The AI** prices a friend as it prices itself, and leaves one who is down to
-  a player, since healing wakes no one. It puts no second Shield on a figure.
+- **Waking.** A healing spell, Heal or a working, wakes an unconscious figure
+  when it leaves nothing that keeps it down: Fatigue and Body both above 0, and
+  no mana emptied by a Runaway (`CombatantState.emptied_by_runaway`). A figure
+  a Game Master put down with both above 0 is not woken, nor are the dead. After
+  the `healed` status comes another, payload `woken` and `healer` (the caster's
+  id): "Brin wakes, lying where it fell, and can act from the next turn".
+  `CombatantState.woke_this_turn` holds it to that: it takes no action, counter
+  or forced retreat until then, though it is `active` at once, for who is still
+  in the fight and for whom an enemy may strike. What the fall ended stays
+  ended. Its own continuing spells end in the phase 2 after a fall, so one
+  woken by then may renew them.
+- **The AI** prices a friend as it prices itself, and waking one above that, by
+  the chance that the roll does it. It leaves to a player a friend whom more
+  than lost Fatigue keeps down, and a Shield on any who is down. It puts no
+  second Shield on a figure.
 - **Workings** that heal are as they were: any living teammate, at any
   distance, and no Body.
 - **Snapshot.** `friend_spells` and a Runaway's `target_id` are written only
   when set, beside the figures ("Rolling back to v0.9.32").
 
 The readings are in `tarmar_engine.house_rulings` (`heal_on_a_friend`,
-`heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
+`healing_wakes`, `healing_wakes_when_nothing_else_keeps_it_down`,
+`woken_figure_acts_next_turn`, `heal_strong_roll`, `spell_on_a_friend_beside`, `step_back_stays_by_the_friend`,
 `shield_on_a_friend`, `shield_against_spells`, `two_shields_count_once`,
 `friend_spell_ends_with_either`, `anchored_spell_stays_on_the_friend`,
 `ai_weighs_a_friend_as_itself`).

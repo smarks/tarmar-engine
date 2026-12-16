@@ -24,7 +24,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as sixteen changes
+#: :func:`recordings_hash` does. It is the #90 recording as seventeen changes
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -67,11 +67,14 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: (0dbc54f5c93c8405992ebeeb65fb46a545cc1afaa228731ffc2beda5deb8cebe); then
 #: tarmar-studio #363's payloads that tell how a roll came out
 #: (21820d29e60e5a06c1d8dfeb66379a6b4addec268e7cf8046c74910360618484); then
-#: v0.9.33's fuller words for a DODGE. The last fifteen were measured against
+#: v0.9.33's fuller words for a DODGE
+#: (b0893b7133cc791e93af82f36972d69c79e8a3a42012be66004b97280d4cd04f); then
+#: #372's Heal that wakes a friend, and the two battles added for it. The last
+#: sixteen were measured against
 #: the recording before them with the term held at 0. (The #90 recording itself
 #: hashed to abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "b0893b7133cc791e93af82f36972d69c79e8a3a42012be66004b97280d4cd04f"
+    "f3832933e8e0abda3400804767ef14594323b09b535a052a80aa678df5f5e4e6"
 )
 
 
@@ -115,8 +118,9 @@ class EventStreamRegressionTest(TestCase):
         # before the bonus holds once #88's, #115's, #65's, #89's and #116's
         # changes, #97's movement lines, tarmar-studio #248's survival-save
         # payloads, #368's Ball, #372's Heal and Shield, #363's outcomes and
-        # the words for a DODGE are in it (the constant says how that is
-        # known), event for event, and ends as it did.
+        # the words for a DODGE, and the Heal that wakes a friend, are in it
+        # (the constant says how that is known), event for event, and ends
+        # as it did.
         with without_strength_damage():
             recordings = {battle.key: recording(battle) for battle in BATTLES}
         self.assertEqual(

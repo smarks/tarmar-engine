@@ -109,6 +109,7 @@ from .spells import (
     get_spell,
 )
 from .state import (
+    CASTER_POOLS,
     BattleState,
     CombatantState,
     ContestState,
@@ -138,6 +139,10 @@ STAND_UP_SCORE = 5.0
 HURT_THRESHOLD = 0.5  # fraction of the hurt gauge below which caution kicks in
 BUFF_SCORE = 1.2  # flat value of a defensive continuing spell
 HEAL_SCORE_PER_POINT = 0.45
+# What waking a friend is worth beside the Fatigue it takes: a figure back in
+# the fight, about a good blow a turn. Any friend a Heal may wake is so worth
+# more than the same Fatigue on one still up.
+WAKE_SCORE = 3.0
 # A wounded beast guards itself: flat Defend bonus once its body gauge is
 # below HURT_THRESHOLD (beasts read the hurt gauge from body, not fatigue —
 # an animal presses on through exhaustion but shields a bleeding flank).
@@ -1810,6 +1815,29 @@ def same_recipient(caster: CombatantState, first: object, second: object) -> boo
     return (own if first is None else first) == (own if second is None else second)
 
 
+def _chance_to_wake(figure: CombatantState, spell: Spell) -> float | None:
+    """The chance that the dice of a healing spell that goes off wake an
+    unconscious figure, read as the engine reads it
+    (:meth:`.reactions.InjuryReactions.keeps_down`), or ``None`` for one that
+    no amount of them would: it is down for more than that spell restores, or
+    for no reason the rules know."""
+    reactions = TarmarReactions()
+    pool = spell.damage_pool
+
+    def wakes_with(restored: int) -> bool:
+        most = getattr(figure, CASTER_POOLS[pool])
+        now = min(most, getattr(figure, pool) + restored)
+        return not reactions.keeps_down(replace(figure, **{pool: now}))
+
+    needed = getattr(figure, CASTER_POOLS[pool]) - getattr(figure, pool)
+    if not reactions.cause_is_known(figure) or not wakes_with(needed):
+        return None
+    dice, sides, modifier = parse_dice_expression(spell.damage or "1d6")
+    ways = sum_ways(dice, sides)
+    waking = sum(count for total, count in ways.items() if wakes_with(total + modifier))
+    return waking / sum(ways.values())
+
+
 def _healing_cast(
     actor: CombatantState,
     figure: CombatantState,
@@ -1818,19 +1846,30 @@ def _healing_cast(
     casting: _CastingRoll,
 ) -> Candidate:
     """A healing spell's cast on one figure, weighed the same for a friend as
-    for the actor: by the Fatigue it is expected to restore. A figure that is
-    down is left to a player, since healing wakes no one, and the Body a
-    strong casting roll restores is not priced (house reading
+    for the actor: by the Fatigue it is expected to restore, and for one that
+    is down by the chance that it wakes too (:func:`_chance_to_wake`). One
+    that something besides Fatigue keeps down is left to a player, and the
+    Body a strong casting roll restores is not priced (house reading
     ``ai_weighs_a_friend_as_itself``)."""
     whom = "" if figure is actor else f" to {figure.name}"
     missing = figure.max_fatigue - figure.fatigue
     healed = min(missing, 3.5)
+    chance = None if figure.active else _chance_to_wake(figure, spell)
     if figure.active:
         value = product_of(casting.probability, healed, HEAL_SCORE_PER_POINT)
         worth = f"x {score_text(HEAL_SCORE_PER_POINT)} per point"
-    else:
+    elif chance is None:
         value = PLAYER_ONLY_SCORE
-        worth = "and the AI heals no one who is unconscious, since it wakes no one"
+        worth = "and more than lost Fatigue keeps them unconscious"
+    else:
+        # What the Fatigue is worth on anyone, and the waking on top of it.
+        each = product_of(healed, HEAL_SCORE_PER_POINT)
+        waking = product_of(chance, WAKE_SCORE)
+        value = product_of(casting.probability, each + waking)
+        worth = (
+            f"x {score_text(HEAL_SCORE_PER_POINT)} per point, plus P(wakes) "
+            f"{score_text(chance)} x {score_text(WAKE_SCORE)}"
+        )
     return Candidate(
         letter,
         f"CAST SPELL {spell.name}",

@@ -391,6 +391,11 @@ class CombatantState:
     # Turn state.
     alive: bool = True
     conscious: bool = True
+    #: Did a Runaway take the last of this figure's mana? While none has come
+    #: back, that alone keeps it unconscious, whatever its Fatigue and Body
+    #: (``reactions.InjuryReactions.keeps_down``, tarmar-studio #372). Written
+    #: to a snapshot only when set.
+    emptied_by_runaway: bool = False
     prone: bool = False
     # Fumble state (attack-rolls.md §7): off-balance costs −2 on the next
     # action, whatever that action is (tarmar-studio #811). Weapon stress
@@ -490,6 +495,10 @@ class CombatantState:
     #: until the next turn (``retreat.TarmarForcedRetreat.fresh_from_a_hold``,
     #: tarmar-studio #372). Written to a snapshot only when set.
     hold_ended_this_turn: bool = False
+    #: Did a healing spell wake this figure this turn? It is up in the fight
+    #: again, and does nothing of its own until the next turn (:attr:`may_act`,
+    #: tarmar-studio #372). Written to a snapshot only when set.
+    woke_this_turn: bool = False
     # Enemies this figure was adjacent to when it disengaged (option n) this
     # turn: a slower one may still strike it, at the adjDEX difference
     # (special-combat-situations.md, tarmar-studio #777).
@@ -545,6 +554,13 @@ class CombatantState:
         return self.alive and self.conscious
 
     @property
+    def may_act(self) -> bool:
+        """Still fighting, and not woken only this turn: a figure a healing
+        spell wakes acts from the next one (house reading
+        ``woken_figure_acts_next_turn``)."""
+        return self.active and not self.woke_this_turn
+
+    @property
     def footprint(self) -> tuple[tuple[int, int], ...]:
         """The hex cluster this figure occupies (head hex first)."""
         return hexes.footprint(self.position, self.facing, self.size_hexes)
@@ -586,6 +602,7 @@ class CombatantState:
         self.dealt_physical_hit_this_turn = False
         self.took_physical_hit_this_turn = False
         self.hold_ended_this_turn = False
+        self.woke_this_turn = False
         self.disengaged_from = []
         self.hits_this_turn = 0
         self.retreat_push_targets_this_turn = []

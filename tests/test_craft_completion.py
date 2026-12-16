@@ -718,13 +718,18 @@ class HealingTest(TestCase):
                     [event["message"] for event in events],
                 )
 
-    def test_a_teammate_who_is_down_is_healed_and_not_woken(self):
+    def test_a_teammate_who_is_down_is_healed_and_woken(self):
+        """As Heal wakes them, and from any distance (house reading
+        ``healing_wakes_when_nothing_else_keeps_it_down``)."""
         state = healing(3, conscious=False, fatigue=-4)
         events, _turn_runner = complete(state, [CAST_SUCCEEDS, [6]])
         teammate = state.by_id(3)
         self.assertEqual(teammate.fatigue, 2)
-        self.assertFalse(teammate.conscious)
+        self.assertTrue(teammate.conscious)
         self.assertEqual(status_payloads(events, "healed")[0]["target"], 3)
+        self.assertEqual(
+            status_payloads(events, "woken"), [{"woken": True, "healer": 1}]
+        )
 
     def test_the_healing_stops_at_the_healed_figures_own_maximum(self):
         # The teammate's Fatigue is 28 of 30; the caster's maximum is 40.

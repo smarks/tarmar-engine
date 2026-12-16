@@ -2737,11 +2737,11 @@ class TrueMagicRulingsTest(TestCase):
                 fatigue, healed = healed_by_naming(target, **teammate)
                 self.assertEqual(fatigue, [36, 20, 10])
                 self.assertNotIn("target", healed)
-        # A teammate who is down is healed, and stays down.
+        # A teammate who is down is healed, and wakes.
         state = healing(3, conscious=False, fatigue=-4)
         complete(state, [CAST_SUCCEEDS, [6]])
         self.assertEqual(state.by_id(3).fatigue, 2)
-        self.assertFalse(state.by_id(3).conscious)
+        self.assertTrue(state.by_id(3).conscious)
         # The teammate stands two hexes off. A Heal of the catalog's, which
         # reaches only one beside the caster, is refused and heals nobody.
         state = healing(3)
