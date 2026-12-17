@@ -76,7 +76,7 @@ from fractions import Fraction
 from itertools import count
 from typing import TypeVar
 
-from . import actions, burst, combat_math, hexes, movement, weapons
+from . import actions, burst, combat_math, hexes, movement, step_back, weapons
 from . import resolution as combat
 from .dice import parse_dice_expression, sum_ways
 from .magic import (
@@ -930,15 +930,16 @@ def _best_first(aimed: list[Candidate], every_target: bool) -> list[Candidate]:
 def _charge_candidate(
     actor: CombatantState,
     target: CombatantState,
-    passed_over: CombatantState | None,
+    passed_over: str,
     hurt: bool,
     letter: str,
 ) -> Candidate:
     """A CHARGE (b) at an enemy its jog ends beside, priced as the swing it
-    ends in; ``passed_over`` is the nearer enemy it cannot reach, if any."""
+    ends in; ``passed_over`` says why a nearer enemy is not charged instead,
+    or is empty when there is none."""
     forecast, rationale = _attack_forecast(actor, target, ranged=False)
-    if passed_over is not None:
-        rationale = f"{passed_over.name} is nearer but out of charge reach; {rationale}"
+    if passed_over:
+        rationale = f"{passed_over}; {rationale}"
     score, rationale = _beast_caution(actor, hurt, forecast.score, rationale)
     return _charge(letter, target, score, rationale, forecast)
 
@@ -962,7 +963,10 @@ def _charge(
 
 
 def _charge_target(
-    state: BattleState, actor: CombatantState, nearest: CombatantState
+    state: BattleState,
+    actor: CombatantState,
+    nearest: CombatantState,
+    steps_back: _StepsBackAhead,
 ) -> tuple[CombatantState | None, int]:
     """The enemy the AI's CHARGE ATTACK (b) strikes, and how far from
     ``nearest``, the nearest enemy, a jog at it would end.
@@ -970,18 +974,220 @@ def _charge_target(
     The charge's reach is where the engine's own approach ends, so a figure
     blocked short of the nearest enemy is not sent at it turn after turn to
     fall short; it charges the nearest enemy it can reach (tarmar-engine
-    #37), and ``None`` is returned with every enemy out of reach.
+    #37), and ``None`` is returned with every enemy out of reach. One it can
+    reach and not strike, who will step back before the blow, is passed over
+    the same way for one it can (tarmar-engine #140); with none to strike it
+    is the nearest reached, whose charge says why it is worth nothing.
     """
     distance = combat_math.figure_distance(actor, nearest)
-    if distance <= movement.CHARGE_REACH:
-        return nearest, distance
     arrival = distance
-    for index, (other, _now, approach) in enumerate(_approaches(state, actor, "b")):
-        if index == 0:
+    reached: list[CombatantState] = []
+    if distance <= movement.CHARGE_REACH:
+        if steps_back.lands(nearest, "b"):
+            return nearest, distance
+        reached.append(nearest)
+    for index, (other, now, approach) in enumerate(_approaches(state, actor, "b")):
+        if index == 0 and not reached:
             arrival = approach.distance
-        if movement.charge_reaches(approach):
-            return other, arrival
-    return None, arrival
+        if now <= movement.CHARGE_REACH or movement.charge_reaches(approach):
+            if steps_back.lands(other, "b"):
+                return other, arrival
+            reached.append(other)
+    return (reached[0] if reached else None), arrival
+
+
+def _steps_back_this_turn(state: BattleState) -> list[CombatantState]:
+    """The figures that have chosen, this turn, an option that steps them back
+    in Final Movement (:func:`.step_back.is_owed`): an archer who shoots, a
+    caster who casts out of an engagement."""
+    return [figure for figure in state.combatants if step_back.is_owed(figure)]
+
+
+def _board_after_the_steps_back(state: BattleState) -> BattleState:
+    """A copy of the board once every step back owed is taken.
+
+    They are stepped in roster order, since the board does not hold the
+    turn's order; it matters only where one steps into another's way. Nor
+    does it hold what a figure that yielded another option will do in the
+    same phase, which is left out."""
+    board = copy.deepcopy(state)
+    for figure in _steps_back_this_turn(board):
+        step_back.take(board, figure)
+    return board
+
+
+def _charge_arrival(
+    state: BattleState, actor: CombatantState, target: CombatantState, letter: str
+) -> CombatantState | None:
+    """``actor`` as it stands when the jog of a CHARGE ATTACK (either ending)
+    at ``target`` ends beside it, turned to face it as the engine turns it: a
+    copy, or ``None`` for a jog that ends short, as one does too when the
+    charger's body of two or three hexes is not beside the target once
+    turned."""
+    if combat_math.figure_distance(actor, target) <= movement.CHARGE_REACH:
+        arrival = replace(actor)
+    else:
+        approach = movement.default_approach(state, actor, letter, target)
+        if not approach.route or not movement.charge_reaches(approach):
+            return None
+        arrival = _at_route_end(actor, approach)
+    movement.turn_towards(state, arrival, target.position)
+    if not combat_math.figures_adjacent(arrival, target):
+        return None
+    return arrival
+
+
+def _enters(
+    board: BattleState, mover: CombatantState, target: CombatantState, letter: str
+) -> bool:
+    """Has a CHARGE ATTACK that ends in hand-to-hand its way in close on
+    ``board``? Always so for one that ends in a swing."""
+    return (
+        letter != actions.CHARGE_HTH_OPTION
+        or combat_math.hth_entry_reason(board, mover, target) is not None
+    )
+
+
+def _who_moves(target: CombatantState, there: CombatantState) -> str:
+    """Who has moved by the time of the blow, for a rationale: the target,
+    stepped or only turned, or else the others who owed a step.
+
+    Args:
+        target: The target as it stands now.
+        there: The same figure once every step back owed is taken.
+    """
+    if there.position != target.position:
+        return f"{target.name} steps back"
+    if there.facing != target.facing:
+        return f"{target.name} turns"
+    return "the archers and casters step back or turn"
+
+
+class _StepsBackAhead:
+    """What the steps back owed this turn do to a figure's charges.
+
+    An enemy that has chosen to shoot or cast steps back in Final Movement,
+    after a plain charge has jogged to it and before one held for Final
+    Movement jogs (tarmar-engine #140). Before this the two copies scored the
+    same, the plain one was listed first, and the AI charged an archer turn
+    after turn and fell short each time. Both are judged by the board as it
+    stands when the blow comes, with every step owed taken on it and not the
+    target's alone: one behind the target may step first and leave it room,
+    or step into the charge's way.
+
+    An enemy that has not chosen yet is priced alike either way, and the plain
+    charge, first on the menu, is taken: it engages the enemy, who may then
+    not step away.
+    """
+
+    def __init__(self, state: BattleState, actor: CombatantState) -> None:
+        self._state = state
+        self._actor = actor
+        self.any = bool(_steps_back_this_turn(state))
+        self._later = _board_after_the_steps_back(state) if self.any else state
+
+    def lands(self, target: CombatantState, letter: str) -> bool:
+        """Does a charge at ``target``, whom its jog comes up beside as the
+        board stands, strike it, made now or held for Final Movement?"""
+        return not self.any or not (
+            self.why_not_now(target, letter) and self.why_not_held(target, letter)
+        )
+
+    def steps(self, enemy: CombatantState) -> bool:
+        """Does ``enemy`` take a step back this turn, as the board stands?"""
+        return self._later.by_id(enemy.combatant_id).position != enemy.position
+
+    def why_not_now(self, target: CombatantState, letter: str) -> str:
+        """Why a charge made in Initial Movement would not strike ``target``,
+        or ``""`` when it would."""
+        arrival = _charge_arrival(self._state, self._actor, target, letter)
+        if arrival is None:
+            return f"the jog ends short of {target.name}"
+        board = copy.deepcopy(self._state)
+        mover = board.by_id(self._actor.combatant_id)
+        mover.position, mover.facing = arrival.position, arrival.facing
+        for figure in _steps_back_this_turn(board):
+            step_back.take(board, figure)
+        there = board.by_id(target.combatant_id)
+        who = _who_moves(target, there)
+        if not combat_math.figures_adjacent(mover, there):
+            away = combat_math.hexes_text(combat_math.figure_distance(mover, there))
+            return (
+                f"{who} in Final Movement, {away} from where the jog ends, so the "
+                "charge falls short"
+            )
+        if not _enters(board, mover, there, letter):
+            return f"{who} in Final Movement, and there is then no way in close"
+        return ""
+
+    def why_not_held(self, target: CombatantState, letter: str) -> str:
+        """Why a charge held for Final Movement would not strike ``target``,
+        or ``""`` when it would."""
+        there = self._later.by_id(target.combatant_id)
+        mover = self._later.by_id(self._actor.combatant_id)
+        arrival = _charge_arrival(self._later, mover, there, letter)
+        if arrival is None:
+            if there.position != target.position:
+                return (
+                    f"{target.name} steps back first, out of reach of the jog in "
+                    "Final Movement"
+                )
+            if _charge_arrival(self._state, self._actor, target, letter) is None:
+                return f"the jog ends short of {target.name}"
+            return (
+                "the archers and casters step back or turn first, and the jog in "
+                f"Final Movement then ends short of {target.name}"
+            )
+        if not _enters(self._later, arrival, there, letter):
+            who = _who_moves(target, there)
+            return (
+                f"{who} first, and there is then no way in close from where the "
+                "jog ends"
+            )
+        return ""
+
+    def priced(self, charges: list[Candidate]) -> _ChargesPriced:
+        """One option's charges, each scored as the blow it ends in, priced
+        by whether the enemy is still there to strike.
+
+        A charge that scores nothing, or is a player's alone, keeps its
+        score.
+        """
+        if not self.any:
+            return _ChargesPriced(now=charges, held=charges)
+        now: list[Candidate] = []
+        held: list[Candidate] = []
+        for charge in charges:
+            if charge.score <= 0 or not isinstance(charge.target_id, int):
+                now.append(charge)
+                held.append(charge)
+                continue
+            target = self._state.by_id(charge.target_id)
+            now.append(_struck_out(charge, self.why_not_now(target, charge.letter)))
+            held.append(_struck_out(charge, self.why_not_held(target, charge.letter)))
+        return _ChargesPriced(now=now, held=held)
+
+
+@dataclass(frozen=True)
+class _ChargesPriced:
+    """One CHARGE ATTACK option's candidates, each as it is worth made in
+    Initial Movement and as it is worth held for Final Movement."""
+
+    now: list[Candidate]
+    held: list[Candidate]
+
+
+def _struck_out(charge: Candidate, why: str) -> Candidate:
+    """``charge`` worth nothing, its rationale saying ``why``, and no forecast:
+    there is no blow to give the odds of. Unchanged when ``why`` is empty."""
+    if not why:
+        return charge
+    return replace(
+        charge,
+        score=0.0,
+        forecast=None,
+        rationale=f"{charge.rationale}; but {why} = {score_text(0.0)}",
+    )
 
 
 @dataclass(frozen=True)
@@ -6787,13 +6993,21 @@ def _score_options(
     )
 
     hurt = _hurt_fraction(actor) < HURT_THRESHOLD
+    # An archer that has chosen to shoot steps back before a charge's blow
+    # (tarmar-engine #140).
+    steps_back = _StepsBackAhead(state, actor)
     # Whom the AI's CHARGE ATTACK (b) strikes, read once for the charge and
     # for the MOVE (a) it leaves nothing to gain by.
     charged, charge_arrival = (
-        _charge_target(state, actor, enemy)
+        _charge_target(state, actor, enemy, steps_back)
         if "b" in letters and enemy is not None
         else (None, 0)
     )
+    # Does that charge strike, now or held for Final Movement?
+    charge_lands = charged is not None and steps_back.lands(charged, "b")
+    # Each CHARGE ATTACK option's candidates as they are worth held for Final
+    # Movement, by the option's key, for its yielded copy.
+    held_charges: dict[str, list[Candidate]] = {}
     # What DEFEND (k) and DISENGAGE (n) are both priced by: the blows the
     # adjacent enemies' own menus would aim at the figure, read once.
     incoming_blows = (
@@ -6906,7 +7120,7 @@ def _score_options(
                         f"no clear path within {combat_math.hex_span_text(run)} run "
                         "gets nearer to any enemy, so moving gains nothing"
                     )
-                elif charged is target:
+                elif charged is target and charge_lands:
                     # The flat scores below stand for the blow a move sets
                     # up. The CHARGE ATTACK on this menu makes that blow this
                     # turn, at a jog that costs no Fatigue, where MOVE runs
@@ -6975,16 +7189,29 @@ def _score_options(
                 candidates.append(_charge(letter, target, score, rationale))
             else:
                 # The nearest enemy, when the charge passes it over.
-                passed_over = None if target is enemy else enemy
-                candidates.append(
-                    _charge_candidate(actor, target, passed_over, hurt, letter)
-                )
+                passed_over = ""
+                if target is not enemy:
+                    if charge_arrival > movement.CHARGE_REACH:
+                        why = "out of charge reach"
+                    elif steps_back.steps(enemy):
+                        why = "steps back before the blow"
+                    else:
+                        why = "no charge would strike them"
+                    passed_over = f"{enemy.name} is nearer but {why}"
+                charges = [_charge_candidate(actor, target, passed_over, hurt, letter)]
                 if every_target:
                     # Every other enemy the jog ends beside, nearest first, by
                     # the reach test the AI's own pick above makes
                     # (movement.charge_reaches, #50).
-                    candidates.extend(
-                        _charge_candidate(actor, other, passed_over, hurt, letter)
+                    charges.extend(
+                        _charge_candidate(
+                            actor,
+                            other,
+                            # The one passed over says nothing of itself.
+                            "" if other is enemy else passed_over,
+                            hurt,
+                            letter,
+                        )
                         for other, now, approach in _approaches(state, actor, letter)
                         if other is not target
                         and (
@@ -6992,6 +7219,9 @@ def _score_options(
                             or movement.charge_reaches(approach)
                         )
                     )
+                priced = steps_back.priced(charges)
+                candidates.extend(priced.now)
+                held_charges[letter] = priced.held
         elif letter == "c":
             # What the dodge guards against is the shots that may be loosed
             # at the figure, so it is priced by them, as DEFEND is by the
@@ -7374,7 +7604,9 @@ def _score_options(
                 charges.append(
                     _charge(letter, charge.target, score, rationale, forecast)
                 )
-            candidates.extend(_best_first(charges, every_target))
+            priced = steps_back.priced(charges)
+            candidates.extend(_best_first(priced.now, every_target))
+            held_charges[letter] = _best_first(priced.held, every_target)
         elif letter in rearm_choices:
             choice = rearm_choices[letter]
             if choice is None:
@@ -7385,11 +7617,12 @@ def _score_options(
                 )
             )
         elif actions.is_yielded(letter):
-            # The yielded copy of the option, at each target it is offered at.
-            bases = [
-                candidate
-                for candidate in candidates
-                if candidate.letter == actions.base_option(letter)
+            # The yielded copy of the option, at each target it is offered at:
+            # a charge's as it is worth once the steps back are taken, any
+            # other's as the option itself.
+            base_letter = actions.base_option(letter)
+            bases = held_charges.get(base_letter) or [
+                candidate for candidate in candidates if candidate.letter == base_letter
             ]
             candidates.extend(
                 replace(

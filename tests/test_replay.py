@@ -144,6 +144,15 @@ EXERCISED: dict[tuple[str, int], tuple[str, str]] = {
     ("duel", 3): ("#817", "initiative 1d6: [3] -1"),
     ("teams", 3): ("#817", "initiative 1d6: [6] = 6"),
     **{("skirmish", seed): ("#776/#815", "ONE LAST SHOT") for seed in SEEDS},
+    # These two reach a charge at an archer about to step back first.
+    **{
+        ("skirmish", seed): (
+            "tarmar-engine #140",
+            "became 'Forecast — Sword chooses CHARGE ATTACK (YIELD: MOVE IN FINAL "
+            "MOVEMENT)",
+        )
+        for seed in (3, 5)
+    },
     ("teams", 1): ("#779", "forces Blue Two back a hex"),
     ("teams", 4): ("#779", "forces Red Two back a hex"),
     ("armoured", 7): ("#817", "initiative 1d6: [3] = 3"),

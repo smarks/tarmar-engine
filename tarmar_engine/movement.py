@@ -155,6 +155,26 @@ def footprint_clear(
     )
 
 
+def turn_towards(
+    state: BattleState, combatant: CombatantState, target_hex: Hex
+) -> bool:
+    """Turn the figure to face ``target_hex``, and say whether it turned.
+
+    A multi-hex footprint rotates with its facing; when the rotated body would
+    overlap another figure or leave the arena, the figure keeps its old facing
+    (the rules publish no partial-rotation case).
+    """
+    new_facing = hexes.direction_towards(combatant.position, target_hex)
+    if new_facing == combatant.facing:
+        return False
+    if combatant.size_hexes > 1 and not footprint_clear(
+        state, combatant, combatant.position, new_facing
+    ):
+        return False
+    combatant.facing = new_facing
+    return True
+
+
 def step_away_hex(
     state: BattleState, combatant: CombatantState, threat: CombatantState
 ) -> Hex | None:

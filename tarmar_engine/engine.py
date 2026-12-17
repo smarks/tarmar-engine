@@ -69,7 +69,16 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from . import actions, burst, combat_math, hexes, movement, policy, weapons
+from . import (
+    actions,
+    burst,
+    combat_math,
+    hexes,
+    movement,
+    policy,
+    step_back,
+    weapons,
+)
 from . import resolution as combat
 from .dice import parse_dice_expression
 from .magic import (
@@ -102,7 +111,6 @@ from .profile import TARMAR, RulesProfile
 from .reactions import KEPT_DOWN_WORDS, KeptDownBy
 from .spells import (
     AIM_DICE,
-    SPELLS,
     BurstRules,
     Spell,
     get_spell,
@@ -261,10 +269,6 @@ class HandToHandRecordError(RuntimeError):
     engine defect, raised where it is first seen rather than left for a
     later turn to read wrong."""
 
-
-# Distance archers/casters try to keep open with their phase-4 adjustment.
-PREFERRED_STANDOFF = 3
-WALK_SLOW_MAX = 2
 
 EventSink = Callable[[dict], None]
 
@@ -1096,23 +1100,13 @@ class TurnRunner:
     ) -> None:
         """Rotate toward ``target_hex`` — unless a multi-hex body cannot swing.
 
-        A multi-hex footprint rotates with its facing; when the rotated body
-        would overlap another figure or leave the arena, the figure keeps its
-        old facing (the rules publish no partial-rotation case). A body that
+        :func:`.movement.turn_towards` turns it, or leaves it. A body that
         swings away from a hand-to-hand partner parts the pair
         (:meth:`_part_those_left_behind`, ruling 17); a move that turns its
         figure at the end passes ``part=False`` and parts after writing its
         own line, so the line saying the pair parted follows the move.
         """
-        new_facing = hexes.direction_towards(combatant.position, target_hex)
-        if new_facing == combatant.facing:
-            return
-        if combatant.size_hexes > 1 and not self._footprint_clear(
-            combatant, combatant.position, new_facing
-        ):
-            return
-        combatant.facing = new_facing
-        if part:
+        if movement.turn_towards(self.state, combatant, target_hex) and part:
             self._part_those_left_behind(combatant)
 
     def push_back(self, pusher: CombatantState, victim: CombatantState) -> None:
@@ -1307,32 +1301,17 @@ class TurnRunner:
         """Face the chosen target, if it is up, or the hex the chosen cast is
         aimed at, unless the combatant stands in it (:meth:`face_towards`,
         whose ``part`` this passes on). A cast put on the combatant or on a
-        friend beside it turns it nowhere (:meth:`_recipient_named`)."""
-        aimed_hex = self._aimed_hex(combatant)
+        friend beside it turns it nowhere (:func:`.step_back.recipient_named`)."""
+        aimed_hex = step_back.aimed_hex(combatant)
         if aimed_hex is not None and aimed_hex != combatant.position:
             self.face_towards(combatant, aimed_hex, part=part)
-        if combatant.chosen_target is None or self._recipient_named(combatant):
+        if combatant.chosen_target is None or step_back.recipient_named(
+            self.state, combatant
+        ):
             return
         target = self.state.by_id(combatant.chosen_target)
         if target.active:
             self.face_towards(combatant, target.position, part=part)
-
-    def _recipient_named(self, combatant: CombatantState) -> CombatantState | None:
-        """The figure the combatant's chosen cast names to have its spell put
-        on, for a catalog spell that may go on the caster or a friend beside
-        them (:attr:`.spells.Spell.friend_beside`); ``None`` for another
-        option or spell, and for a cast that names no one, which is the
-        caster's own."""
-        if (
-            actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS
-            or combatant.chosen_target is None
-        ):
-            return None
-        # A key no spell has is cast_spell's error to raise, not this one's.
-        spell = SPELLS.get(combatant.chosen_spell)
-        if spell is None or not spell.friend_beside:
-            return None
-        return self.state.by_id(combatant.chosen_target)
 
     def _recipient_refused(self, caster: CombatantState, spell: Spell) -> bool:
         """Does the chosen cast name a figure its spell may not be put on as
@@ -1356,20 +1335,6 @@ class TurnRunner:
             },
         )
         return True
-
-    @staticmethod
-    def _aimed_hex(combatant: CombatantState) -> hexes.Hex | None:
-        """The hex the combatant's option is aimed at, or ``None`` for none:
-        the one place the engine reads ``chosen_target_hex``, which a caller
-        may have set to a list (:func:`.hexes.as_hex`). ``None`` too for what
-        is no hex at all, which :meth:`_aim_refused` refuses in words when
-        the combatant acts."""
-        if combatant.chosen_target_hex is None:
-            return None
-        try:
-            return hexes.as_hex(combatant.chosen_target_hex)
-        except ValueError:
-            return None
 
     def move_to_destination(self, combatant: CombatantState) -> None:
         """A gait option's move to its chosen hex (tarmar-engine #20).
@@ -1489,112 +1454,23 @@ class TurnRunner:
         self._pay_gait_fatigue(combatant, gait)
 
     def kite_step(self, combatant: CombatantState) -> None:
-        """Phase-4 walk-slow adjustment: open distance to the nearest enemy.
-
-        The player did not choose this step, so it never takes a caster into
-        the hex their cast is aimed at, nor into the burst of one that
-        strikes an area (house reading ``step_back_shuns_the_aim``): another
-        hex farther from the enemy is taken, or none. The turn to face that
-        enemy, made whether or not a step is, swings no part of a large body
-        into it either: the caster then keeps its facing. A part that is in
-        it already holds no turn back.
-
-        Nor does either take a caster away from a friend beside them whom
-        their cast names (:meth:`_recipient_named`; house reading
-        ``step_back_stays_by_the_friend``).
-        """
-        enemies = self.state.enemies_of(combatant)
-        if not enemies:
+        """Phase-4 walk-slow adjustment: open distance to the nearest enemy
+        (:func:`.step_back.take`)."""
+        taken = step_back.take(self.state, combatant)
+        if taken is None:
             return
-        nearest = min(
-            enemies,
-            key=lambda enemy: (
-                hexes.distance(combatant.position, enemy.position),
-                enemy.combatant_id,
-            ),
-        )
-        shunned = self._hexes_aimed_at(combatant)
-        friend = self._recipient_named(combatant)
-        if friend is not None and not combat_math.figures_adjacent(combatant, friend):
-            friend = None
-
-        def leaves_the_friend(body: tuple[hexes.Hex, ...]) -> bool:
-            return friend is not None and not hexes.figures_adjacent(
-                body, friend.footprint
-            )
-
-        start = combatant.position
-        steps = 0
-        for _step in range(WALK_SLOW_MAX):
-            if (
-                hexes.distance(combatant.position, nearest.position)
-                >= PREFERRED_STANDOFF
-            ):
-                break
-            away = hexes.direction_towards(nearest.position, combatant.position)
-            candidates = [away, (away + 1) % 6, (away - 1) % 6]
-            moved = False
-            for direction in candidates:
-                destination = hexes.add(combatant.position, direction)
-                if not self._footprint_clear(combatant, destination, combatant.facing):
-                    continue
-                if hexes.distance(destination, nearest.position) <= hexes.distance(
-                    combatant.position, nearest.position
-                ):
-                    continue
-                # The body as it steps, and as it turns to the enemy after.
-                turned = hexes.direction_towards(destination, nearest.position)
-                bodies = [
-                    hexes.footprint(destination, facing, combatant.size_hexes)
-                    for facing in (combatant.facing, turned)
-                ]
-                if any(
-                    not shunned.isdisjoint(body) or leaves_the_friend(body)
-                    for body in bodies
-                ):
-                    continue
-                combatant.position = destination
-                steps += 1
-                moved = True
-                break
-            if not moved:
-                break
-        turned = hexes.direction_towards(combatant.position, nearest.position)
-        body = hexes.footprint(combatant.position, turned, combatant.size_hexes)
-        swung_into = set(body).difference(combatant.footprint)
-        if shunned.isdisjoint(swung_into) and not leaves_the_friend(body):
-            self.face_towards(combatant, nearest.position, part=False)
-        if steps:
+        if taken.steps:
             combatant.moved_this_turn = True
             self.emit(
                 "movement",
-                f"{combatant.name} steps {hexes.hexes_text(steps)} back from "
-                f"{nearest.name}{_net_text(start, combatant.position)}",
+                f"{combatant.name} steps {hexes.hexes_text(taken.steps)} back from "
+                f"{taken.nearest.name}{_net_text(taken.start, combatant.position)}",
                 actor=combatant.name,
                 payload=_movement_payload(
-                    start, combatant.position, "walk (slow)", steps
+                    taken.start, combatant.position, "walk (slow)", taken.steps
                 ),
             )
         self._part_those_left_behind(combatant)
-
-    def _hexes_aimed_at(self, combatant: CombatantState) -> frozenset[hexes.Hex]:
-        """The hexes the combatant's chosen cast strikes if it lands where it
-        is aimed, as the board stands: the hex it names, and the whole burst
-        of a spell that has one, around that hex or the figure it names. None
-        for another option, or a spell for one figure that names a figure."""
-        if actions.base_option(combatant.chosen_letter) not in actions.CAST_OPTIONS:
-            return frozenset()
-        center = self._aimed_hex(combatant)
-        # A key no spell has is cast_spell's error to raise, not a step's.
-        spell = SPELLS.get(combatant.chosen_spell)
-        if spell is None or spell.burst is None:
-            return frozenset() if center is None else frozenset({center})
-        if center is None:
-            target = self._living_target(combatant, combatant.chosen_target)
-            if target is None:
-                return frozenset()
-            center = burst.center_on(combatant, target)
-        return frozenset(burst.burst_at(self.state, spell.burst, center).cells)
 
     def _pay_gait_fatigue(self, combatant: CombatantState, gait: str) -> None:
         """Charge a turn's movement at ``gait`` its Fatigue, if it costs any
@@ -1982,27 +1858,8 @@ class TurnRunner:
         self, combatant: CombatantState, target_id: int | None
     ) -> CombatantState | None:
         """The figure named if still a valid mark, else the nearest active
-        enemy.
-
-        Args:
-            combatant: Who acts.
-            target_id: The figure the action names: the combatant's chosen
-                target, or the one a casting carries.
-        """
-        if target_id is not None:
-            target = self.state.by_id(target_id)
-            if target.active:
-                return target
-        enemies = self.state.enemies_of(combatant)
-        if not enemies:
-            return None
-        return min(
-            enemies,
-            key=lambda enemy: (
-                hexes.distance(combatant.position, enemy.position),
-                enemy.combatant_id,
-            ),
-        )
+        enemy (:func:`.step_back.living_target`)."""
+        return step_back.living_target(self.state, combatant, target_id)
 
     def _blow_lands_in_close(
         self, attacker: CombatantState, defender: CombatantState
@@ -3621,7 +3478,7 @@ class TurnRunner:
             spell,
             push_mana=push_mana,
             target_id=combatant.chosen_target,
-            target_hex=self._aimed_hex(combatant),
+            target_hex=step_back.aimed_hex(combatant),
             true_cast=true_cast,
             roll_target=attribute_score(combatant, spell.attribute),
             versus=spell.attribute,
@@ -3641,7 +3498,7 @@ class TurnRunner:
         named = caster.chosen_target_hex
         if named is None:
             return False
-        target_hex = self._aimed_hex(caster)
+        target_hex = step_back.aimed_hex(caster)
         if actions.base_option(caster.chosen_letter) in policy.AIMING_OPTIONS:
             reason = policy.aim_refusal(self.state, caster, caster.chosen_spell, named)
         else:
@@ -5975,7 +5832,7 @@ class TurnRunner:
             and actions.base_option(caster.chosen_letter) in actions.CAST_OPTIONS
             and caster.chosen_spell == contest.spell_key
             and policy.same_recipient(caster, caster.chosen_target, contest.target_id)
-            and TurnRunner._aimed_hex(caster) == contest.target_hex
+            and step_back.aimed_hex(caster) == contest.target_hex
         )
 
     def _end_contest(self, caster: CombatantState, reason: str) -> None:

@@ -2691,6 +2691,41 @@ down.
 
 The reading is `spell_damage_armour` in `tarmar_engine.house_rulings`.
 
+## A charge at an archer who will step back (v0.9.37)
+
+An archer who shoots, and a caster who casts, steps back up to two hexes in
+Final Movement. A plain CHARGE ATTACK jogs before that step, so it ended beside
+an archer who then stepped away from it, and fell short. The AI did this turn
+after turn: the charge held for Final Movement scored exactly the same, and a
+tie goes to the option listed first (tarmar-engine #140).
+
+Each charge is now priced by whether the enemy is still there to strike:
+
+| The enemy | Plain charge | Held for Final Movement |
+| --- | --- | --- |
+| has chosen to shoot or cast, and will step away | 0.000 | the blow |
+| has chosen to, and has nowhere to step | the blow, if it needs no way in close that their turn to face it shuts | the same |
+| has not chosen yet | the blow, and first of the two | the blow |
+
+The last row is why a plain charge is still right for a figure that moves
+first: it engages the archer, who may then not step away.
+
+Every step back owed is taken on the board each charge is judged by, not the
+target's alone: a figure behind the target may step first and leave it room, or
+step into the charge's way. The AI passes over a nearer enemy whom neither
+charge will strike for one that a charge will.
+
+- **What an app sees.** A charge that will not land has a score of 0, no
+  `forecast`, and a rationale that ends with the reason: "but Bowman steps back
+  in Final Movement, 3 hexes from where the jog ends, so the charge falls short
+  = 0.000". The AI's CHARGE ATTACK may name another target than before, when the
+  nearest enemy is one that no charge will strike; its rationale says so. Only
+  the two CHARGE ATTACK options and their held copies change, and a MOVE, which
+  now gives way to a charge only where one of them lands.
+- **`tarmar_engine.step_back`** is the step itself, moved out of the engine's
+  turn runner so that the engine and the forecast take the same one.
+  `PREFERRED_STANDOFF` and `WALK_SLOW_MAX` moved there with it.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
