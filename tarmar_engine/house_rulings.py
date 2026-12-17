@@ -152,7 +152,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "a living teammate in the next hex",
         "tarmar_engine/policy.py recipient_refusal, spell_recipients; "
         "tarmar_engine/engine.py _recipient_refused (cast_spell), "
-        "_recipient_named (_face_chosen_target)",
+        "_face_chosen_target; tarmar_engine/step_back.py recipient_named",
         RULING,
         "#372",
     ),
@@ -165,7 +165,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "stand. The friend's own moves are the friend's: a Shield stays on "
         "one who walks away.",
         "steps elsewhere or stands",
-        "tarmar_engine/engine.py kite_step",
+        "tarmar_engine/step_back.py take",
         RULING,
         "#372",
     ),
@@ -425,7 +425,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "it, is the engine's too: a caster whose body it would swing into "
         "those hexes keeps the facing they have.",
         "steps elsewhere or stands",
-        "tarmar_engine/engine.py _hexes_aimed_at (kite_step)",
+        "tarmar_engine/step_back.py hexes_aimed_at (take)",
         RULING,
         "#365, #368",
     ),
@@ -466,7 +466,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "The phase-4 step of a disengaged missile or cast option (f, h) is at "
         "most 2 hexes; the engaged cast (r) is 'Shift/still' and takes none (#34).",
         2,
-        "tarmar_engine/engine.py WALK_SLOW_MAX",
+        "tarmar_engine/step_back.py WALK_SLOW_MAX",
         PAGE + ": movement.md, 'Walk (slow) | Up to 2 hex'",
         "#826",
     ),
@@ -475,7 +475,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "An archer or caster uses its phase-4 step to open the range to 3 "
         "hexes from the nearest enemy.",
         3,
-        "tarmar_engine/engine.py PREFERRED_STANDOFF",
+        "tarmar_engine/step_back.py PREFERRED_STANDOFF",
         TACTIC,
         "#826",
     ),

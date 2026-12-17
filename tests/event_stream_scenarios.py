@@ -483,6 +483,17 @@ now, so two more join the fixture: teams-mages on seed 289, where one drawn from
 the menu wakes a friend in turn 9, and the same board played by the computer on
 seed 10, where it wakes one in turn 8. Each friend stands up and acts again.
 
+Re-recorded for v0.9.37, where a charge at a figure about to step back is
+priced by whether it lands (tarmar-engine #140). 23 of the 32 battles changed.
+In 22 only a menu did, in the plain CHARGE ATTACK (b) and no other candidate:
+it scores 0.000 and says why, where it scored the blow. No choice, roll or
+final state of those differs. In skirmish on seed 1, played by the computer,
+the Sword then holds its charge for Final Movement where it charged and fell
+short, and the battle goes another way from there. With the pricing taken out
+(``policy._StepsBackAhead`` handing back the charges it is given and finding
+that each lands), every battle logs the recording before, event for event, so
+moving the step back into ``step_back`` changed nothing.
+
 The battles are the replay guards' own (``replay_scenarios``), but for the
 dagger and the pike, run two ways:
 

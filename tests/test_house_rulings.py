@@ -21,6 +21,7 @@ from tarmar_engine import (
     movement,
     policy,
     spells,
+    step_back,
 )
 from tarmar_engine.house_rulings import (
     HOUSE_RULINGS,
@@ -111,7 +112,7 @@ class HouseRulingsRecordTest(TestCase):
         )
         caster.chosen_letter = "h"
         caster.chosen_target_hex = (-3, 0)
-        self.assertIn((-3, 0), runner._hexes_aimed_at(caster))
+        self.assertIn((-3, 0), step_back.hexes_aimed_at(runner.state, caster))
         self.assertEqual(
             ruling("felled_by_their_own_spell").value,
             {"debt_roll": False, "drain": True},
@@ -293,8 +294,10 @@ class HouseRulingsRecordTest(TestCase):
 
     def test_geometry_and_tactics(self):
         self.assertEqual(hexes.HEXES_PER_MEGAHEX_STEP, ruling("megahex_step").value)
-        self.assertEqual(engine.WALK_SLOW_MAX, ruling("walk_slow_step").value)
-        self.assertEqual(engine.PREFERRED_STANDOFF, ruling("preferred_standoff").value)
+        self.assertEqual(step_back.WALK_SLOW_MAX, ruling("walk_slow_step").value)
+        self.assertEqual(
+            step_back.PREFERRED_STANDOFF, ruling("preferred_standoff").value
+        )
 
     def test_armour_goes_by_how_a_spell_reaches_a_figure(self):
         from tarmar_engine import combat_math

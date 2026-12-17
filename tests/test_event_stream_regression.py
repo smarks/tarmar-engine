@@ -8,7 +8,8 @@ threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
 #116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
 tarmar-studio #248's survival-save payloads, #368's bursting Ball
-and its price, and #372's Heal and Shield on a friend);
+and its price, #372's Heal and Shield on a friend, and #140's charge at a
+figure about to step back);
 each is run here on the current engine and compared event for event, a
 decision's whole menu included, and by the state it ends in.
 """
@@ -24,7 +25,7 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 
 #: SHA-256 of the recording without tarmar-rules#4's STR damage bonus, every
 #: battle's recording keyed by battle and serialized as
-#: :func:`recordings_hash` does. It is the #90 recording as eighteen changes
+#: :func:`recordings_hash` does. It is the #90 recording as the changes below
 #: left it, each in what ``event_stream_scenarios`` names and nowhere else:
 #: MOVE and DISENGAGE scored by what they buy, which tarmar-engine #88
 #: recorded on the engine before the bonus
@@ -83,12 +84,14 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: v0.9.35's "and" between names
 #: (bae82fa8272c78abec08e6e307bccc9a83f168a67a1b158a3a615447ddc9bf54); then
 #: tarmar-studio #403's Ball that no armour stops, with the words for that, and
-#: the two battles added for the friend a Heal wakes. The last twenty-two were
-#: measured against the recording before them with the term held at 0. (The #90
-#: recording itself hashed to
+#: the two battles added for the friend a Heal wakes
+#: (9526cab90d551d717b1538f28e62ea39de80e47e93a863615850c3c6717e2055); then
+#: tarmar-engine #140's charge at a figure about to step back. The last
+#: twenty-three were measured against the recording before them with the term
+#: held at 0. (The #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "9526cab90d551d717b1538f28e62ea39de80e47e93a863615850c3c6717e2055"
+    "443c2516f21866db005d36e68a1b43fe1a1f10c62bd494269f75355227897d87"
 )
 
 
