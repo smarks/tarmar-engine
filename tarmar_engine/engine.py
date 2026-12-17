@@ -253,6 +253,9 @@ HTH_ENDED = "hth_ended"
 #: made, naming which of the two were in a grapple that ended this turn
 #: (tarmar-studio #372).
 RETREAT_BARRED_BY_A_HOLD = "retreat_barred_by_a_hold"
+#: The payload key of the line saying a figure that might force a retreat
+#: chose not to (tarmar-studio #385).
+RETREAT_NOT_FORCED = "retreat_not_forced"
 #: The payload key of a DEFEND's line for what Weapon Parry adds to its Target
 #: Number bonus, present only when it adds something (tarmar-studio #372).
 WEAPON_PARRY_KEY = "weapon_parry"
@@ -309,9 +312,12 @@ def _movement_payload(
     }
 
 
-#: Chooses a forced retreat's hex and whether the pusher advances:
-#: ``(state, pusher, victim, hexes, may_advance) -> RetreatChoice``.
-RetreatChooser = Callable[..., "policy.RetreatChoice"]
+#: Chooses whether to force a retreat, its hex and whether the pusher advances:
+#: ``(state, pusher, victim, hexes, may_follow) -> RetreatChoice``. ``hexes``
+#: is empty for an enemy with nowhere to go, who saves or falls if pushed;
+#: ``may_follow`` is those of them a push to which the pusher may follow.
+#: ``None`` says the question was never put: no push, and no line about it.
+RetreatChooser = Callable[..., "policy.RetreatChoice | None"]
 
 
 class RollRecord(Protocol):
@@ -410,8 +416,9 @@ class TurnRunner:
         self.sink = sink
         self.profile = profile or TARMAR
         self.phase = 0
-        # special-combat-situations.md lets the pusher choose the retreat hex
-        # and whether to advance (#779); the default is the AI's choice.
+        # special-combat-situations.md lets the pusher choose whether to push,
+        # the retreat hex and whether to advance (#779, tarmar-studio #385);
+        # the default is the AI's choice.
         self.choose_retreat = choose_retreat or policy.choose_retreat
         # The combatant whose phase-5 action is being taken off-balance: the
         # fumble's "−2 to your next action" lands on that one action, whatever
@@ -615,16 +622,26 @@ class TurnRunner:
         if faults:
             raise HandToHandRecordError(f"after {where}: " + "; ".join(faults))
 
-    def _part_those_left_behind(self, *figures: CombatantState) -> None:
+    def _part_those_left_behind(
+        self, *figures: CombatantState, driven_from: CombatantState | None = None
+    ) -> None:
         """Part each figure that has just moved from every hand-to-hand
         partner it is no longer beside, on both records
         (:meth:`.BattleState.part_hand_to_hand_out_of_reach`), and say so:
         one ``status`` event a figure, its payload naming them
         (:data:`HTH_ENDED`). Every move calls it: a step, a shift, a push and
         the pusher's advance, a turn of a body more than a hex long (ruling
-        17)."""
+        17).
+
+        Args:
+            figures: Those that moved, the first of them first.
+            driven_from: In a Forced Retreat, the pusher, whom the figure
+                pushed is parted from though the two are still side by side.
+        """
         for figure in figures:
-            parted = self.state.part_hand_to_hand_out_of_reach(figure)
+            parted = self.state.part_hand_to_hand_out_of_reach(
+                figure, driven_from=driven_from
+            )
             if not parted:
                 continue
             names = combat_math.listed_text(other.name for other in parted)
@@ -1114,10 +1131,30 @@ class TurnRunner:
 
         "Push enemy back 1 hex in any direction", "Choose to advance into
         vacated hex or stand still", and only when there is no retreat hex
-        at all, "enemy rolls 3d6 ≤ DEX or falls" (#779). The hex and the
-        advance are the retreat chooser's; the rules offer the choices.
+        at all, "enemy rolls 3d6 ≤ DEX or falls" (#779). Whether to push, the
+        hex and the advance are the retreat chooser's; the rules offer the
+        choices. A push ends hand-to-hand between the two, though the pusher
+        follow (Spencer's ruling of 2026-12-16, tarmar-studio #385).
+
+        A chooser that answers ``None`` was never put the question, as when a
+        host closes the turn before its player has answered: nobody is pushed
+        and no line says a push was declined.
         """
         destinations = self.profile.retreat.retreat_hexes(self.state, pusher, victim)
+        may_follow = self.profile.retreat.hexes_to_follow(pusher, victim, destinations)
+        choice = self.choose_retreat(
+            self.state, pusher, victim, destinations, may_follow
+        )
+        if choice is None:
+            return
+        if not choice.push:
+            self.emit(
+                "info",
+                f"{pusher.name} does not push {victim.name} back",
+                actor=pusher.name,
+                payload={RETREAT_NOT_FORCED: True, "victim": victim.combatant_id},
+            )
+            return
         if not destinations:
             # injury-thresholds-death.md's "−2 to your rolls" reaches this
             # save too: the page lists it (#817).
@@ -1152,35 +1189,28 @@ class TurnRunner:
                 )
             return
         vacated = victim.position
-        # A multi-hex pusher cannot follow one hex cleanly, so it may not
-        # advance; a single-hex pusher may, unless the victim's shifted body
-        # still covers the vacated hex.
-        choice = self.choose_retreat(
-            self.state,
-            pusher,
-            victim,
-            destinations,
-            hexes.footprint_size_class(pusher.size_hexes) == 1,
-        )
-        if choice.destination not in destinations:
+        destination = choice.destination
+        if destination is None:
+            raise ValueError(f"{victim.name} is pushed, and no hex is named")
+        if destination not in destinations:
             raise ValueError(
                 f"{victim.name} cannot be pushed "
-                f"{hexes.bearing(victim.position, choice.destination).text}, to "
-                f"{choice.destination}"
+                f"{hexes.bearing(victim.position, destination).text}, to "
+                f"{destination}"
             )
-        destination = choice.destination
+        if choice.advance and destination not in may_follow:
+            raise ValueError(
+                f"{pusher.name} cannot follow {victim.name} "
+                f"{hexes.bearing(victim.position, destination).text}, to "
+                f"{destination}"
+            )
         victim.position = destination
-        advanced = (
-            choice.advance
-            and hexes.footprint_size_class(pusher.size_hexes) == 1
-            and vacated not in victim.footprint
-        )
-        if advanced:
+        if choice.advance:
             pusher.position = vacated
         self.emit(
             "movement",
             f"{pusher.name} forces {victim.name} back a hex"
-            + (" and advances" if advanced else ""),
+            + (" and advances" if choice.advance else ""),
             actor=pusher.name,
             payload={
                 "victim": victim.combatant_id,
@@ -1188,7 +1218,7 @@ class TurnRunner:
                 "pusher_to": list(pusher.position),
             },
         )
-        self._part_those_left_behind(victim, pusher)
+        self._part_those_left_behind(victim, pusher, driven_from=pusher)
 
     def survival_saves(self) -> None:
         """:data:`SURVIVAL_SAVE_DICE` ≤ CON for every combatant deep below
@@ -6365,8 +6395,9 @@ def run_turn(
     """Run exactly one full turn of the battle. Mutates ``state``.
 
     ``profile`` selects the rules profile; omitted, the Tarmar profile runs.
-    ``choose_retreat`` picks each forced retreat's hex and whether the pusher
-    advances (#779); omitted, the AI's :func:`policy.choose_retreat` does.
+    ``choose_retreat`` decides whether each forced retreat is made, its hex and
+    whether the pusher advances (#779, tarmar-studio #385); omitted, the AI's
+    :func:`policy.choose_retreat` does.
     """
     TurnRunner(state, roller, sink, profile=profile, choose_retreat=choose_retreat).run(
         choose_option

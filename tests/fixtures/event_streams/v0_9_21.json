@@ -6339,7 +6339,7 @@
 ["roll", "Red One survival 3d6: [4, 3, 6] = 13 vs TN 12 (need 12 or less) \u2014 dies", "c3adb1086e14071d"],
 ["death", "Red One dies", "763ba568de92ee7e"]
 ]},
-"reach-seed5": {"final_state": "f1a88f22609bab90", "events": [
+"reach-seed5": {"final_state": "e449fed05f9f9713", "events": [
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "08464ad041441f80"],
 ["roll", "Dirk initiative 1d6: [5] +1 = 6", "027262e9d0857480"],
 ["roll", "Piker initiative 1d6: [3] = 3", "023a91601456f879"],
@@ -6393,7 +6393,7 @@
 ["roll", "Piker escape 4d6: [2, 4, 5, 1] = 12 vs DEX 11 (need 11 or less) \u2014 still in", "09f406ef9b73568f"],
 ["info", "Piker fails to disengage and remains in hand-to-hand", "01764f42c16028da"],
 ["phase", "Phase 6: Forced Retreat", "d086e1cd97a00026"],
-["movement", "Dirk forces Piker back a hex and advances", "cca1d8b5a44b94dd"],
+["info", "Dirk does not push Piker back", "397d6f976023a72f"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "3cfedb0dc0d77b76"],
 ["roll", "Dirk initiative 1d6: [5] +1 = 6", "7214a2923862adc2"],
 ["roll", "Piker initiative 1d6: [2] = 2", "13e606775f74d52f"],
@@ -6409,7 +6409,7 @@
 ["action", "Dirk closes and strikes Piker with Dagger at 1 hex (d20 +5 vs TN 11): fumble", "df6c97a296606a05"],
 ["status", "Dirk's Dagger takes stress (Breaks on a second fumble)", "b7ab460736b00a5a"],
 ["roll", "Piker escape 4d6: [2, 4, 3, 2] = 11 vs DEX 11 (need 11 or less) \u2014 breaks away", "0ac909fee0138a1b"],
-["movement", "Piker disengages from hand-to-hand with Dirk and steps to the east", "df90202553c499d3"],
+["movement", "Piker disengages from hand-to-hand with Dirk and steps to the east", "298bae319ac5b44b"],
 ["phase", "Phase 6: Forced Retreat", "affb87a68d20fb3e"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "fd3ebb3502619407"],
 ["roll", "Dirk initiative 1d6: [4] +1 = 5", "31def5b6b53e1a72"],
@@ -6418,7 +6418,7 @@
 ["phase", "Phase 2: Renew Spells \u2014 DEX+INT+WIS order, high to low", "db49d47ad8e97ef0"],
 ["phase", "Phase 3: Initial Movement \u2014 initiative order; move or yield", "d103ebefccc19949"],
 ["decision", "Forecast \u2014 Dirk chooses CHARGE ATTACK (b): Charge Piker: Dagger at 2 hexes, d20 +1 vs TN 11 \u2014 P(hit) 0.550 (11 of 20 faces) x 1.449 expected damage (1d6 less 3 armour stops) = 0.797", "a9b13b52b165aaa3"],
-["movement", "Dirk jogs 1 hex toward Piker, ending 1 hex east of their start", "22440529f572359d"],
+["movement", "Dirk jogs 1 hex toward Piker, ending 1 hex east of their start", "ee56f95d5070d1f5"],
 ["decision", "Forecast \u2014 Piker chooses ATTACK (j): Strike Dirk: Pike at 1 hex, d20 +0 vs TN 15 \u2014 P(hit) 0.300 (6 of 20 faces) x 7.517 expected damage (2d6+2 less 3 armour stops) = 2.255", "3b04fa55543387d6"],
 ["phase", "Phase 4: Final Movement \u2014 those who yielded now move", "aac6066f6bd6796a"],
 ["phase", "Phase 5: Actions \u2014 adjusted-DEX order, high to low", "134148c0224b9b65"],
@@ -6448,7 +6448,7 @@
 ["action", "Piker attacks Dirk with Pike at 1 hex (d20 +0 vs TN 15): fumble", "ca12ca61b17de776"],
 ["status", "Piker is off-balance (\u22122 to your next action)", "d01fe626626d1023"],
 ["phase", "Phase 6: Forced Retreat", "56e339af1c263969"],
-["movement", "Piker forces Dirk back a hex and advances", "b6b8f53332485868"],
+["movement", "Piker forces Dirk back a hex and advances", "9da9a6c3abb86f05"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "bbbd530091104742"],
 ["roll", "Dirk initiative 1d6: [2] = 2", "8ae04b911334234b"],
 ["roll", "Piker initiative 1d6: [2] = 2", "5ef6a1f3b91f0c79"],
@@ -6483,7 +6483,7 @@
 ["info", "Piker fails to disengage and remains in hand-to-hand", "8b41ab11a5579208"],
 ["phase", "Phase 6: Forced Retreat", "6fec602a4f123456"]
 ]},
-"reach-seed14": {"final_state": "60f03f656eeec24e", "events": [
+"reach-seed14": {"final_state": "ab351eb9c3cd2047", "events": [
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "08464ad041441f80"],
 ["roll", "Dirk initiative 1d6: [1] +1 = 2", "441c7d6efbe49fe9"],
 ["roll", "Piker initiative 1d6: [5] = 5", "893e8e616124aae8"],
@@ -6538,7 +6538,7 @@
 ["roll", "Piker escape 4d6: [6, 4, 4, 1] = 15 vs DEX 11 (need 11 or less) \u2014 still in", "2f803dbce9b7a13f"],
 ["info", "Piker fails to disengage and remains in hand-to-hand", "d070c94119f739bf"],
 ["phase", "Phase 6: Forced Retreat", "6a31e848853205dc"],
-["movement", "Dirk forces Piker back a hex and advances", "24bbb6947b12f16b"],
+["info", "Dirk does not push Piker back", "a691f0bd664a5169"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "8412fdade23312ff"],
 ["roll", "Dirk initiative 1d6: [3] +1 = 4", "f18f97b912f826ad"],
 ["roll", "Piker initiative 1d6: [2] = 2", "696eae8f6880385d"],
@@ -6573,7 +6573,7 @@
 ["roll", "Piker escape 4d6: [6, 6, 3, 2] = 17 vs DEX 11 (need 11 or less) \u2014 still in", "a18398524459e8c2"],
 ["info", "Piker fails to disengage and remains in hand-to-hand", "3239281898d5d708"],
 ["phase", "Phase 6: Forced Retreat", "3892550e31e1120c"],
-["movement", "Dirk forces Piker back a hex and advances", "7a277dfeb74053ed"],
+["info", "Dirk does not push Piker back", "782cc0865e81ecf2"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "0c6222f8a1097912"],
 ["roll", "Dirk initiative 1d6: [1] +1 = 2", "e84c075df7b452a8"],
 ["roll", "Piker initiative 1d6: [6] = 6", "0d592943332d6c08"],
@@ -6587,7 +6587,7 @@
 ["roll", "Dirk attack 1d20: [3] +5 = 8 vs TN 11 (need 11+) \u2014 miss", "96b01d85ac1ee06a"],
 ["action", "Dirk closes and strikes Piker with Dagger at 1 hex (d20 +5 vs TN 11): miss", "cb78ebe7946a03e6"],
 ["roll", "Piker escape 4d6: [1, 5, 3, 1] = 10 vs DEX 11 (need 11 or less) \u2014 breaks away", "58e45681358af9c7"],
-["movement", "Piker disengages from hand-to-hand with Dirk and steps to the east", "369dac7858b6912d"],
+["movement", "Piker disengages from hand-to-hand with Dirk and steps to the east", "7cb8b3218b19b086"],
 ["phase", "Phase 6: Forced Retreat", "d6c4823f3274e0cf"],
 ["phase", "Phase 1: Initiative \u2014 every combatant rolls 1d6 + adjDEX modifier", "c559100e5e8b808f"],
 ["roll", "Dirk initiative 1d6: [1] +1 = 2", "1067743ca04ec08c"],
@@ -6596,7 +6596,7 @@
 ["phase", "Phase 2: Renew Spells \u2014 DEX+INT+WIS order, high to low", "f66c200773e19fff"],
 ["phase", "Phase 3: Initial Movement \u2014 initiative order; move or yield", "2779fd6e28c95a09"],
 ["decision", "Forecast \u2014 Piker chooses CHARGE ATTACK (b): Charge Dirk: Pike at 2 hexes, d20 +0 vs TN 15 \u2014 P(hit) 0.300 (6 of 20 faces) x 7.517 expected damage (2d6+2 less 3 armour stops) = 2.255", "a43a18b8d6747cab"],
-["movement", "Piker jogs 1 hex toward Dirk, ending 1 hex west of their start", "98929798a235671f"],
+["movement", "Piker jogs 1 hex toward Dirk, ending 1 hex west of their start", "26311f08f066bd2c"],
 ["decision", "Forecast \u2014 Dirk chooses STEP INSIDE (y): Get inside Piker's Pike: the free attack, d20 +0 vs TN 15 \u2014 P(hit) 0.300 (6 of 20 faces) x 7.517 expected damage (2d6+2 less 3 armour stops) = 2.255, does damage and stops them 0.300 of the time, so inside in an expected 1 / (1 - 0.300) = 1.429 turns, 2.932 taken a turn until then. Inside, Dirk strikes for 1.031 a turn, 0.000 taken, until Piker breaks away, P(escape) 0.239, in 4.184 turns; then one at weapon's length and in again, so 0.773 dealt and 0.975 taken a turn over every 6.613 turns. So Piker (11 Fatigue) falls in 14.263 turns and Dirk (10 Fatigue) falls in 11.572 turns: 8.92 damage over 11.572 turns = 0.771 a turn. Fighting at weapon's length deals 3.535 in 4.435 turns, less, so their strike's 0.797 a turn counts for as much more as stepping inside deals: 0.797 x 2.523 = 2.011", "971d6bce650c9efc"],
 ["phase", "Phase 4: Final Movement \u2014 those who yielded now move", "f947e07790b49dc6"],
 ["phase", "Phase 5: Actions \u2014 adjusted-DEX order, high to low", "86d49395a45c06f4"],
@@ -6623,6 +6623,6 @@
 ["roll", "Piker escape 4d6: [5, 1, 6, 6] = 18 vs DEX 11 (need 11 or less) \u2014 still in", "3ec58080ad3d8e2a"],
 ["info", "Piker fails to disengage and remains in hand-to-hand", "9ad3652c2651a78c"],
 ["phase", "Phase 6: Forced Retreat", "c3f12512c1090899"],
-["movement", "Dirk forces Piker back a hex and advances", "dc16d72f0317c880"]
+["info", "Dirk does not push Piker back", "73916a4e209291e9"]
 ]}
 }

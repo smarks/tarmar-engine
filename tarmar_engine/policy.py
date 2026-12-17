@@ -2940,10 +2940,18 @@ def _grappler_decision(
 
 @dataclass(frozen=True)
 class RetreatChoice:
-    """Where a forced retreat pushes its victim, and whether the pusher follows."""
+    """What a figure that may force a retreat does with it.
 
-    destination: tuple[int, int]
+    Attributes:
+        destination: The hex the enemy is pushed into: one of those offered,
+            or ``None`` where none was, or with no push.
+        advance: Does the pusher follow into the hex the enemy left?
+        push: ``False`` lets the enemy stay where it is (tarmar-studio #385).
+    """
+
+    destination: tuple[int, int] | None
     advance: bool
+    push: bool = True
 
 
 def choose_retreat(
@@ -2951,7 +2959,7 @@ def choose_retreat(
     pusher: CombatantState,
     victim: CombatantState,
     destinations: list[tuple[int, int]],
-    may_advance: bool,
+    may_follow: list[tuple[int, int]],
 ) -> RetreatChoice:
     """The AI's forced-retreat choice (special-combat-situations.md, #779).
 
@@ -2959,10 +2967,52 @@ def choose_retreat(
     ... or stand still". The AI takes the first hex offered — straight back
     whenever that is clear, as the engine always pushed — and follows the
     victim in unless it fights with a missile weapon, which wants the room.
+
+    A push ends hand-to-hand, so a figure with a dagger in hand lets an enemy
+    it is in close with be, where a push would give that enemy the room for a
+    longer weapon (:func:`_stays_in_close`). Every other push is made, the one
+    at an enemy with nowhere to go among them: it parts nobody, and they save
+    or fall.
     """
+    if destinations and _stays_in_close(state, pusher, victim):
+        return RetreatChoice(destination=None, advance=False, push=False)
+    straight_back = destinations[0] if destinations else None
     return RetreatChoice(
-        destination=destinations[0],
-        advance=may_advance and not pusher.weapon.is_missile,
+        destination=straight_back,
+        advance=straight_back in may_follow and not pusher.weapon.is_missile,
+    )
+
+
+def _stays_in_close(
+    state: BattleState, pusher: CombatantState, victim: CombatantState
+) -> bool:
+    """Is ``pusher`` better off in hand-to-hand with ``victim`` than pushing?
+
+    It is with a short weapon in hand against an enemy with a longer one in
+    hand, slung, or lying where the enemy stands or beside it. Over 1000
+    seeded fights each (tarmar-studio #385, 2026-12-16) a nimbler figure with
+    a dagger won 767 this way and 592 by always pushing against a pike, both
+    at Fatigue 14, and 842 and 614 at Fatigue 30. Against a Broadsword it won
+    910 and 902, within chance.
+
+    Against an enemy with nothing longer, pushing won more. Bare hands push:
+    staying won them a little more against a pike (323 to 295) but less
+    against plate (179 to 219) and a bow (971 to 1000). A bow has no length,
+    and a beast takes up no weapon, so neither is stayed in close with.
+    """
+    if (
+        victim.is_beast
+        or victim.combatant_id not in pusher.hth_with
+        or not weapons.has_short_weapon(pusher)
+    ):
+        return False
+    to_hand = [victim.weapon, *victim.spare_weapons]
+    to_hand += [
+        lying.weapon for lying in weapons.ground_weapons_in_reach(state, victim)
+    ]
+    return any(
+        not weapon.is_missile and not weapons.fits_in_close(weapon)
+        for weapon in to_hand
     )
 
 

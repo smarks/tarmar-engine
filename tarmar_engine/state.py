@@ -843,7 +843,7 @@ class BattleState:
         return [combatant for combatant in self.combatants if combatant.active]
 
     def part_hand_to_hand_out_of_reach(
-        self, figure: CombatantState
+        self, figure: CombatantState, *, driven_from: CombatantState | None = None
     ) -> list[CombatantState]:
         """Part ``figure`` from every active hand-to-hand partner no longer
         beside it, on both records, and return them (Spencer's ruling 17 of
@@ -855,7 +855,16 @@ class BattleState:
         out of the fight, nothing reads it (``movement.in_hand_to_hand``
         reads only active partners, and :meth:`hand_to_hand_record_faults`
         skips it), and the next turn's start prunes it, as it prunes one
-        felled beside the figure."""
+        felled beside the figure.
+
+        Args:
+            figure: The figure that moved.
+            driven_from: A partner it is parted from even beside it: the one
+                that pushed it back in a Forced Retreat and followed, since
+                "Whatever moves the two of you apart puts you back at
+                weapon's length" (Spencer's ruling of 2026-12-16,
+                tarmar-studio #385).
+        """
         parted = [
             other
             for other in self.combatants
@@ -865,7 +874,10 @@ class BattleState:
                 other.combatant_id in figure.hth_with
                 or figure.combatant_id in other.hth_with
             )
-            and not hexes.figures_adjacent(figure.footprint, other.footprint)
+            and (
+                other is driven_from
+                or not hexes.figures_adjacent(figure.footprint, other.footprint)
+            )
         ]
         for other in parted:
             if other.combatant_id in figure.hth_with:

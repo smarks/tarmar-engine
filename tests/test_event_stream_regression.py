@@ -8,8 +8,9 @@ threats, tarmar-rules#4's STR damage bonus, twice for #88's MOVE and
 DISENGAGE scores, #115's MOVE for a figure with no weapon in hand,
 #116's CHARGE ATTACK into hand-to-hand, #97's moves ending at a bearing,
 tarmar-studio #248's survival-save payloads, #368's bursting Ball
-and its price, #372's Heal and Shield on a friend, and #140's charge at a
-figure about to step back);
+and its price, #372's Heal and Shield on a friend, #140's charge at a
+figure about to step back, and tarmar-studio #385's push that ends
+hand-to-hand);
 each is run here on the current engine and compared event for event, a
 decision's whole menu included, and by the state it ends in.
 """
@@ -86,12 +87,14 @@ RECORDED: dict[str, dict] = json.loads(FIXTURE.read_text())
 #: tarmar-studio #403's Ball that no armour stops, with the words for that, and
 #: the two battles added for the friend a Heal wakes
 #: (9526cab90d551d717b1538f28e62ea39de80e47e93a863615850c3c6717e2055); then
-#: tarmar-engine #140's charge at a figure about to step back. The last
-#: twenty-three were measured against the recording before them with the term
+#: tarmar-engine #140's charge at a figure about to step back
+#: (443c2516f21866db005d36e68a1b43fe1a1f10c62bd494269f75355227897d87); then
+#: tarmar-studio #385's push that ends hand-to-hand. The last
+#: twenty-four were measured against the recording before them with the term
 #: held at 0. (The #90 recording itself hashed to
 #: abd1f844dd2fff591e02dbf11b1331689c109d85eba2ff4e9c580aa0d012a7c5.)
 RECORDING_BEFORE_STRENGTH_DAMAGE_SHA256 = (
-    "443c2516f21866db005d36e68a1b43fe1a1f10c62bd494269f75355227897d87"
+    "ed3d9e1d9dc290f41f9cc20ac28e4078127ec76630f2e1515f045f4e4ccf4658"
 )
 
 

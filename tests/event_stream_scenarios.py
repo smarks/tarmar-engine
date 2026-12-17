@@ -494,6 +494,12 @@ short, and the battle goes another way from there. With the pricing taken out
 that each lands), every battle logs the recording before, event for event, so
 moving the step back into ``step_back`` changed nothing.
 
+Re-recorded for v0.9.38, where a push ends hand-to-hand though the pusher
+follow (tarmar-studio #385), so the AI with a dagger lets an enemy with a longer
+weapon be. Two of the 32 battles changed, reach on seeds 5 and 14: Dirk, dagger
+in hand and in hand-to-hand with Piker, forced them back; now "Dirk does not
+push Piker back", and the battle goes another way from there.
+
 The battles are the replay guards' own (``replay_scenarios``), but for the
 dagger and the pike, run two ways:
 

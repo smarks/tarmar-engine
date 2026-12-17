@@ -143,10 +143,11 @@ def chosen(state: BattleState, figure_id: int = 1) -> str:
     return policy.choose_option(state, state.by_id(figure_id)).chosen.letter
 
 
-def play_turn(state: BattleState, seed: int = 0) -> None:
-    engine.run_turn(
-        state, SeededStubRoller(seed), lambda _event: None, policy.choose_option
-    )
+def play_turn(state: BattleState, seed: int = 0) -> list[dict]:
+    """Play one turn, the AI on both sides; its events."""
+    events: list[dict] = []
+    engine.run_turn(state, SeededStubRoller(seed), events.append, policy.choose_option)
+    return events
 
 
 def charges_into_close(state: BattleState, figure_id: int) -> bool:
@@ -785,8 +786,21 @@ class TheChargeIntoCloseTest(TestCase):
             "moving gains nothing over it",
             move.rationale,
         )
-        play_turn(state)
-        self.assertTrue(movement.in_hand_to_hand(state, figure))
+        # It strikes in close, and only a push parts the two again as the turn
+        # ends (tarmar-studio #385).
+        said = [event["message"] for event in play_turn(state)]
+        self.assertTrue(
+            [
+                line
+                for line in said
+                if line.startswith("Figure closes and strikes Partner")
+            ],
+            said,
+        )
+        pushed = any(" back a hex" in line for line in said)
+        parted = any("is no longer in hand-to-hand with" in line for line in said)
+        self.assertEqual(parted, pushed)
+        self.assertNotEqual(movement.in_hand_to_hand(state, figure), parted)
 
     def test_a_weapon_its_jog_goes_to_comes_first(self):
         """The Broadsword four hexes behind a figure in leather: the charge
