@@ -647,11 +647,13 @@ class HthBreakAwayTest(TestCase):
         scored 0.813 to the swing's 0.985).
 
         Whole fights bear it out at all three: over 100 seeds a DEX 10
-        swordsman holding to its swing (j) fells the archer in 9.62, 10.27
-        and 13.18 turns, and holding to breaking away (v) in 12.95, 13.51 and
-        16.33, felling it in every fight on each course. Dropping the sword
-        to punch (t) is no better than the swing at 3 and 4 Fatigue (9.59,
-        10.92) and the slowest of the three at 8 (18.66).
+        swordsman holding to its swing (j) fells the archer in 7.77, 8.15
+        and 10.07 turns, and holding to breaking away (v) in 9.48, 9.75 and
+        12.44. It fells it in 97 fights or more on each course. Dropping the
+        sword to punch (t) takes 11.24, 12.82 and 15.15, and fells it in 85,
+        82 and 68.
+        (All are shorter since a push parts the two, tarmar-studio #385: the
+        sword swung free of close combat has no -4.)
 
         The swordsman is held to its course only while its Broadsword is in
         hand (:func:`holding_to`): once it has lost it, a fumble's drop or
@@ -661,7 +663,7 @@ class HthBreakAwayTest(TestCase):
                 struck, struck_fights = mean_turns_to_fell_the_archer(fatigue, "j")
                 escaped, escaped_fights = mean_turns_to_fell_the_archer(fatigue, "v")
                 self.assertLess(struck, escaped)
-                self.assertGreaterEqual(min(struck_fights, escaped_fights), 98)
+                self.assertGreaterEqual(min(struck_fights, escaped_fights), 97)
             with self.subTest(fatigue=fatigue):
                 state = fighter_and_archer(fighter_dexterity=10)
                 state.by_id(2).fatigue = fatigue
@@ -1106,8 +1108,9 @@ class HthBreakAwayTest(TestCase):
         while its hand holds a dagger, so a figure sent rolling for the
         sword behind it got free, walked back in with the dagger and rolled
         again, some 20 partings a fight. The slung sword counts for nothing
-        while the dagger is in hand, and whole seeded fights part about
-        once."""
+        while the dagger is in hand, and a figure breaks away about 1.6
+        times a whole seeded fight. A push parts the pair too (tarmar-studio
+        #385) and is not counted: nobody rolled to get free."""
         bare = {**PLATE, "weapon": WeaponState()}
 
         def build():
@@ -1130,16 +1133,15 @@ class HthBreakAwayTest(TestCase):
             state = build()
             first, second = state.by_id(1), state.by_id(2)
             roller = SeededStubRoller(seed)
-            in_close = True
             turns = 0
             while first.active and second.active and turns < 150:
                 turns += 1
-                engine.run_turn(
-                    state, roller, lambda _event: None, policy.choose_option
+                events: list[dict] = []
+                engine.run_turn(state, roller, events.append, policy.choose_option)
+                partings += sum(
+                    "disengages from hand-to-hand" in event["message"]
+                    for event in events
                 )
-                still_in_close = movement.in_hand_to_hand(state, first)
-                partings += in_close and not still_in_close
-                in_close = still_in_close
         self.assertLess(partings / fights, 2)
 
     def test_a_weapon_is_worth_rolling_for_at_twice_the_strike(self):
@@ -3409,7 +3411,16 @@ class StaleChoiceInHandToHandTest(TestCase):
             return choosing("l", 1)(board, actor)
 
         events = []
-        engine.run_turn(state, SeededStubRoller(0), events.append, choose)
+        # Nobody is pushed: a push at the turn's end would part the two again.
+        engine.run_turn(
+            state,
+            SeededStubRoller(0),
+            events.append,
+            choose,
+            choose_retreat=lambda *_board: policy.RetreatChoice(
+                destination=None, advance=False, push=False
+            ),
+        )
         self.assertIn(1, archer.hth_with)
         refusals = [
             event
@@ -3785,7 +3796,7 @@ class StaleDisengageAndTheRecordsTest(TestCase):
         self.assertEqual(state.hand_to_hand_record_faults(), [])
 
     def test_a_push_that_leaves_a_partner_behind_parts_both_records(self):
-        def no_advance(_state, _pusher, _victim, destinations, _may_advance):
+        def no_advance(_state, _pusher, _victim, destinations, _may_follow):
             """Straight back, two hexes from the pusher, which stays."""
             self.assertIn((2, 0), destinations)
             return policy.RetreatChoice(destination=(2, 0), advance=False)
@@ -3820,13 +3831,26 @@ class StaleDisengageAndTheRecordsTest(TestCase):
             ],
         )
 
-    def test_a_push_the_pusher_follows_keeps_the_pair_in_close(self):
+    def test_a_push_the_pusher_follows_parts_the_pair_too(self):
+        """Side by side still, and at weapon's length: the page's "Whatever
+        moves the two of you apart" names being driven back (Spencer's ruling
+        of 2026-12-16, tarmar-studio #385)."""
         state = in_hand_to_hand(duel_state())
         pusher, victim = state.by_id(1), state.by_id(2)
         events = []
         runner_for(state, [], events).push_back(pusher, victim)
-        self.assertEqual(events_of_type(events, "status"), [])
-        self.assertEqual((pusher.hth_with, victim.hth_with), ([2], [1]))
+        self.assertEqual(hexes.distance(pusher.position, victim.position), 1)
+        self.assert_parted_after_the_move(state, events, victim, pusher)
+
+    def test_a_push_leaves_the_pushers_other_partner_in_close_if_beside(self):
+        """Only the one driven back is parted from the pusher by the push."""
+        state = in_hand_to_hand(duel_state())
+        state.combatants.append(make_combatant(3, q=1, r=-1))
+        in_hand_to_hand(state, 1, 3)
+        pusher, victim = state.by_id(1), state.by_id(2)
+        runner_for(state, [], []).push_back(pusher, victim)
+        self.assertEqual((pusher.hth_with, victim.hth_with), ([3], []))
+        self.assertEqual(state.hand_to_hand_record_faults(), [])
 
     def assert_parted_after_the_move(self, state, events, mover, partner):
         """Both records parted, and the one status line saying so comes

@@ -297,18 +297,188 @@ class ForcedRetreatDirectionTest(TestCase):
         self.assertEqual(pusher.position, (6, 0))
 
     def test_the_pusher_may_stand_still(self):
-        def stand(state, pusher, victim, hexes, may_advance):
+        def stand(state, pusher, victim, hexes, may_follow):
             return policy.RetreatChoice(destination=hexes[0], advance=False)
 
         pusher, victim, events = self.rim_push(choose_retreat=stand)
         self.assertEqual(pusher.position, (5, 0))
         self.assertNotIn("advances", events_of_type(events, "movement")[0]["message"])
 
+    def test_the_pusher_may_let_them_be(self):
+        """Nobody moves, nobody saves, and the log says so (tarmar-studio
+        #385), whether or not the enemy had a hex to go to."""
+
+        def let_them_be(state, pusher, victim, hexes, may_follow):
+            self.offered = (hexes, may_follow)
+            return policy.RetreatChoice(destination=None, advance=False, push=False)
+
+        pusher, victim, events = self.rim_push(choose_retreat=let_them_be)
+        self.assertEqual((pusher.position, victim.position), ((5, 0), (6, 0)))
+        self.assertEqual(self.offered, ([(6, -1), (5, 1)], [(6, -1), (5, 1)]))
+        (said,) = events_of_type(events, "info")
+        self.assertEqual(said["message"], "Fighter 1 does not push Fighter 2 back")
+        self.assertEqual(
+            said["payload"], {engine.RETREAT_NOT_FORCED: True, "victim": 2}
+        )
+        self.assertEqual(events_of_type(events, "movement"), [])
+
+        state = duel_state()
+        pusher, victim = state.by_id(1), state.by_id(2)
+        victim.position, pusher.position = (6, 0), (5, 0)
+        state.combatants += [
+            make_combatant(3, q=6, r=-1),
+            make_combatant(4, q=5, r=1),
+        ]
+        events = []
+        runner_for(state, [], events, choose_retreat=let_them_be).push_back(
+            pusher, victim
+        )
+        self.assertEqual(self.offered, ([], []))
+        self.assertFalse(victim.prone)
+        self.assertEqual(events_of_type(events, "roll"), [])
+
+    def test_a_push_nobody_was_asked_about_is_not_made_and_not_logged(self):
+        """A host may close the turn before its player has answered: the log
+        must not say that they declined."""
+        for label, others in (
+            ("free to go", []),
+            (
+                "nowhere to go",
+                [make_combatant(3, q=6, r=-1), make_combatant(4, q=5, r=1)],
+            ),
+        ):
+            with self.subTest(label):
+                state = duel_state()
+                pusher, victim = state.by_id(1), state.by_id(2)
+                victim.position, pusher.position = (6, 0), (5, 0)
+                state.combatants += others
+                before, events = state.to_dict(), []
+                runner_for(
+                    state, [], events, choose_retreat=lambda *_board: None
+                ).push_back(pusher, victim)
+                self.assertEqual(events, [])
+                self.assertEqual(state.to_dict(), before)
+
+    def test_the_ai_with_a_dagger_stays_in_close_with_a_longer_weapon(self):
+        """A push ends hand-to-hand: a dagger gives that up only against an
+        enemy with nothing longer to use outside it."""
+        broadsword = make_combatant().weapon
+        pushes = policy.RetreatChoice(destination=(2, 0), advance=True)
+        stays = policy.RetreatChoice(destination=None, advance=False, push=False)
+        bare = WeaponState()
+        for label, mine, theirs, slung, lying, in_close, expected in (
+            ("a sword in their hand", DAGGER, broadsword, [], [], True, stays),
+            ("a sword slung", DAGGER, bare, [broadsword], [], True, stays),
+            ("a sword at their feet", DAGGER, bare, [], [broadsword], True, stays),
+            ("a bow in their hand", DAGGER, SMALL_BOW, [], [], True, pushes),
+            ("a dagger each", DAGGER, DAGGER, [], [], True, pushes),
+            ("their bare hands", DAGGER, bare, [DAGGER], [DAGGER], True, pushes),
+            ("my bare hands", bare, broadsword, [], [], True, pushes),
+            ("not in close", DAGGER, broadsword, [], [], False, pushes),
+        ):
+            with self.subTest(label):
+                state = duel_state()
+                pusher, victim = state.by_id(1), state.by_id(2)
+                pusher.weapon, victim.weapon = mine, theirs
+                victim.spare_weapons = slung
+                state.ground_weapons = [
+                    GroundWeapon(q=victim.q, r=victim.r, weapon=weapon)
+                    for weapon in lying
+                ]
+                if in_close:
+                    pusher.hth_with, victim.hth_with = [2], [1]
+                self.assertEqual(
+                    policy.choose_retreat(state, pusher, victim, [(2, 0)], [(2, 0)]),
+                    expected,
+                )
+
+    def test_the_dagger_stays_only_where_a_push_would_cost_it(self):
+        """Nothing is lost by pushing an enemy with nowhere to go, who is not
+        parted; nor a beast, or an enemy whose sword lies out of reach."""
+        for label, hexes_open, beast, sword_at in (
+            ("nowhere to go", [], False, (0, 0)),
+            ("a beast", [(2, 0)], True, (0, 0)),
+            ("a sword out of reach", [(2, 0)], False, (2, 0)),
+        ):
+            with self.subTest(label):
+                state = duel_state()
+                pusher, victim = state.by_id(1), state.by_id(2)
+                pusher.weapon, victim.weapon = DAGGER, WeaponState()
+                victim.is_beast = beast
+                pusher.hth_with, victim.hth_with = [2], [1]
+                state.ground_weapons = [
+                    GroundWeapon(
+                        q=victim.q + sword_at[0],
+                        r=victim.r + sword_at[1],
+                        weapon=make_combatant().weapon,
+                    )
+                ]
+                choice = policy.choose_retreat(
+                    state, pusher, victim, hexes_open, hexes_open
+                )
+                self.assertTrue(choice.push)
+
+    def test_a_follow_is_offered_only_where_it_can_be_made(self):
+        """Every placing of a larger enemy about a one-hex pusher: each
+        follow offered moves the pusher one hex, into the hex the enemy stood
+        in, and any other is refused rather than dropped."""
+        followed = refused = 0
+        for size in (1, 3, 7):
+            for position in hexes.hexes_around((0, 0), 2):
+                for facing in range(6):
+                    for cell in range(6):
+
+                        def follow(state, pusher, victim, offered, may_follow):
+                            self.may_follow = may_follow
+                            if len(offered) <= cell:  # noqa: B023
+                                return policy.RetreatChoice(None, False, push=False)
+                            self.picked = offered[cell]  # noqa: B023
+                            return policy.RetreatChoice(self.picked, advance=True)
+
+                        state = duel_state()
+                        pusher, victim = state.by_id(1), state.by_id(2)
+                        pusher.position = (0, 0)
+                        victim.size_hexes = size
+                        victim.position, victim.facing = position, facing
+                        if pusher.position in victim.footprint or not (
+                            hexes.figures_adjacent(pusher.footprint, victim.footprint)
+                        ):
+                            continue
+                        self.picked = None
+                        runner = runner_for(state, [], [], choose_retreat=follow)
+                        if self._refuses(runner, pusher, victim):
+                            self.assertNotIn(self.picked, self.may_follow)
+                            self.assertEqual(victim.position, position)
+                            refused += 1
+                        elif self.picked is not None:
+                            self.assertEqual(pusher.position, position)
+                            self.assertEqual(hexes.distance((0, 0), position), 1)
+                            self.assertNotIn(position, victim.footprint)
+                            followed += 1
+        self.assertGreater(followed, 100)
+        self.assertGreater(refused, 100)
+
+    def _refuses(self, runner, pusher, victim) -> bool:
+        """Does the runner refuse the follow its chooser asks for?"""
+        try:
+            runner.push_back(pusher, victim)
+        except ValueError as refused:
+            self.assertIn("cannot follow Fighter 2", str(refused))
+            return True
+        return False
+
+    def test_a_push_that_names_no_hex_is_refused(self):
+        def nowhere(state, pusher, victim, hexes, may_follow):
+            return policy.RetreatChoice(destination=None, advance=False)
+
+        with self.assertRaisesRegex(ValueError, "is pushed, and no hex is named"):
+            self.rim_push(choose_retreat=nowhere)
+
     def test_a_hex_the_rules_do_not_offer_is_refused_by_its_bearing(self):
         """A chooser's hex outside the offered ones is a caller's error, named
         by how far and which way it lies and by its coordinates (#97)."""
 
-        def too_far(state, pusher, victim, hexes, may_advance):
+        def too_far(state, pusher, victim, hexes, may_follow):
             return policy.RetreatChoice(destination=(9, 0), advance=False)
 
         with self.assertRaises(ValueError) as refused:

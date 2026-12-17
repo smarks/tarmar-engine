@@ -1835,8 +1835,8 @@ For a consuming game:
   body more than a hex long. One `status` event a figure moved, after the
   move's own line, "Fighter 2 is no longer in hand-to-hand with Fighter 1",
   payload `{"hth_ended": [<ids>]}` (`engine.HTH_ENDED`, the key v's
-  movement line already carried); a push the pusher follows keeps the pair
-  together and logs nothing new. `TurnRunner.face_towards` takes `part`
+  movement line already carried). A push the pusher follows kept the pair
+  together until v0.9.38. `TurnRunner.face_towards` takes `part`
   (default true), which a move that turns its figure at the end passes as
   false so that it parts after its own line. `retreat.force_retreat`
   (`MeleeStyleForcedRetreat`) parts the records the same way and writes no
@@ -2725,6 +2725,49 @@ charge will strike for one that a charge will.
 - **`tarmar_engine.step_back`** is the step itself, moved out of the engine's
   turn runner so that the engine and the forecast take the same one.
   `PREFERRED_STANDOFF` and `WALK_SLOW_MAX` moved there with it.
+
+## A push is the pusher's choice, and ends hand-to-hand (v0.9.38)
+
+special-combat-situations.md lets a figure that hurt an enemy and came through
+unhurt push that enemy back. The engine now asks whether to, and a push always
+puts the two back at weapon's length (Spencer's rulings of 2026-12-16,
+tarmar-studio #385).
+
+- **The chooser may decline.** `policy.RetreatChoice` has a third field, `push`
+  (default true). `RetreatChoice(destination=None, advance=False, push=False)`
+  leaves the enemy where it is, with one `info` event, "Fighter 1 does not push
+  Fighter 2 back", payload `{"retreat_not_forced": true, "victim": <id>}`
+  (`engine.RETREAT_NOT_FORCED`).
+- **The chooser is asked about an enemy with nowhere to go too**, who saves or
+  falls if pushed. `hexes` is then empty, so a chooser that takes `hexes[0]`
+  must look first; answer with `destination=None`. An enemy who is not moved
+  stays in hand-to-hand.
+- **The chooser's last argument is `may_follow`, a list, where it was the
+  boolean `may_advance`:** those of `hexes` a push to which the pusher may
+  follow. An enemy larger than a hex may still cover the hex it stood in, and
+  the engine dropped an advance into it without a word. An advance outside the
+  list is now refused with a `ValueError`, as a hex outside `hexes` is. Nor does
+  a pusher beside such an enemy's flank follow to where its head was, two hexes
+  off. `retreat.hexes_to_follow` is the rule.
+- **A chooser may answer `None`**, for a push its player was never asked about:
+  nobody is pushed, and no line says they declined.
+- **A push ends hand-to-hand between the two, even if the pusher follows.**
+  Both records are parted, with the `hth_ended` line after the push's own. The
+  pusher stays in hand-to-hand with another partner its advance leaves it
+  beside.
+- **The AI still pushes straight back** where that is clear, and follows unless
+  it holds a missile weapon. With a dagger in hand it now stays in
+  hand-to-hand instead when the enemy has a longer weapon in hand, slung or
+  lying within reach, unless the enemy has nowhere to go: a nimbler figure with
+  a dagger won 767 of 1000 fights against a pike this way, and 592 by always
+  pushing.
+
+The vendored `spec/combat/action-options/special-combat-situations.md` says that
+a push is optional and that one made from hand-to-hand ends it.
+
+The readings are `forced_retreat_choice` and `a_push_ends_hand_to_hand` in
+`tarmar_engine.house_rulings`. The classic profile's force retreat is another
+game's rule and is unchanged.
 
 ## What it sits on
 

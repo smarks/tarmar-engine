@@ -515,13 +515,42 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
     ),
     HouseRuling(
         "forced_retreat_choice",
-        "The pusher chooses the hex ('any direction') and whether to advance; "
-        "the AI pushes straight back when that hex is clear and advances "
-        "unless it holds a missile weapon.",
+        "The pusher chooses whether to push at all, the hex ('any direction') "
+        "and whether to advance; the AI pushes straight back when that hex is "
+        "clear, and advances unless it holds a missile weapon, but with a "
+        "dagger in hand it stays in hand-to-hand with an enemy who has a "
+        "longer weapon in hand, slung or lying within reach, and somewhere to "
+        "be pushed to. The "
+        "pusher may advance only into the hex the enemy stood in (the head's, "
+        "of one larger than a hex), from beside it, when the push leaves it "
+        "clear; a pusher larger than a hex never advances. A pusher "
+        "that declines moves nobody and an enemy with nowhere to go makes no "
+        "save; the log says so, payload {retreat_not_forced: true}.",
         "policy.choose_retreat",
         "tarmar_engine/policy.py choose_retreat",
-        PAGE + " (the choice); " + TACTIC + " (the AI's pick)",
+        PAGE
+        + " (the choice); "
+        + RULING
+        + " (which vacated hex a larger enemy leaves to advance into); "
+        + TACTIC
+        + " (the AI's pick)",
         "#779",
+    ),
+    HouseRuling(
+        "a_push_ends_hand_to_hand",
+        "A Forced Retreat ends hand-to-hand between the two, on both records, "
+        "though the pusher advance and stand beside the enemy still "
+        "(special-combat-situations.md: 'Whatever moves the two of you apart "
+        "puts you back at weapon's length'). Either one's other partners stay "
+        "in hand-to-hand with it if it ends beside them. An enemy with "
+        "nowhere to go saves or falls and stays in hand-to-hand ('An enemy "
+        "with no retreat hex isn't moved'), the engine's reading until the "
+        "page took it up with this ruling.",
+        "driven_from",
+        "tarmar_engine/state.py BattleState.part_hand_to_hand_out_of_reach; "
+        "engine.py push_back, _part_those_left_behind",
+        SPENCER + " (2026-12-16); " + PAGE + " (an enemy with nowhere to go)",
+        "#385",
     ),
     HouseRuling(
         "unconscious_caster_spells_end",
@@ -1071,7 +1100,9 @@ HOUSE_RULINGS += (
         "a figure from a partner it leaves, on both records, with one status "
         "line after the move's own line, its payload {hth_ended: [ids]}: a "
         "step or shift, a placed move, a walk-slow step, a DISENGAGE, a push "
-        "and the pusher's advance, a turn of a body more than a hex long. The "
+        "(which parts the two it is between even side by side, "
+        "a_push_ends_hand_to_hand) and the pusher's advance, a turn of a body "
+        "more than a hex long. The "
         "retreat helper's push (retreat.force_retreat) parts the records the "
         "same way but writes no line, having no event sink. The turn "
         "checks the records after each movement phase, each action and the "

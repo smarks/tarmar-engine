@@ -11,7 +11,8 @@ code:
   neighbour, :meth:`TarmarForcedRetreat.retreat_hexes`), and only a victim
   with no clear hex at all rolls 3d6 ≤ DEX or falls prone. The TurnRunner
   keeps doing the pushing and event emission, and asks its retreat chooser
-  which hex and whether to advance; this class supplies the rules. A
+  whether to push, to which hex and whether to advance; this class supplies
+  the rules. A
   grapple bars it while it lasts and for the rest of the turn it ends in
   (:meth:`TarmarForcedRetreat.fresh_from_a_hold`).
 * :class:`MeleeStyleForcedRetreat` — melee's structural mechanics
@@ -78,6 +79,16 @@ class ForcedRetreatRules:
         it is blocked in and must take the save."""
         raise NotImplementedError
 
+    def hexes_to_follow(
+        self,
+        pusher: CombatantState,
+        victim: CombatantState,
+        destinations: list[tuple[int, int]],
+    ) -> list[tuple[int, int]]:
+        """Those of ``destinations`` a push to which the pusher may follow, in
+        their order. Empty, as here, where the rules give no advance."""
+        return []
+
 
 class TarmarForcedRetreat(ForcedRetreatRules):
     """The six-phase engine's phase-6 semantics (special-combat-situations.md)."""
@@ -143,6 +154,32 @@ class TarmarForcedRetreat(ForcedRetreatRules):
                 hexes.neighbors(victim.position).index(cell),
             ),
         )
+
+    def hexes_to_follow(
+        self,
+        pusher: CombatantState,
+        victim: CombatantState,
+        destinations: list[tuple[int, int]],
+    ) -> list[tuple[int, int]]:
+        """Those of ``destinations`` a push to which the pusher may follow.
+
+        "Choose to advance into vacated hex": the hex the victim stood in,
+        the head's of one larger than a hex. A multi-hex pusher cannot follow
+        one hex cleanly, so it follows none. Nor does anyone follow into a
+        hex the victim's shifted body still covers, or one that is not beside
+        them, as a large victim's head may not be.
+        """
+        vacated = victim.position
+        if (
+            hexes.footprint_size_class(pusher.size_hexes) != 1
+            or hexes.distance(pusher.position, vacated) != 1
+        ):
+            return []
+        return [
+            cell
+            for cell in destinations
+            if vacated not in hexes.footprint(cell, victim.facing, victim.size_hexes)
+        ]
 
     def victim_of(
         self, state: BattleState, combatant: CombatantState

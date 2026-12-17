@@ -26,7 +26,7 @@ menu, and play the issue's matchup on seeded dice.
 
 from unittest import TestCase
 
-from tarmar_engine import actions, engine, movement, policy
+from tarmar_engine import actions, engine, movement, policy, weapons
 from tarmar_engine.state import BattleState, CombatantState, WeaponState
 
 from .test_battle_rules_pass import DAGGER, SMALL_BOW
@@ -255,9 +255,11 @@ class TheIssuesMatchupTest(TestCase):
     def play(self, seed: int) -> tuple[CombatantState, CombatantState, list[str]]:
         """One seeded fight: the two figures as it ends, and every option
         the swordsman chose out of hand-to-hand with its sword in hand (one
-        that has dropped it has no swing to make)."""
+        that has dropped it has no swing to make, with a dagger taken up in
+        its place or without)."""
         state = held_pair(hurt(SWORDSMAN), hurt(KNIFE_FIGHTER))
         swordsman, knife_fighter = state.by_id(1), state.by_id(2)
+        swordsman_length = weapons.length_in_hand(swordsman)
         roller = SeededStubRoller(seed)
         free_choices: list[str] = []
 
@@ -265,7 +267,7 @@ class TheIssuesMatchupTest(TestCase):
             decision = policy.choose_option(board, actor)
             if (
                 actor.combatant_id == 1
-                and actor.weapon.item_id
+                and weapons.length_in_hand(actor) == swordsman_length
                 and not movement.in_hand_to_hand(board, actor)
             ):
                 free_choices.append(actions.base_option(decision.chosen.letter))
@@ -286,9 +288,10 @@ class TheIssuesMatchupTest(TestCase):
         It won 19 while it punched beside the sword in close. Spencer's
         rulings of 2026-12-08 (tarmar-engine #116) give it the sword's swing
         at range zero there instead, −4 to hit, which its menu prices above
-        breaking away; it now stays in close and swings, and wins 14.
+        breaking away; it now stays in close and swings, and won 14, and 16
+        since a push parts the two (tarmar-studio #385).
         Swinging turn after turn it fumbles more: in 13 of the 20 fights a
-        natural 1 drops or breaks the sword at some point, and all six losses
+        natural 1 drops or breaks the sword at some point, and all four losses
         are among them."""
         wins = 0
         choices: list[str] = []

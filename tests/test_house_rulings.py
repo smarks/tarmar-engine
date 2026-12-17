@@ -1309,6 +1309,25 @@ class HandToHandAndDestinationRulingsTest(TestCase):
         state.part_hand_to_hand_out_of_reach(state.by_id(2))
         self.assertEqual(state.hand_to_hand_record_faults(), [])
 
+    def test_a_push_ends_hand_to_hand(self):
+        from .test_battle_rules_pass import duel_state, runner_for
+        from .test_hth_table_and_destinations import in_hand_to_hand
+
+        entry = ruling("a_push_ends_hand_to_hand")
+        self.assertTrue(entry.authority.startswith(SPENCER))
+        state = in_hand_to_hand(duel_state())
+        pusher, victim = state.by_id(1), state.by_id(2)
+        runner_for(state, [], []).push_back(pusher, victim)
+        self.assertEqual((pusher.position, victim.position), ((1, 0), (2, 0)))
+        self.assertEqual((pusher.hth_with, victim.hth_with), ([], []))
+        # The argument the entry names is what parts them side by side.
+        in_hand_to_hand(state)
+        self.assertEqual(state.part_hand_to_hand_out_of_reach(victim), [])
+        self.assertEqual(
+            state.part_hand_to_hand_out_of_reach(victim, **{entry.value: pusher}),
+            [pusher],
+        )
+
     def test_ai_keeps_its_weapon_out_of_close(self):
         """Spencer's ruling 10 on tarmar-engine #116: out of close, the
         strikes that drop its sword are offered and scored nothing."""
