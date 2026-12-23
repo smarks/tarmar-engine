@@ -2616,7 +2616,9 @@ by their rules, so an app can go back to either (tarmar-studio #365).
 - **A later field** needs nothing more: one that
   `snapshot_baseline.FIELDS_BEFORE_ADDITIONS`, the record of what v0.9.32 has,
   does not name is saved apart. One on the battle itself stays at the top,
-  which those releases pass over, and is written when set.
+  which those releases pass over, and is written when set. (From v0.9.39 a
+  field v0.9.38 lacks too goes under `"later_additions"` instead: "A weapon's
+  own modifier to hit".)
 - **What a rollback loses** is what is under those keys. A battle that comes
   back up after it loads without them: no hex aimed at, no friend shielded, no
   shield's share of the stops, no level of Weapon Parry, no weapon that takes
@@ -2768,6 +2770,53 @@ a push is optional and that one made from hand-to-hand ends it.
 The readings are `forced_retreat_choice` and `a_push_ends_hand_to_hand` in
 `tarmar_engine.house_rulings`. The classic profile's force retreat is another
 game's rule and is unchanged.
+
+## A weapon's own modifier to hit (v0.9.39)
+
+A weapon may carry a modifier to hit of its own, a magic or granted bonus the
+item has (tarmar-studio #431). `WeaponState.to_hit_modifier` (default 0)
+holds it.
+
+- **Where it counts.** `combat_math.attack_numbers` adds it to `bonus` for
+  the weapon in hand wherever the striker's skill counts: a swing at weapon's
+  length or at range zero, a dagger's swing or strike in close, a free strike,
+  a missile, a thrown weapon, a strike back with a dagger. The AI's forecasts
+  are built from the same numbers, so the menu gives the bonus the dice are
+  rolled with.
+- **Where it does not.** A blow made with `ignore_attacker_skill`, which no
+  weapon skill reaches: a strike made bare-handed with the weapon dropped
+  first, the grapple attempt and the Squeeze.
+- **It travels with the weapon,** slung, thrown, dropped and picked up.
+- **Damage and armour need nothing here.** A weapon's own damage modifier is
+  the game's to fold into `damage`, and an armour's into what it sends for
+  the figure's stops and DEX.
+- **Saved battles load in every release back to v0.9.31.** v0.9.33 to v0.9.38
+  put back what is under `figure_additions` and `ground_weapon_additions` and
+  build each figure and weapon from the whole, so a field there they have no
+  name for refuses the battle, as one on the figure does in v0.9.31 and
+  v0.9.32. So `to_dict` writes a field v0.9.38 lacks, when set, under
+  `"later_additions"`: the figures' under `"figures"` by combatant id, the
+  ground's weapons' under `"ground_weapons"` by place, as the older keys hold
+  theirs. Every release before this one passes over that key.
+- **Every later field goes there too,** with nothing more to do: one that
+  `snapshot_baseline.FIELDS_BEFORE_LATER_ADDITIONS`, the record of what
+  v0.9.38 has, does not name. `from_dict` reads that key leaving out any
+  field it has no name for, at any depth under `later_additions`, so a battle
+  from a later release loads in this one without what it lacks there. A field
+  it has no name for on the figure itself, or under `figure_additions` or
+  `ground_weapon_additions`, still refuses the battle, as before.
+- **What a rollback loses** is the modifier, once the older release saves the
+  battle: a turn played there writes it back without `later_additions`, and
+  rolled forward again every weapon in it has modifier 0 for good, as one
+  saved before the field does. Only a battle the older release never saved
+  still has the key, and gets its modifiers back. Back to v0.9.33 to v0.9.38
+  a saved battle keeps what is beside the figures; back to v0.9.32 it loses
+  that too ("Rolling back to v0.9.32").
+
+What a game has to do: send `to_hit_modifier` on each weapon that has one.
+A weapon sent without it strikes as it did. A game that saves one figure by
+itself keeps the figure's entry under `later_additions["figures"]` with it, as
+it keeps the one in `figure_additions`.
 
 ## What it sits on
 
