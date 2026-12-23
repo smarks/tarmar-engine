@@ -19,12 +19,13 @@ from dataclasses import (
     is_dataclass,
 )
 from enum import StrEnum
-from typing import Any
+from functools import cache
+from typing import Any, get_args, get_type_hints
 
 from tarmar_rules import dex_modifier
 
 from . import hexes
-from .snapshot_baseline import FIELDS_BEFORE_ADDITIONS
+from .snapshot_baseline import FIELDS_BEFORE_ADDITIONS, FIELDS_BEFORE_LATER_ADDITIONS
 
 # special-combat-situations.md — Bare-Handed Damage by STR, as
 # (top-of-band STR, damage expression) rows; the first band the STR fits wins.
@@ -142,6 +143,14 @@ class WeaponState:
     #: the field plays on as it was. Nothing for a bow or crossbow, which
     #: makes no melee attack. Written to a snapshot only when set.
     length: str = WeaponLength.MEDIUM
+    #: The weapon's own modifier to hit, a magic or granted bonus the item
+    #: carries (tarmar-studio #431). It is added to the bonus of every blow
+    #: struck with the weapon in which the striker's skill counts
+    #: (:func:`.combat_math.attack_numbers`), so not to a blow made bare-handed
+    #: or with the Flexible / Snare row of a grapple. A weapon's own damage
+    #: modifier is the game's to fold into ``damage``. Written to a snapshot
+    #: only when set.
+    to_hit_modifier: int = 0
 
     def __post_init__(self) -> None:
         """Refuse a length that is none, which would play as a medium one.
@@ -730,6 +739,17 @@ SNAPSHOT_FIELDS_WRITTEN_WHEN_SET: tuple[str, ...] = (
 #: weapons lying on the ground do, by their place in the list.
 FIGURE_ADDITIONS_KEY = "figure_additions"
 GROUND_WEAPON_ADDITIONS_KEY = "ground_weapon_additions"
+#: The snapshot's key for what its figures and the weapons on the ground hold
+#: that v0.9.38 and before have no field for
+#: (:data:`.snapshot_baseline.FIELDS_BEFORE_LATER_ADDITIONS`): every field
+#: added since, and every one added later. v0.9.33 to v0.9.38 pass over it;
+#: from v0.9.39 it is read leaving out what the release has no field for, so
+#: a battle from a later release loads in an earlier one without them.
+LATER_ADDITIONS_KEY = "later_additions"
+#: Under :data:`LATER_ADDITIONS_KEY`, the figures' by combatant id and the
+#: ground's by place, as the two keys above hold theirs.
+LATER_FIGURE_ADDITIONS_KEY = "figures"
+LATER_GROUND_WEAPON_ADDITIONS_KEY = "ground_weapons"
 
 #: The combatant fields a snapshot holds as a mapping, and the state class
 #: :meth:`BattleState.from_dict` rebuilds each as.
@@ -757,24 +777,30 @@ SNAPSHOT_FIELD_DEFAULTS: dict[str, object] = {
 }
 
 
-def _take_additions(whole: Any, saved: dict) -> dict:
-    """Take out of a snapshot every field v0.9.32 and before have no name
-    for, and return those that are set.
+def _take_additions(
+    whole: Any,
+    saved: dict,
+    known_by_class: Mapping[str, frozenset[str]] = FIELDS_BEFORE_ADDITIONS,
+) -> dict:
+    """Take out of a snapshot every field an older release has no name for,
+    and return those that are set.
 
-    Any field :data:`.snapshot_baseline.FIELDS_BEFORE_ADDITIONS` does not name
-    is one, on the figure or on whatever it holds at any depth, so a field
-    added to a class is saved apart by being added.
+    Any field ``known_by_class`` does not name is one, on the figure or on
+    whatever it holds at any depth, so a field added to a class is saved apart
+    by being added.
 
     Args:
         whole: The figure, weapon or state saved.
         saved: What :func:`dataclasses.asdict` made of it, which loses them.
+        known_by_class: The fields the older release has, by class name:
+            v0.9.32's (:mod:`.snapshot_baseline`) unless another is given.
 
     Returns:
         Each field taken that holds something other than its default, by name;
         and under a field left in place, what was taken from what it holds. A
         list's are by their place in it, a string as JSON has it.
     """
-    known = FIELDS_BEFORE_ADDITIONS[type(whole).__name__]
+    known = known_by_class[type(whole).__name__]
     additions: dict = {}
     for held in fields(whole):
         if held.name not in saved:
@@ -787,19 +813,23 @@ def _take_additions(whole: Any, saved: dict) -> dict:
             continue
         within: dict = {}
         if is_dataclass(value):
-            within = _take_additions(value, saved[held.name])
+            within = _take_additions(value, saved[held.name], known_by_class)
         elif isinstance(value, list) and value and is_dataclass(value[0]):
-            within = _take_additions_of_each(value, saved[held.name])
+            within = _take_additions_of_each(value, saved[held.name], known_by_class)
         if within:
             additions[held.name] = within
     return additions
 
 
-def _take_additions_of_each(whole: list, saved: list[dict]) -> dict[str, dict]:
+def _take_additions_of_each(
+    whole: list,
+    saved: list[dict],
+    known_by_class: Mapping[str, frozenset[str]] = FIELDS_BEFORE_ADDITIONS,
+) -> dict[str, dict]:
     """:func:`_take_additions` of each in a list, by its place, for those
     that have any."""
     taken = {
-        str(place): _take_additions(held, saved[place])
+        str(place): _take_additions(held, saved[place], known_by_class)
         for place, held in enumerate(whole)
     }
     return {place: additions for place, additions in taken.items() if additions}
@@ -826,6 +856,62 @@ def _with_additions_to_each(saved: list[dict], additions: dict) -> list[dict]:
         _with_additions(held, additions.get(str(place), {}))
         for place, held in enumerate(saved)
     ]
+
+
+@cache
+def _held_class(whole: type, name: str) -> type | None:
+    """The state class a field of ``whole`` holds, alone, in a list or as an
+    optional; None for one that holds no state class."""
+    hint = get_type_hints(whole)[name]
+    for candidate in (hint, *get_args(hint)):
+        if isinstance(candidate, type) and is_dataclass(candidate):
+            return candidate
+    return None
+
+
+def _known_only(whole: type, saved: Any) -> Any:
+    """What a snapshot holds for a ``whole``, or a list of them, with every
+    field this release has no name for left out, at any depth."""
+    if isinstance(saved, list):
+        return [_known_only(whole, held) for held in saved]
+    if not isinstance(saved, dict):
+        return saved
+    names = {held.name for held in fields(whole)}
+    kept = {}
+    for name, value in saved.items():
+        if name not in names:
+            continue
+        held = _held_class(whole, name)
+        kept[name] = value if held is None else _known_only(held, value)
+    return kept
+
+
+def _with_later_additions(whole: type, saved: dict, additions: dict) -> dict:
+    """:func:`_with_additions` for what is under :data:`LATER_ADDITIONS_KEY`,
+    leaving out any field this release has no name for, so a battle saved by
+    a later one loads here without it.
+
+    Args:
+        whole: The class ``saved`` is of.
+        saved: Its snapshot, with the other additions put back; left as it was.
+        additions: Its later additions (:func:`_take_additions`).
+    """
+    names = {held.name for held in fields(whole)}
+    merged = {**saved}
+    for name, value in additions.items():
+        if name not in names:
+            continue
+        held = _held_class(whole, name)
+        if name not in saved:
+            merged[name] = value if held is None else _known_only(held, value)
+        elif held is not None and isinstance(saved[name], list):
+            merged[name] = [
+                _with_later_additions(held, one, value.get(str(place), {}))
+                for place, one in enumerate(saved[name])
+            ]
+        elif held is not None and saved[name] is not None:
+            merged[name] = _with_later_additions(held, saved[name], value)
+    return merged
 
 
 @dataclass
@@ -1005,28 +1091,56 @@ class BattleState:
             unset = getattr(self, held.name) == _default_of(held)
             if held.name not in known and unset:
                 del data[held.name]
+        # A field v0.9.38 lacks as well is taken first, to a key of its own:
+        # v0.9.33 to v0.9.38 put back what is beside the figures, and refuse
+        # one there they have no name for too.
         added: dict[str, dict] = {}
+        later: dict[str, dict] = {}
         for combatant, saved in zip(self.combatants, data["combatants"], strict=True):
             for name in SNAPSHOT_FIELDS_WRITTEN_WHEN_SET:
                 if saved[name] == SNAPSHOT_FIELD_DEFAULTS[name]:
                     del saved[name]
+            combatant_id = str(combatant.combatant_id)
+            later_additions = _take_additions(
+                combatant, saved, FIELDS_BEFORE_LATER_ADDITIONS
+            )
+            if later_additions:
+                later[combatant_id] = later_additions
             additions = _take_additions(combatant, saved)
             if additions:
-                added[str(combatant.combatant_id)] = additions
+                added[combatant_id] = additions
         if added:
             data[FIGURE_ADDITIONS_KEY] = added
+        later_lying = _take_additions_of_each(
+            self.ground_weapons, data["ground_weapons"], FIELDS_BEFORE_LATER_ADDITIONS
+        )
         lying = _take_additions_of_each(self.ground_weapons, data["ground_weapons"])
         if lying:
             data[GROUND_WEAPON_ADDITIONS_KEY] = lying
+        later_kept = {
+            key: held
+            for key, held in (
+                (LATER_FIGURE_ADDITIONS_KEY, later),
+                (LATER_GROUND_WEAPON_ADDITIONS_KEY, later_lying),
+            )
+            if held
+        }
+        if later_kept:
+            data[LATER_ADDITIONS_KEY] = later_kept
         return data
 
     @classmethod
     def from_dict(cls, data: dict) -> BattleState:
         combatants = []
         added = data.get(FIGURE_ADDITIONS_KEY, {})
+        later = data.get(LATER_ADDITIONS_KEY, {})
+        later_added = later.get(LATER_FIGURE_ADDITIONS_KEY, {})
         for raw_entry in data.get("combatants", []):
-            entry = _with_additions(
-                raw_entry, added.get(str(raw_entry.get("combatant_id")), {})
+            combatant_id = str(raw_entry.get("combatant_id"))
+            entry = _with_later_additions(
+                CombatantState,
+                _with_additions(raw_entry, added.get(combatant_id, {})),
+                later_added.get(combatant_id, {}),
             )
             weapon = WeaponState(**entry.pop("weapon", {}))
             # Before v0.9.5 the stress flag sat on the combatant; a snapshot
@@ -1054,11 +1168,19 @@ class BattleState:
             combatants.append(
                 CombatantState(weapon=weapon, spare_weapons=spares, **entry)
             )
+        later_lying = later.get(LATER_GROUND_WEAPON_ADDITIONS_KEY, {})
         ground = [
             GroundWeapon(**{**lying, "weapon": WeaponState(**lying["weapon"])})
-            for lying in _with_additions_to_each(
-                data.get("ground_weapons", []),
-                data.get(GROUND_WEAPON_ADDITIONS_KEY, {}),
+            for lying in (
+                _with_later_additions(
+                    GroundWeapon, one, later_lying.get(str(place), {})
+                )
+                for place, one in enumerate(
+                    _with_additions_to_each(
+                        data.get("ground_weapons", []),
+                        data.get(GROUND_WEAPON_ADDITIONS_KEY, {}),
+                    )
+                )
             )
         ]
         # Every other field is as JSON has it, one added since included; one

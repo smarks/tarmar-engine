@@ -557,9 +557,10 @@ def attack_numbers(
     * ``extra_situational`` adds a flat to-hit bonus outside the normal
       arc/range/spell arithmetic — the HTH +4 both sides get once sharing a
       hex (:data:`hexes.HTH_TO_HIT_BONUS`).
-    * ``ignore_attacker_skill`` drops the attacker's weapon skill and
-      strength-fit penalty — "No Weapon skill applies" to a bare-handed HTH
-      action, whatever the attacker's readied-weapon skill level.
+    * ``ignore_attacker_skill`` drops the attacker's weapon skill, its
+      strength-fit penalty and its own to-hit modifier — "No Weapon skill
+      applies" to a bare-handed HTH action, whatever the attacker's
+      readied-weapon skill level, and the blow is not made with it.
     * ``ignore_defender_bonuses`` drops every defence: the shield, the Shield
       spell and Blur, the DEX dodge modifier, and the Defend/Dodge state. A
       Squeeze ignores them all (Spencer's ruling, tarmar-studio #372, D17).
@@ -573,6 +574,11 @@ def attack_numbers(
     What its shield stops goes too, where the damage is worked out
     (:func:`stops_counted`). A weapon in hand that takes both hands costs it
     the shield as well, against every attacker (:func:`shield_protects`).
+
+    The weapon in hand's own modifier to hit
+    (:attr:`.state.WeaponState.to_hit_modifier`, tarmar-studio #431) is added
+    to the bonus wherever its skill counts, beside DEX, skill and the
+    strength fit, not to the situation.
     """
     distance = figure_distance(attacker, defender)
     arc = hexes.arc_of(defender.position, defender.facing, attacker.position)
@@ -611,6 +617,8 @@ def attack_numbers(
         str_req=None if ignore_attacker_skill else (attacker.weapon.str_req or None),
         situational=situational,
     )
+    if not ignore_attacker_skill:
+        bonus += attacker.weapon.to_hit_modifier
 
     # A held figure loses its shield and its two defensive stances and
     # nothing else (:func:`is_held`), so a Shield spell already up and the

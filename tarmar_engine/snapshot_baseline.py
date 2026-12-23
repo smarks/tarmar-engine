@@ -169,3 +169,32 @@ FIELDS_BEFORE_ADDITIONS: Mapping[str, frozenset[str]] = {
         }
     ),
 }
+
+#: The fields each class a snapshot holds had in v0.9.33 to v0.9.38: those of
+#: v0.9.32 and the ones those releases added. They save what v0.9.32 lacks
+#: beside the figures, then put it back and build each class from the whole,
+#: so a field they have no name for refuses the battle there as well. Any
+#: field added since is saved under a key of its own, which they pass over,
+#: and a later release reads it leaving out what it has no name for
+#: (:meth:`.state.BattleState.from_dict`). A record like the one above: never
+#: add to it.
+FIELDS_BEFORE_LATER_ADDITIONS: Mapping[str, frozenset[str]] = {
+    **FIELDS_BEFORE_ADDITIONS,
+    "CombatantState": FIELDS_BEFORE_ADDITIONS["CombatantState"]
+    | {
+        "weapon_parry_level",
+        "shield_stops",
+        "shield_dex_penalty",
+        "friend_spells",
+        "emptied_by_runaway",
+        "chosen_target_hex",
+        "hold_ended_this_turn",
+        "woke_this_turn",
+        "free_strike_made_this_turn",
+        "weapon_lost_this_turn",
+    },
+    "WeaponState": FIELDS_BEFORE_ADDITIONS["WeaponState"] | {"two_handed", "length"},
+    "RunawayState": FIELDS_BEFORE_ADDITIONS["RunawayState"] | {"target_id"},
+    "ContestState": FIELDS_BEFORE_ADDITIONS["ContestState"] | {"target_hex"},
+    "FriendSpell": frozenset({"spell_key", "caster_id"}),
+}
