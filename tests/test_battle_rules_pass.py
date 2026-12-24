@@ -158,10 +158,10 @@ class OneLastShotTest(TestCase):
     def test_a_turn_begun_disengaged_restores_the_shot(self):
         state, archer = self.engaged_archer()
         archer.last_shot_spent = True
-        runner_for(state)._start_of_turn_missile_state()
+        runner_for(state).start_of_turn_missile_state()
         self.assertTrue(archer.last_shot_spent)  # still engaged
         state.by_id(2).position = (5, 0)
-        runner_for(state)._start_of_turn_missile_state()
+        runner_for(state).start_of_turn_missile_state()
         self.assertFalse(archer.last_shot_spent)
 
 
@@ -686,9 +686,9 @@ class RateOfFireTest(TestCase):
         archer.chosen_target = 2
         runner_for(state, [[2]]).missile_attack(archer)
         runner = runner_for(state)
-        runner._start_of_turn_missile_state()  # turn 2: still reloading
+        runner.start_of_turn_missile_state()  # turn 2: still reloading
         self.assertNotIn("f", letters(state, 1))
-        runner._start_of_turn_missile_state()  # turn 3: loaded
+        runner.start_of_turn_missile_state()  # turn 3: loaded
         self.assertIn("f", letters(state, 1))
         archer.dexterity = 14  # quick enough to shoot every turn
         runner_for(state, [[2]]).missile_attack(archer)
@@ -1772,7 +1772,7 @@ class HthByAgreementTest(TestCase):
         runner = runner_for(state, [[2]])
         runner.hth_strike(first)
         second.position = (3, 0)
-        runner._start_of_turn_missile_state()
+        runner.start_of_turn_missile_state()
         self.assertEqual(first.hth_with, [])
         self.assertEqual(second.hth_with, [])
 

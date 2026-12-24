@@ -689,7 +689,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "ONE LAST SHOT is one shot per engagement: taken, it returns only "
         "after the figure starts a turn disengaged.",
         1,
-        "tarmar_engine/engine.py missile_attack, _start_of_turn_missile_state",
+        "tarmar_engine/engine.py missile_attack, start_of_turn_missile_state",
         RULING,
         "#776",
     ),
@@ -774,7 +774,7 @@ HOUSE_RULINGS: tuple[HouseRuling, ...] = (
         "A crossbow reloads over the turns its note names while the figure "
         "takes other options.",
         True,
-        "tarmar_engine/engine.py _start_of_turn_missile_state",
+        "tarmar_engine/engine.py start_of_turn_missile_state",
         RULING,
         "#781",
     ),

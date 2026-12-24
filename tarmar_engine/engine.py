@@ -600,7 +600,7 @@ class TurnRunner:
         self._crafts_ended = set()
         for combatant in self.state.combatants:
             combatant.reset_for_turn()
-        self._start_of_turn_missile_state()
+        self.start_of_turn_missile_state()
 
         order = self.phase_initiative()
         self.phase_renew_spells()
@@ -652,9 +652,15 @@ class TurnRunner:
                 payload={HTH_ENDED: [other.combatant_id for other in parted]},
             )
 
-    def _start_of_turn_missile_state(self) -> None:
+    def start_of_turn_missile_state(self) -> None:
         """A crossbow comes a turn closer to loaded; a figure that starts the
-        turn disengaged has a fresh One Last Shot for its next engagement."""
+        turn disengaged has a fresh One Last Shot for its next engagement;
+        hand-to-hand ends for a pair no longer adjacent and fighting.
+
+        Public so that a host which starts a turn without running one, as a
+        Game Master's table does when it counts turns and resolves actions one
+        at a time, takes this step the engine's way rather than typing the
+        countdown again (tarmar-studio #427)."""
         for combatant in self.state.combatants:
             # The weapon in hand is reloaded; one slung or on the ground is not.
             if combatant.weapon.reload_turns_left > 0:
