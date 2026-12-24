@@ -2818,6 +2818,23 @@ A weapon sent without it strikes as it did. A game that saves one figure by
 itself keeps the figure's entry under `later_additions["figures"]` with it, as
 it keeps the one in `figure_additions`.
 
+## The start-of-turn missile step, public (v0.9.40)
+
+`TurnRunner.start_of_turn_missile_state()` was private
+(`_start_of_turn_missile_state`). It is the last of the steps a whole turn
+takes before initiative, after the turn count goes up and every figure's
+`reset_for_turn()`: the crossbow in hand comes a turn closer to loaded, an
+active figure that starts the turn disengaged has its One Last Shot back, and
+hand-to-hand ends, with no event, for a pair no longer adjacent and fighting.
+A host that counts turns and resolves one action at a time, without running
+whole turns, calls it at the start of each turn so reloading and the last shot
+follow the engine's rules (tarmar-studio #427). It clears no per-turn flag:
+the host still calls `reset_for_turn()` on each figure itself. Nothing else changed: the step does what it did, and
+`run_turn` calls it where it did.
+
+What a game has to do: nothing, unless it called the private name, which is
+gone.
+
 ## What it sits on
 
 - **hexarena** — hex geometry: coordinates, facing arcs, range bands,
